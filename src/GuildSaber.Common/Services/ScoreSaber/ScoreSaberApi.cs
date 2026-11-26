@@ -121,16 +121,16 @@ public class ScoreSaberApi(HttpClient httpClient)
     {
         while (requestOptions.Page <= requestOptions.MaxPage)
         {
-            var url = GetLeaderboardScoresUrl(leaderboardId, requestOptions);
-            using var response = await httpClient.GetAsync(url, token);
-            var result = response switch
+            var result = await Try(async () =>
             {
-                { StatusCode: HttpStatusCode.NotFound } => Success<ScoreCollection<Score>?>(null),
-                { IsSuccessStatusCode: false } => Failure<ScoreCollection<Score>?>(
-                    $"Failed to retrieve scores of leaderboard {leaderboardId} at page {requestOptions.Page}" +
-                    $": {response.StatusCode} {response.ReasonPhrase}"),
-                _ => await Try(() => response.Content.ReadFromJsonAsync<ScoreCollection<Score>>(_jsonOptions, token))
-            };
+                using var response = await httpClient.GetAsync(GetLeaderboardScoresUrl(leaderboardId, requestOptions),
+                    token);
+                return response.StatusCode == HttpStatusCode.NotFound
+                    ? null
+                    : await response.EnsureSuccessStatusCode().Content
+                        .ReadFromJsonAsync<ScoreCollection<Score>>(_jsonOptions, token);
+            }, exception =>
+                $"Failed to retrieve scores of leaderboard {leaderboardId} at page {requestOptions.Page}: {exception.Message}");
 
             token.ThrowIfCancellationRequested();
             requestOptions.Page++;
@@ -145,20 +145,18 @@ public class ScoreSaberApi(HttpClient httpClient)
 
     public async Task<Result<Leaderboard?>> GetLeaderboardInfoAsync(
         SongHash hash, EDifficulty difficulty, SSGameMode gameMode, CancellationToken token = default)
-        => await httpClient.GetAsync(
-                $"api/v2/leaderboards/hash/{hash}/{Uri.EscapeDataString(gameMode)}/{(int)difficulty}", token)
-            switch
-            {
-                { StatusCode: HttpStatusCode.NotFound } => Success<Leaderboard?>(null),
-                { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                    => Failure<Leaderboard?>(
-                        $"Failed to retrieve leaderboard info for hash {hash}, difficulty {difficulty}, game mode {gameMode}:" +
-                        $" {statusCode} {reasonPhrase}"
-                    ),
-                var response => await Try(() => response.Content
-                    .ReadFromJsonAsync<Leaderboard>(_jsonOptions, token), exception =>
-                    $"Failed to retrieve leaderboard info for hash {hash}, difficulty {difficulty}, game mode {gameMode}: {exception.Message}")
-            };
+        => await Try(async () =>
+        {
+            using var response = await httpClient.GetAsync(
+                $"api/v2/leaderboards/hash/{hash}/{Uri.EscapeDataString(gameMode)}/{(int)difficulty}", token);
+            return response.StatusCode == HttpStatusCode.NotFound
+                ? null
+                : await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Leaderboard>(_jsonOptions, token);
+        }, exception =>
+        {
+            token.ThrowIfCancellationRequested();
+            return $"Failed to retrieve leaderboard info from ScoreSaber for hash {hash}, difficulty {difficulty}, game mode {gameMode}: {exception.Message}";
+        });
 
     public async Task<Result<bool>> PlayerExistsAsync(ScoreSaberId scoreSaberId, CancellationToken token = default)
         => await httpClient.GetAsync($"api/v2/players/{scoreSaberId}/basic", token) switch

@@ -1,3 +1,4 @@
+using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Features.Scores.Services;
 using GuildSaber.Api.Features.Scores.Workers;
@@ -62,7 +63,10 @@ public class AddRankedMapPipeline(
             };
             await foreach (var score in beatLeaderApi
                                .GetLeaderboardAsyncEnumerable(songDifficulty.BLLeaderboardId.Value, requestOption)
-                               .SelectMany(x => x.Unwrap()?.Scores ?? [])
+                               .SelectMany(x => x.TapError(error => logger.LogWarning(
+                                       "BeatLeader score import stopped for song difficulty {SongDifficultyId}: {Error}",
+                                       songDifficulty.Id, error))
+                                   .GetValueOrDefault()?.Scores ?? [])
                                .WithCancellation(token))
             {
                 if (!(await BeatLeaderScoreSyncWorker.GetPlayerIdAsync(score.PlayerId, dbContext, token))
@@ -92,7 +96,10 @@ public class AddRankedMapPipeline(
 
             await foreach (var score in scoreSaberApi
                                .GetLeaderboardScores(songDifficulty.SSLeaderboardId.Value, requestOptions, token)
-                               .SelectMany(x => x.Unwrap() ?? [])
+                               .SelectMany(x => x.TapError(error => logger.LogWarning(
+                                       "ScoreSaber score import stopped for song difficulty {SongDifficultyId}: {Error}",
+                                       songDifficulty.Id, error))
+                                   .GetValueOrDefault() ?? [])
                                .Where(x => x.PlayOutcome == PlayOutcome.Clear)
                                .WithCancellation(token))
             {

@@ -242,15 +242,18 @@ public class BeatLeaderApi(HttpClient httpClient)
     /// </remarks>
     public async Task<Result<LeaderboardsResponse?>> GetLeaderboardsAsync(
         SongHash hash, CancellationToken token = default)
-        => await httpClient.GetAsync($"leaderboards/hash/{hash}", token) switch
+        => await Try(async () =>
         {
-            { StatusCode: HttpStatusCode.NotFound } => Success<LeaderboardsResponse?>(null),
-            { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                => Failure<LeaderboardsResponse?>(
-                    $"Failed to retrieve leaderboards for song {hash}: {statusCode} {reasonPhrase}"),
-            var response => await Try(() => response.Content
-                .ReadFromJsonAsync<LeaderboardsResponse>(_jsonOptions, token))
-        };
+            using var response = await httpClient.GetAsync($"leaderboards/hash/{hash}", token);
+            return response.StatusCode == HttpStatusCode.NotFound
+                ? null
+                : await response.EnsureSuccessStatusCode().Content
+                    .ReadFromJsonAsync<LeaderboardsResponse>(_jsonOptions, token);
+        }, exception =>
+        {
+            token.ThrowIfCancellationRequested();
+            return $"Failed to retrieve BeatLeader leaderboards for song {hash}: {exception.Message}";
+        });
 
     /// <summary>
     /// Asynchronously retrieves a specific leaderboard with paginated scores from BeatLeader.
@@ -265,15 +268,13 @@ public class BeatLeaderApi(HttpClient httpClient)
     /// </remarks>
     public async Task<Result<LeaderboardResponse?>> GetLeaderboardAsync(
         BLLeaderboardId leaderboardId, PaginatedRequestOptions<LeaderboardSortBy> requestOptions)
-        => await httpClient.GetAsync(GetLeaderboardUrl(leaderboardId, requestOptions)) switch
+        => await Try(async () =>
         {
-            { StatusCode: HttpStatusCode.NotFound } => null,
-            { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                => Failure<LeaderboardResponse?>(
-                    $"Failed to retrieve leaderboard for leaderboard {leaderboardId} with pagination: {statusCode} {reasonPhrase}"
-                ),
-            var response => (await Try(() => response.Content.ReadFromJsonAsync<LeaderboardResponse?>(_jsonOptions)))!
-        };
+            using var response = await httpClient.GetAsync(GetLeaderboardUrl(leaderboardId, requestOptions));
+            return response.StatusCode == HttpStatusCode.NotFound
+                ? null
+                : await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<LeaderboardResponse>(_jsonOptions);
+        }, exception => $"Failed to retrieve leaderboard {leaderboardId} at page {requestOptions.Page}: {exception.Message}");
 
     /// <summary>
     /// Asynchronously retrieves leaderboard data for a given leaderboard ID with customizable pagination, sorting, and
@@ -298,23 +299,14 @@ public class BeatLeaderApi(HttpClient httpClient)
     {
         while (requestOptions.Page <= requestOptions.MaxPage)
         {
-            var url = GetLeaderboardUrl(leaderboardId, requestOptions);
-            var response = await httpClient.GetAsync(url);
-            requestOptions.Page++;
-
-            Result<LeaderboardResponse?> result;
-            yield return result = response switch
-            {
-                { StatusCode: HttpStatusCode.NotFound } => Success<LeaderboardResponse?>(null),
-                { IsSuccessStatusCode: false } => Failure<LeaderboardResponse?>(
-                    $"Failed to retrieve leaderboard {leaderboardId} at page {requestOptions.Page - 1}: {response.StatusCode} {response.ReasonPhrase}"),
-                _ => await Try(() => response.Content
-                        .ReadFromJsonAsync<LeaderboardResponse?>(_jsonOptions))
-                    .Map(value => value?.Scores is null or [] ? null : value)
-            };
+            var result = await GetLeaderboardAsync(leaderboardId, requestOptions)
+                .Map(page => page?.Scores is null or [] ? null : page);
+            yield return result;
 
             if (result is { IsFailure: true } or { Value: null })
                 yield break;
+
+            requestOptions.Page++;
         }
     }
 

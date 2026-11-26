@@ -71,22 +71,18 @@ public sealed class SongService(ServerDbContext dbContext, BeatLeaderApi beatLea
         var ssTask = scoreSaberApi.GetLeaderboardInfoAsync(version.Hash, difficulty, ssGameMode, token);
         await Task.WhenAll(blTask, ssTask);
 
-        var blResult = await blTask;
-        var ssResult = await ssTask;
+        if (!(await blTask).TryGetValue(out var blLeaderboards, out var blError))
+            return Failure<ResolvedDifficulty>(blError);
+        if (!(await ssTask).TryGetValue(out var ssLeaderboard, out var ssError))
+            return Failure<ResolvedDifficulty>(ssError);
 
-        if (blResult.IsFailure)
-            return Failure<ResolvedDifficulty>(blResult.Error);
-        if (ssResult.IsFailure)
-            return Failure<ResolvedDifficulty>(ssResult.Error);
-
-        var blId = blResult.Value?.FindLeaderboardId(difficulty, gameMode.Name);
-        var ssId = ssResult.Value?.Id;
+        var blId = blLeaderboards?.FindLeaderboardId(difficulty, gameMode.Name);
         if (songDifficulty?.BLLeaderboardId is null && blId is null)
             return Failure<ResolvedDifficulty>(
                 $"No BeatLeader leaderboard exists for version '{version.Hash}', characteristic '{gameMode.Name}', difficulty '{difficulty}'.");
 
         return new ResolvedDifficulty(beatMap, version, gameMode, difficulty, stats,
-            songDifficulty?.BLLeaderboardId ?? blId, songDifficulty?.SSLeaderboardId ?? ssId);
+            songDifficulty?.BLLeaderboardId ?? blId, songDifficulty?.SSLeaderboardId ?? ssLeaderboard?.Id);
     }
 
     /// <summary>Rechecks current identities inside the caller's short persistence transaction.</summary>

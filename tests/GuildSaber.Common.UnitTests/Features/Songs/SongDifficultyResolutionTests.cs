@@ -7,6 +7,7 @@ using GuildSaber.Api.Features.MapRequests.Services;
 using GuildSaber.Api.Features.MapRequests.Settings;
 using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.RankedMaps.Http;
+using GuildSaber.Api.Features.RankedMaps.Pipelines;
 using GuildSaber.Api.Features.Songs;
 using GuildSaber.Common.Services.BeatLeader;
 using GuildSaber.Common.Services.BeatLeader.Models.StrongTypes;
@@ -33,6 +34,7 @@ using JetBrains.Annotations;
 using LinqKit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Color = System.Drawing.Color;
@@ -91,6 +93,12 @@ public class SongDifficultyResolutionTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
                                                                CancellationToken cancellationToken)
             => Task.FromResult(new HttpResponseMessage(statusCode) { Content = new StringContent(body) });
+    }
+
+    private sealed class ConnectionTimeoutHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+            => Task.FromException<HttpResponseMessage>(new HttpRequestException("Connection timed out."));
     }
 
     private sealed class TestDatabase(DbContextOptions<ServerDbContext> options) : IAsyncDisposable
@@ -644,6 +652,58 @@ public class SongDifficultyResolutionTests
         (await database.Context.SongDifficulties.AnyAsync()).Should().BeFalse();
     }
 
+    [Test]
+    [Arguments("BeatLeader")]
+    [Arguments("ScoreSaber")]
+    public async Task ImportedDraft_ShouldReportLeaderboardTimeoutAsResolutionFailure(string provider)
+    {
+        await using var database = await TestDatabase.CreateAsync(seedDifficulties: false);
+        var db = database.Context;
+        await SeedRequestParentsAsync(db);
+        var beatMap = CreateBeatMap();
+        using var beatSaverClient = CreateClient(HttpStatusCode.OK, JsonSerializer.Serialize(beatMap));
+        using var beatLeaderClient = provider == "BeatLeader"
+            ? CreateTimeoutClient()
+            : CreateClient(HttpStatusCode.OK, JsonSerializer.Serialize(CreateBeatLeaderResponse()));
+        using var scoreSaberClient = provider == "ScoreSaber"
+            ? CreateTimeoutClient()
+            : CreateClient(HttpStatusCode.NotFound);
+        var service = new MapProposalDraftService(db, new BeatSaverApi(beatSaverClient),
+            new SongService(db, new BeatLeaderApi(beatLeaderClient), new ScoreSaberApi(scoreSaberClient)),
+            TimeProvider.System, Options.Create(new MapRequestSettings()));
+
+        var result = await service.CreateImportedAsync(new ContextId(1), null, CreateDraftRequest(
+            new MapProposalRequests.MapVersionInput(new MapProposalRequests.SongReference.ByKey(beatMap.Id),
+                "Standard", EDifficulty.Expert, "Standard", 0)), CancellationToken.None);
+
+        result.Should().BeOfType<DraftResponse.ResolutionFailure>().Which.Message.Should()
+            .Contain(provider).And.Contain("Connection timed out");
+        (await db.MapProposals.AnyAsync()).Should().BeFalse();
+        db.ChangeTracker.HasChanges().Should().BeFalse();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AddRankedMap_ShouldFinishWhenScoreSaberLeaderboardPageFails(bool transportFailure)
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var db = database.Context;
+        var matchingDifficulty = db.SongDifficulties.Where(x => x.Id == new SongDifficultyId(1));
+        await matchingDifficulty.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SSLeaderboardId,
+            _leaderboardId));
+        var difficulty = await matchingDifficulty.SingleAsync();
+        using var beatLeaderClient = CreateClient(HttpStatusCode.NotFound);
+        using var scoreSaberClient = transportFailure
+            ? CreateTimeoutClient()
+            : CreateClient(HttpStatusCode.ServiceUnavailable);
+        // No scores are returned or stored in this scenario, so score processing dependencies are unused.
+        var pipeline = new AddRankedMapPipeline(db, null!, new BeatLeaderApi(beatLeaderClient),
+            new ScoreSaberApi(scoreSaberClient), null!, null!, NullLogger<AddRankedMapPipeline>.Instance);
+
+        await pipeline.ExecuteAsync(difficulty, CancellationToken.None);
+    }
+
     private static Leaderboard CreateLeaderboard(
         string? hash = null, string gameMode = "SoloStandard", EDifficulty difficulty = EDifficulty.Expert)
         => new(_createdAt, 1,
@@ -718,4 +778,7 @@ public class SongDifficultyResolutionTests
 
     private static HttpClient CreateClient(HttpStatusCode statusCode, string body = "")
         => new(new ResponseHandler(statusCode, body)) { BaseAddress = new Uri("https://leaderboard.test/") };
+
+    private static HttpClient CreateTimeoutClient()
+        => new(new ConnectionTimeoutHandler()) { BaseAddress = new Uri("https://leaderboard.test/") };
 }
