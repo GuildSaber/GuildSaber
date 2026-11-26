@@ -184,6 +184,7 @@ roles for them):
 - [Discord Bot](src/GuildSaber.DiscordBot/README.md)
 - [Database](src/GuildSaber.Database/README.md)
 - [Common](src/GuildSaber.Common/README.md)
+- [Tests](tests/GuildSaber.Common.UnitTests/README.md)
 
 ## Contributing
 
