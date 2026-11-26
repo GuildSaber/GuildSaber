@@ -1,7 +1,7 @@
 {
   description = "GuildSaber development environment";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/master";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
   outputs = { nixpkgs, ... }:
     let
@@ -11,10 +11,7 @@
         let pkgs = import nixpkgs { inherit system; };
         in {
           inherit pkgs;
-          dotnet = pkgs.dotnetCorePackages.combinePackages [
-            pkgs.dotnetCorePackages.sdk_11_0-bin
-            pkgs.dotnetCorePackages.sdk_10_0-bin
-          ];
+          dotnet = pkgs.dotnetCorePackages.sdk_11_0-bin;
         };
     in {
       packages = forEachSystem (system: {

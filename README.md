@@ -5,7 +5,7 @@ This project is built using .NET 11 and uses .NET Aspire for its orchestration.
 
 ## Nix development environment
 
-Run `nix develop` to use the project's .NET SDKs, Node.js, pnpm and Docker client.
+Run `nix develop` to use the project's .NET SDK, Node.js, pnpm and Docker client.
 The versions are pinned by `flake.lock`, independently of the packages installed on your system.
 With direnv installed and enabled in your shell, `direnv allow` loads the environment when entering the repository.
 New flake files must be added to Git before Nix can see them in a Git checkout.
@@ -20,10 +20,9 @@ For Rider, create the `.direnv` directory with `mkdir -p .direnv`, then run
 `<repository>/.direnv/dotnet/bin/dotnet` as the .NET CLI executable in its toolset settings.
 Launching Rider from `nix develop` also makes the shell's environment available to its build processes.
 
-The flake temporarily uses the revision from [nixpkgs PR #574338](https://github.com/NixOS/nixpkgs/pull/574338)
-for .NET 11 RC2. Once it reaches unstable, change `inputs.nixpkgs.url` to
-`github:NixOS/nixpkgs/nixos-unstable` and run `nix flake update nixpkgs`.
+The flake follows `nixos-unstable`. Run `nix flake update nixpkgs` to update its locked revision.
 Keep the SDK version in `global.json` compatible with the selected nixpkgs revision.
+After updating, reload the shell and rebuild Rider's SDK link with the command above.
 
 ## License Information
 
