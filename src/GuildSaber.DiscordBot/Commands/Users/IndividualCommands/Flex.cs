@@ -84,8 +84,9 @@ public partial class UserModuleSlash
             .FirstOrDefaultAsync();
 
         var earnedIds = discordProgress.Achievements.Where(x => x.IsEarned).Select(x => x.AchievementId).ToArray();
-        var mainLine = lineCatalog?.Lines.FirstOrDefault(x => x.Id == lineCatalog.MainLineId);
-        var mainCheckpoints = mainLine?.CheckpointIds ?? [];
+        var lines = lineCatalog?.Lines ?? [];
+        var mainCheckpoints =
+            lineCatalog?.Lines.FirstOrDefault(x => x.Id == lineCatalog.MainLineId)?.CheckpointIds ?? [];
         var flexHistory = FlexCommand.MakeNewFlexHistory(
             player.Id, guildId, contextId,
             DateTimeOffset.UtcNow,
@@ -98,7 +99,7 @@ public partial class UserModuleSlash
         var unlockedIds = previousFlexHistory?.EarnedAchievementIds is { } previousEarnedIds
             ? earnedIds.Except(previousEarnedIds).Where(publicAchievements.ContainsKey).ToHashSet()
             : [];
-        var coverIds = mainCheckpoints.Where(unlockedIds.Contains).ToHashSet();
+        var coverIds = lines.SelectMany(line => line.CheckpointIds ?? []).Where(unlockedIds.Contains).ToHashSet();
         if (flexHistory.GlobalAchievementId is { } current && current != previousFlexHistory?.GlobalAchievementId &&
             publicAchievements.ContainsKey(current))
             coverIds.Add(current);
@@ -134,7 +135,7 @@ public partial class UserModuleSlash
         }
 
         var flexMessages = FlexCommand.BuildFlexComponents(player, flexHistory, previousFlexHistory,
-            mainLine, mainCheckpoints, unlockedIds, rankedMapsWithScores, publicAchievements,
+            lines, mainCheckpoints, unlockedIds, rankedMapsWithScores, publicAchievements,
             categories,
             contextStats.Value.SimplePointsWithRank
                 .Where(x => x.CategoryId == null)
@@ -204,7 +205,7 @@ file static class FlexCommand
 {
     public static IEnumerable<MessageComponent> BuildFlexComponents(
         PlayerResponses.Player player, FlexHistory flexHistory, FlexHistory? previousFlexHistory,
-        AchievementLineResponses.LineSummary? mainLine, AchievementId[] mainCheckpoints,
+        AchievementLineResponses.LineSummary[] lines, AchievementId[] mainCheckpoints,
         HashSet<AchievementId> unlockedIds, List<RankedMapWithScores> rankedMapsWithScores,
         Dictionary<AchievementId, AchievementResponses.AchievementView> achievementsById,
         CategoryResponses.Category[] categories, Dictionary<int, string> pointNamesById,
@@ -274,7 +275,7 @@ file static class FlexCommand
                 .WithAccessory(new ThumbnailBuilder().WithMedia(player.PlayerInfo.AvatarUrl)))
             .WithAccentColor(prevColor));
 
-        if (mainLine is { } line)
+        foreach (var line in lines)
         {
             var unlocked = (line.CheckpointIds ?? []).Where(unlockedIds.Contains).Select(id => achievementsById[id]);
             foreach (var batch in unlocked.Chunk(4))
