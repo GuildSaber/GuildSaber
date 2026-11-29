@@ -1,6 +1,4 @@
 ﻿using System;
-using System.Diagnostics.CodeAnalysis;
-using System.Threading.Tasks;
 using CP_SDK.UI.Components;
 using GuildSaber.Mod.Helpers;
 using GuildSaber.Mod.Resources;
@@ -10,7 +8,6 @@ using Zenject;
 
 namespace GuildSaber.Mod.Features.Common.UI.Components;
 
-[SuppressMessage("ReSharper", "AsyncVoidMethod")]
 public class GSSecondaryButton : CP_SDK.XUI.XUISecondaryButton
 {
     private readonly TMP_FontAsset _font;
@@ -39,43 +36,13 @@ public class GSSecondaryButton : CP_SDK.XUI.XUISecondaryButton
         base.BuildUI(parent);
     }
 
-    private void SetupStyle(CSecondaryButton button) => _SetupStyle(button, GetColor());
-
-    private async void _SetupStyle(CSecondaryButton button, Color color)
+    private void SetupStyle(CSecondaryButton button)
     {
-        var width = (int)Width;
-        var height = (int)Height;
-
-        if (width <= 0 || height <= 0)
-            return;
-
-        var sprite = await GetBackground((int)Width, (int)Height);
-        button.SetBackgroundColor(color);
-        button.SetBackgroundSprite(sprite);
-        button.gameObject.GetComponentInChildren<TextMeshProUGUI>().font = _font;
+        button.SetBackgroundColor(GetColor());
+        button.TextC.TMProUGUI.font = _font;
     }
 
     public virtual Color GetColor() => Color.black.WithAlpha(0.7f);
-
-    public static async Task<Sprite> GetBackground(int width, int height)
-    {
-        var texture = new Texture2D(width * 7, height * 7);
-
-        for (var x = 0; x < texture.width; x++)
-        for (var y = 0; y < texture.height; y++)
-            texture.SetPixel(x, y, Color.white);
-
-        var roundedTexture = await TextureUtils.CreateRoundedTextureAsync(texture, 10);
-
-        return Sprite.Create(
-            roundedTexture,
-            new Rect(0, 0, texture.width, texture.height),
-            pivot: new Vector2(0, 0),
-            pixelsPerUnit: 1000,
-            extrude: 0,
-            meshType: SpriteMeshType.FullRect
-        );
-    }
 
     /// <remarks>This function didn't exist on 6.4.0</remarks>
     public new XUISecondaryButton SetColor(Color color)
