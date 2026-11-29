@@ -1,0 +1,46 @@
+.achievement-editor-page {
+  --workspace-height: calc(var(--editor-height, 100dvh) - var(--layout-padding) * 2);
+  height: var(--workspace-height);
+}
+
+@media (min-width: 64rem) {
+  .achievement-editor-page {
+    min-height: calc(42rem - var(--layout-padding) * 2);
+  }
+}
+
+@media (width < 64rem) {
+  /* A canvas needs a bounded height for panning. Forms can grow with their fields. */
+  .achievement-editor-page:has(.achievement-editor-workspace[data-inspecting]) {
+    min-height: var(--workspace-height);
+    height: auto;
+  }
+
+  .achievement-editor-inspector button:not([role="checkbox"]) {
+    min-height: 40px;
+  }
+
+  .achievement-editor-inspector fieldset :is(button, input, select, textarea, [tabindex]) {
+    scroll-margin-bottom: calc(4.25rem + var(--keyboard-inset, 0px));
+  }
+
+  .achievement-editor-inspector input:not([type="checkbox"], [type="color"]),
+  .achievement-editor-inspector select,
+  .achievement-editor-inspector textarea,
+  [aria-label="Achievement and line catalog"] :is(input, select) {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 1023px) and (max-height: 520px) and (orientation: landscape) {
+  main:has(.achievement-editor-workspace) {
+    gap: 4px;
+    padding-top: 4px;
+  }
+
+  main:has(.achievement-editor-workspace) > nav {
+    min-height: 40px;
+    padding-bottom: 0;
+    border: 0;
+  }
+}

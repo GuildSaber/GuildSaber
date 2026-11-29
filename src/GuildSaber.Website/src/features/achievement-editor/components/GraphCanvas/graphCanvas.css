@@ -1,0 +1,392 @@
+.achievement-graph-viewport {
+  --graph-prerequisite: oklch(0.52 0.14 255);
+  --graph-line: oklch(0.52 0.17 307);
+  --graph-milestone: oklch(0.57 0.115 73);
+
+  position: relative;
+  overflow: clip;
+  outline-offset: -3px;
+  cursor: grab;
+  touch-action: none;
+  background-color: var(--background);
+  background-image: radial-gradient(circle, var(--border) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.dark .achievement-graph-viewport {
+  --graph-prerequisite: oklch(0.73 0.12 252);
+  --graph-line: oklch(0.77 0.15 307);
+  --graph-milestone: oklch(0.77 0.13 74);
+}
+
+.achievement-graph-viewport[data-panning="true"] {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.achievement-graph-viewport:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+.achievement-graph-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+
+.achievement-graph-edges {
+  pointer-events: none;
+}
+
+.achievement-graph-prerequisites path {
+  opacity: 0.72;
+  fill: none;
+  stroke: var(--graph-prerequisite);
+  stroke-width: 1.5;
+}
+
+.achievement-graph-prerequisites[data-adjacent="true"] path {
+  opacity: 1;
+  stroke-width: 2.5;
+}
+
+.achievement-graph-gate {
+  position: absolute;
+  box-sizing: border-box;
+  height: 28px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--graph-prerequisite);
+  border-radius: 8px;
+  text-align: center;
+  background: color-mix(in oklch, var(--card) 92%, var(--graph-prerequisite));
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 26px;
+  font-weight: 700;
+}
+
+.achievement-graph-conjunction {
+  height: 18px;
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.achievement-graph-gate[data-adjacent="true"] {
+  box-shadow: 0 0 0 1px var(--graph-prerequisite);
+  background: color-mix(in oklch, var(--card) 84%, var(--graph-prerequisite));
+}
+
+.achievement-graph-arrow {
+  fill: var(--graph-prerequisite);
+}
+
+.achievement-graph-line {
+  fill: none;
+  stroke: var(--graph-line);
+  stroke-dasharray: 5 5;
+  stroke-width: 1.8;
+}
+
+.achievement-graph-line[data-adjacent="true"] {
+  stroke-width: 2.5;
+}
+
+.achievement-graph-line-arrow {
+  fill: var(--graph-line);
+}
+
+.achievement-graph-line-origin-edge {
+  opacity: 0.8;
+}
+
+.achievement-graph-line-origin-edge[data-selected="true"],
+.achievement-graph-line-origin-edge[data-adjacent="true"] {
+  opacity: 1;
+  stroke-width: 3.5;
+}
+
+.achievement-graph-line-origin {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+  border: 1px solid color-mix(in oklch, var(--graph-line) 58%, var(--border));
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--graph-line) 8%, var(--card));
+  color: var(--foreground);
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+}
+
+.achievement-graph-line-origin:hover,
+.achievement-graph-line-origin[aria-pressed="true"] {
+  border-color: var(--graph-line);
+  background: color-mix(in oklch, var(--graph-line) 17%, var(--card));
+}
+
+.achievement-graph-line-origin:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.achievement-graph-line-logo {
+  position: relative;
+  display: grid;
+  flex: 0 0 32px;
+  height: 32px;
+  place-items: center;
+  color: var(--graph-line);
+}
+
+.achievement-graph-line-logo:has(img[data-loaded="true"]) > svg {
+  visibility: hidden;
+}
+
+.achievement-graph-line-name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 16px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.achievement-graph-line-caption {
+  display: block;
+  margin-top: 2px;
+  color: var(--graph-line);
+  font-size: 11px;
+  line-height: 13px;
+}
+
+.achievement-graph-node {
+  --graph-award-color: var(--achievement-color, var(--graph-prerequisite));
+  --graph-award-rim: var(--graph-award-color);
+  --graph-emblem-radius: 50%;
+  --graph-emblem-shape: none;
+
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: auto;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  text-align: center;
+  user-select: none;
+}
+
+.achievement-graph-node[data-milestone="true"] {
+  --graph-award-color: var(--achievement-color, var(--graph-milestone));
+  --graph-award-rim: var(--graph-milestone);
+  --graph-emblem-radius: 3px;
+  --graph-emblem-shape: polygon(17% 0, 83% 0, 100% 18%, 100% 58%, 86% 80%, 50% 100%, 14% 80%, 0 58%, 0 18%);
+}
+
+.achievement-graph-node[data-neighbor="prerequisite"] {
+  --graph-award-highlight: var(--graph-prerequisite);
+
+  z-index: 1;
+}
+
+.achievement-graph-node[data-neighbor="checkpoint"] {
+  --graph-award-highlight: var(--graph-line);
+
+  z-index: 1;
+}
+
+.achievement-graph-node:hover,
+.achievement-graph-node[data-selected="true"] {
+  --graph-award-highlight: var(--primary);
+
+  z-index: 2;
+}
+
+.achievement-graph-node:focus-visible {
+  z-index: 3;
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.achievement-graph-node[data-picking="true"]:not(:disabled) {
+  outline: 1px dashed var(--primary);
+}
+
+.achievement-graph-node[data-picking="true"][aria-pressed="true"] {
+  outline: 2px solid var(--primary);
+  background: color-mix(in oklch, var(--primary) 12%, var(--background));
+}
+
+.achievement-graph-node[data-picking="true"]:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+.achievement-graph-node:disabled {
+  opacity: 0.48;
+  pointer-events: none;
+}
+
+.achievement-graph-emblem {
+  position: relative;
+  width: var(--graph-emblem-size);
+  height: var(--graph-emblem-size);
+  flex: none;
+}
+
+.achievement-graph-emblem::before,
+.achievement-graph-emblem-rim,
+.achievement-graph-emblem-face {
+  position: absolute;
+  border-radius: var(--graph-emblem-radius);
+  clip-path: var(--graph-emblem-shape);
+}
+
+.achievement-graph-emblem::before {
+  content: "";
+  inset: -3px;
+  background: var(--graph-award-highlight, transparent);
+}
+
+.achievement-graph-emblem-rim {
+  inset: 0;
+  background: color-mix(in oklch, var(--graph-award-rim) 63%, var(--foreground));
+}
+
+.achievement-graph-emblem-face {
+  inset: 2px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: color-mix(in oklch, var(--foreground) 72%, var(--graph-award-color));
+  background: color-mix(in oklch, var(--graph-award-color) 20%, var(--card));
+}
+
+.achievement-graph-node[data-milestone="true"] .achievement-graph-emblem-face > svg {
+  transform: translateY(-2px);
+}
+
+.achievement-graph-emblem-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+}
+
+.achievement-graph-emblem-cover[data-loaded="true"] {
+  opacity: 1;
+  filter: drop-shadow(0 0 2px var(--graph-award-highlight, transparent));
+}
+
+.achievement-graph-emblem:has(> .achievement-graph-emblem-cover[data-loaded="true"])::before,
+.achievement-graph-emblem:has(> .achievement-graph-emblem-cover[data-loaded="true"]) > .achievement-graph-emblem-rim {
+  display: none;
+}
+
+.achievement-graph-node-name {
+  display: -webkit-box;
+  max-width: 100%;
+  flex: none;
+  margin-top: 2px;
+  overflow: hidden;
+  background: var(--background);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.achievement-graph-node[data-selected="true"] .achievement-graph-node-name {
+  color: color-mix(in oklch, var(--foreground) 68%, var(--primary));
+  background: color-mix(in oklch, var(--background) 89%, var(--primary));
+}
+
+.achievement-graph-node-qualifier {
+  max-width: 100%;
+  flex: none;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.achievement-graph-checkpoint,
+.achievement-graph-hidden {
+  position: absolute;
+  display: grid;
+  min-width: 17px;
+  height: 17px;
+  place-items: center;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: var(--card);
+}
+
+.achievement-graph-checkpoint {
+  top: 1px;
+  left: calc(100% - 7px);
+  padding-inline: 3px;
+  color: var(--graph-line);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.achievement-graph-hidden {
+  top: 1px;
+  right: calc(100% - 7px);
+  color: var(--muted-foreground);
+}
+
+.achievement-graph-prerequisite-key {
+  border-color: oklch(0.6 0.15 255);
+}
+
+.achievement-graph-line-key,
+.achievement-graph-line-icon {
+  color: oklch(0.62 0.17 307);
+  border-color: currentColor;
+}
+
+@media (min-width: 640px) and (max-width: 1023px) and (max-height: 520px) and (orientation: landscape) {
+  .achievement-graph-toolbar {
+    display: flex;
+    flex-direction: row-reverse;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .achievement-graph-toolbar > * {
+    border-bottom: 0;
+    padding-block: 2px;
+  }
+
+  .achievement-graph-toolbar:has(select) h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

@@ -8,9 +8,19 @@ import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
 import { cn } from "@/lib/utils"
 import { getCdnUrl } from "@/utils/url"
 import { Compass, GripVertical, LogIn, LucideIcon, Package } from "lucide-react"
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import { createPortal } from "react-dom"
-import { Link } from "react-router"
+import { Link, useLocation } from "react-router"
 import { useMediaQuery } from "usehooks-ts"
 
 interface SidebarPortalMeta {
@@ -18,18 +28,22 @@ interface SidebarPortalMeta {
   icon: LucideIcon
 }
 
+type CloseSidebarPortal = (onClose?: () => void) => boolean
+
 const SidebarPortalContext = createContext<{
   container: HTMLDivElement | null
   setContainer: (node: HTMLDivElement | null) => void
   hasContent: boolean
   meta: SidebarPortalMeta | null
   registerContent: (meta: SidebarPortalMeta) => () => void
+  closeRef: RefObject<CloseSidebarPortal | null>
 } | null>(null)
 
 export const SidebarPortalProvider = ({ children }: { children: ReactNode }) => {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const [contentCount, setContentCount] = useState(0)
   const [meta, setMeta] = useState<SidebarPortalMeta | null>(null)
+  const closeRef = useRef<CloseSidebarPortal>(null)
 
   const registerContent = useCallback((newMeta: SidebarPortalMeta) => {
     setContentCount((count) => count + 1)
@@ -43,10 +57,103 @@ export const SidebarPortalProvider = ({ children }: { children: ReactNode }) => 
 
   return (
     <SidebarPortalContext.Provider
-      value={{ container, setContainer, hasContent: contentCount > 0, meta, registerContent }}
+      value={{ container, setContainer, hasContent: contentCount > 0, meta, registerContent, closeRef }}
     >
       {children}
     </SidebarPortalContext.Provider>
+  )
+}
+
+/** Close the mobile sheet when open and optionally move focus after it dismisses. */
+export const useCloseSidebarPortal = () => {
+  const closeRef = useContext(SidebarPortalContext)?.closeRef
+
+  return useCallback<CloseSidebarPortal>((onClose) => closeRef?.current?.(onClose) ?? false, [closeRef])
+}
+
+const bindSheetViewport = (sheet: HTMLDivElement | null) => {
+  const viewport = window.visualViewport
+
+  if (!sheet || !viewport) {
+    return
+  }
+
+  // A mobile keyboard can resize or shift the visual viewport independently of dvh.
+  const resize = () => {
+    if (viewport.scale === 1) {
+      sheet.style.height = `${viewport.height}px`
+      sheet.style.top = `${viewport.offsetTop}px`
+    }
+  }
+
+  resize()
+  viewport.addEventListener("resize", resize)
+  viewport.addEventListener("scroll", resize)
+
+  return () => {
+    viewport.removeEventListener("resize", resize)
+    viewport.removeEventListener("scroll", resize)
+  }
+}
+
+const SidebarPortalSheet = ({
+  meta,
+  setContainer,
+  closeRef,
+}: {
+  meta: SidebarPortalMeta
+  setContainer: (node: HTMLDivElement | null) => void
+  closeRef: RefObject<CloseSidebarPortal | null>
+}) => {
+  const [open, setOpen] = useState(false)
+  const onCloseFocus = useRef<(() => void) | undefined>(undefined)
+
+  useImperativeHandle(
+    closeRef,
+    () => (onClose) => {
+      if (!open) {
+        return false
+      }
+
+      onCloseFocus.current = onClose
+      setOpen(false)
+
+      return true
+    },
+    [open],
+  )
+
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
+        <button
+          type="button"
+          aria-label={typeof meta.title === "string" ? `Open ${meta.title}` : "Open panel"}
+          className="bg-background/80 focus-visible:outline-ring fixed top-1/2 right-0 z-40 flex min-h-16 min-w-11 -translate-y-1/2 items-center justify-center rounded-l-lg border border-r-0 p-2 pr-3 shadow-lg focus-visible:outline-2 focus-visible:-outline-offset-2 lg:hidden"
+        >
+          <meta.icon aria-hidden="true" className="size-5" />
+        </button>
+      </SheetTrigger>
+      <SheetContent
+        ref={bindSheetViewport}
+        aria-describedby={undefined}
+        className="inset-y-auto top-0 h-dvh"
+        onCloseAutoFocus={(event) => {
+          const focus = onCloseFocus.current
+          onCloseFocus.current = undefined
+
+          if (focus) {
+            event.preventDefault()
+            focus()
+          }
+        }}
+      >
+        <SheetHeader>
+          <SheetTitle>{meta.title ?? "Panel"}</SheetTitle>
+        </SheetHeader>
+        <div ref={setContainer} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4" />
+      </SheetContent>
+    </Sheet>
   )
 }
 
@@ -103,26 +210,34 @@ interface SidebarUserLinkProps {
 const SidebarUserLink = ({ className, onClick }: SidebarUserLinkProps) => {
   const { data: session } = useSession()
 
+  if (!session) {
+    return (
+      <SidebarLink
+        to="/auth"
+        title="Sign in"
+        icon={LogIn}
+        className={cn("bg-primary px-2", className)}
+        onClick={onClick}
+      />
+    )
+  }
+
   return (
     <Link to="/auth" className={className} onClick={onClick}>
-      {session ? (
-        <div className="flex items-center gap-3 rounded-lg p-1 hover:backdrop-brightness-120">
-          <img className="size-9 rounded-lg" src={session.player.playerInfo.avatarUrl} />
-          <p className="line-clamp-1 break-all">{session.player.playerInfo.username}</p>
-        </div>
-      ) : (
-        <SidebarLink to="/auth" title="Sign in" icon={LogIn} className="bg-primary px-2" />
-      )}
+      <div className="flex items-center gap-3 rounded-lg p-1 hover:backdrop-brightness-120">
+        <img className="size-9 rounded-lg" src={session.player.playerInfo.avatarUrl} />
+        <p className="line-clamp-1 break-all">{session.player.playerInfo.username}</p>
+      </div>
     </Link>
   )
 }
 
 const SideBar = () => {
   const { data: session } = useSession()
-  const ctx = useContext(SidebarPortalContext)
+  const { hasContent, meta, setContainer, closeRef } = useContext(SidebarPortalContext) ?? {}
+  const { pathname } = useLocation()
   const { selectedGuild } = useGuildsStore()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [filtersOpen, setFiltersOpen] = useState(false)
   const isDesktop = useMediaQuery("(min-width: 64rem)")
 
   const closeMenu = () => {
@@ -133,7 +248,7 @@ const SideBar = () => {
 
   return (
     <>
-      <div className="sticky top-0 hidden max-h-svh w-84 flex-col gap-3 p-3 lg:flex">
+      <div className="sticky top-0 hidden h-svh w-84 shrink-0 flex-col gap-3 p-3 lg:flex">
         <div className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
           <Link to="/" className="mb-3">
             <div className="flex items-center gap-3">
@@ -167,11 +282,11 @@ const SideBar = () => {
           </div>
         </div>
 
-        {isDesktop && ctx?.hasContent && (
+        {isDesktop && hasContent && (
           <>
             <Separator className="h-0.5!" />
 
-            <div ref={ctx?.setContainer} className="flex-2 overflow-y-auto rounded-xl p-3" />
+            <div ref={setContainer} className="min-h-0 flex-2 overflow-y-auto rounded-xl p-3" />
           </>
         )}
       </div>
@@ -196,26 +311,12 @@ const SideBar = () => {
         />
       </button>
 
-      {!isDesktop && ctx?.hasContent && ctx.meta && (
-        <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
-          <SheetTrigger asChild>
-            <button
-              aria-label={ctx.meta.title ? `Open ${ctx.meta.title}` : "Open panel"}
-              className="bg-background/80 fixed top-1/2 right-0 z-40 -translate-y-1/2 rounded-l-lg border border-r-0 p-2 py-6 pr-3 shadow-lg lg:hidden"
-            >
-              <ctx.meta.icon className="size-5" />
-            </button>
-          </SheetTrigger>
-          <SheetContent>
-            <SheetHeader>
-              <SheetTitle>{ctx.meta.title}</SheetTitle>
-            </SheetHeader>
-            <div ref={ctx?.setContainer} className="overflow-y-auto px-4 pb-4" />
-          </SheetContent>
-        </Sheet>
+      {!isDesktop && hasContent && meta && setContainer && closeRef && (
+        <SidebarPortalSheet key={pathname} meta={meta} setContainer={setContainer} closeRef={closeRef} />
       )}
 
       <div
+        inert={!menuOpen}
         className={cn(
           "bg-background fixed right-4 bottom-6 z-50 overflow-hidden border shadow-lg transition-[width,border-radius,opacity] duration-300 ease-in-out md:bottom-3 lg:hidden",
           menuOpen

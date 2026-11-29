@@ -21,7 +21,18 @@ const router = createBrowserRouter([
           { path: "privacy-policy", element: <PrivacyPolicy /> },
           {
             path: "guilds",
-            children: [{ path: ":guildId", element: <HomeGuild /> }],
+            children: [
+              { path: ":guildId", element: <HomeGuild /> },
+              {
+                path: ":guildId/contexts/:contextId/achievement-graph",
+                lazy: { Component: async () => (await import("@/pages/guilds/AchievementGraph")).default },
+                hydrateFallbackElement: (
+                  <p role="status" className="text-muted-foreground p-6 text-sm">
+                    Loading achievement editor…
+                  </p>
+                ),
+              },
+            ],
           },
           {
             path: "maps/:mapId",
