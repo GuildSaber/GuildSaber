@@ -637,7 +637,10 @@ export const AchievementWorkbench = ({
                     activeLine
                       ? async () => {
                           const main = activeLine.id !== mainLineId
-                          await mutations.saveMainLine.mutateAsync({ lineId: activeLine.id, clear: !main })
+                          await mutations.saveMainLine.mutateAsync({
+                            mainLineId: main ? activeLine.id : null,
+                            expectedMainLineId: mainLineId,
+                          })
                           toast.success(
                             main ? `${activeLine.name} is now the main line.` : "This context now has no main line.",
                             {

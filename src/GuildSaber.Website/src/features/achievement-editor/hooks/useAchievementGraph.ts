@@ -4,16 +4,16 @@ import {
   deleteAchievement,
   deleteAchievementLine,
   getAchievementConfiguration,
-  getAchievementProfileDefaults,
   getContextCategories,
   getPlayerExtendedAtMe,
   updateAchievement,
   updateAchievementLine,
-  updateAchievementProfileDefaults,
+  updateAchievementProfileMainLine,
   type AchievementId,
   type AchievementLineDefinition,
   type AchievementLineId,
   type Configuration,
+  type ChangeMainLine,
   type ContextId,
   type GetContextCategoriesResponse,
   type GetPlayerExtendedAtMeResponse,
@@ -158,27 +158,11 @@ export function useAchievementGraphMutations(contextId: ContextId, playerId: Pla
       onError: refreshAfterWriteError,
     }),
     saveMainLine: useMutation({
-      mutationFn: async ({ lineId, clear }: { lineId: AchievementLineId; clear: boolean }) => {
-        const defaults = requireEditorData(await getAchievementProfileDefaults({ path, cache: "no-store", retry: 0 }))
-        const previousMainLineId = defaults.mainLineId ?? null
-        const mainLineId = clear ? null : lineId
-
-        if (previousMainLineId === mainLineId) {
-          return defaults
-        }
-
-        if (clear && previousMainLineId !== lineId) {
-          await refresh()
-
-          throw new AchievementEditorError(409, { detail: "The context has a different main line now." })
-        }
-
-        return requireEditorData(
-          await updateAchievementProfileDefaults({ path, body: { items: defaults.items, mainLineId }, retry: 0 }),
-        )
-      },
-      onSuccess: (profile) => updateGraph((graph) => ({ ...graph, profile })),
-      onError: refreshAfterWriteError,
+      mutationFn: async (body: ChangeMainLine) =>
+        requireEditorData(await updateAchievementProfileMainLine({ path, body, retry: 0 })),
+      onSuccess: ({ mainLineId }) => updateGraph((graph) => ({ ...graph, profile: { ...graph.profile, mainLineId } })),
+      onError: (error) =>
+        error instanceof AchievementEditorError && error.status === 409 ? refresh() : refreshAfterWriteError(error),
     }),
   }
 }

@@ -115,6 +115,17 @@ public sealed class AchievementClient(
         => SendAsync<AchievementProfileRequests.Defaults>(HttpMethod.Put, $"contexts/{contextId}/achievement-profile",
             request, token);
 
+    /// <summary>Changes the observed main line. A competing selection returns a conflict.</summary>
+    public Task<Result<MainLine?>> ChangeMainLineAsync(
+        ContextId contextId, AchievementProfileRequests.ChangeMainLine request, CancellationToken token = default)
+        => SendAsync<MainLine>(HttpMethod.Put, $"contexts/{contextId}/achievement-profile/main-line", request, token);
+
+    /// <summary>Replaces only the ordered default items displayed on member profiles.</summary>
+    public Task<Result<AchievementProfileRequests.Selection?>> UpdateDefaultProfileItemsAsync(
+        ContextId contextId, AchievementProfileRequests.Selection request, CancellationToken token = default)
+        => SendAsync<AchievementProfileRequests.Selection>(HttpMethod.Put,
+            $"contexts/{contextId}/achievement-profile/items", request, token);
+
     /// <summary>Gets the authenticated member's effective profile.</summary>
     public Task<Result<MemberProfile?>> GetProfileAtMeAsync(ContextId contextId, CancellationToken token = default)
         => GetAsync<MemberProfile>($"contexts/{contextId}/members/@me/achievement-profile", token);
@@ -194,7 +205,7 @@ public sealed class AchievementClient(
         {
             HttpStatusCode.NoContent => Success<T?>(null),
             HttpStatusCode.NotFound when !requireMembership => Success<T?>(null),
-            HttpStatusCode.BadRequest when (await TryAsync(
+            HttpStatusCode.BadRequest or HttpStatusCode.Conflict when (await TryAsync(
                     () => content.ReadFromJsonAsync<ProblemDetails>(jsonOptions, token), token).ConfigureAwait(false))
                 .Match(static ProblemDetails? (problem) => problem, static _ => null) is { } details
                 => Failure<T?>(details.GetMessage()),

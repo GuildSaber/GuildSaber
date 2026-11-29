@@ -14,6 +14,13 @@ public static class AchievementProfileRequests
         [property: JsonRequired, Required] Item[] Items,
         AchievementLineId? MainLineId = null);
 
+    /// <param name="MainLineId">The line to use as the main line, or null to clear it.</param>
+    /// <param name="ExpectedMainLineId">The main line the editor saw, or null if none was selected.</param>
+    public sealed record ChangeMainLine(
+        [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] AchievementLineId? MainLineId,
+        [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        AchievementLineId? ExpectedMainLineId);
+
     [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
     [JsonDerivedType(typeof(Achievement), "Achievement")]
     [JsonDerivedType(typeof(Line), "Line")]

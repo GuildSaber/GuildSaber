@@ -37,6 +37,21 @@ public class AchievementProfileEndpoints : IEndpoints
             .WithSummary("Replace the main line and default profile items.")
             .ProducesValidationProblem();
 
+        group.MapPut("/achievement-profile/main-line", ChangeMainLineAsync)
+            .RequireAnyGuildPermission(editor)
+            .WithName("UpdateAchievementProfileMainLine")
+            .WithSummary("Set or clear the context's main achievement line.")
+            .WithDescription("Send the main line you last saw. If the requested line is already current, the operation "
+                             + "succeeds. A different intervening change returns 409.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        group.MapPut("/achievement-profile/items", SaveDefaultItemsAsync)
+            .RequireAnyGuildPermission(editor)
+            .WithName("UpdateAchievementProfileDefaultItems")
+            .WithSummary("Replace only the ordered default profile items.")
+            .ProducesValidationProblem();
+
         var personal = group.MapGroup("/members/@me/achievement-profile")
             .RequireAuthorization();
 
@@ -74,6 +89,23 @@ public class AchievementProfileEndpoints : IEndpoints
     private static async Task<Results<Ok<Defaults>, NotFound, ValidationProblem>> SaveDefaultsAsync(
         ContextId contextId, Defaults request, AchievementProfileService service, CancellationToken token)
         => AchievementMappers.ToSaveResult(await service.SaveDefaultsAsync(contextId, request, token),
+            static saved => TypedResults.Ok(saved));
+
+    private static async Task<Results<Ok<MainLine>, NotFound, ProblemHttpResult>> ChangeMainLineAsync(
+        ContextId contextId, ChangeMainLine request, AchievementProfileService service, CancellationToken token)
+        => (await service.ChangeMainLineAsync(contextId, request, token)).TryGetValue(out var saved, out var error)
+            ? TypedResults.Ok(saved)
+            : error switch
+            {
+                AchievementProfileService.MainLineError.NotFound => TypedResults.NotFound(),
+                AchievementProfileService.MainLineError.Changed => TypedResults.Problem(
+                    statusCode: StatusCodes.Status409Conflict, title: "Main line changed",
+                    detail: "Another editor changed the main line. Review the current selection before retrying.")
+            };
+
+    private static async Task<Results<Ok<Selection>, NotFound, ValidationProblem>> SaveDefaultItemsAsync(
+        ContextId contextId, Selection request, AchievementProfileService service, CancellationToken token)
+        => AchievementMappers.ToSaveResult(await service.SaveDefaultItemsAsync(contextId, request, token),
             static saved => TypedResults.Ok(saved));
 
     private static async Task<Results<Ok<MemberProfile>, NotFound>> GetMemberAsync(

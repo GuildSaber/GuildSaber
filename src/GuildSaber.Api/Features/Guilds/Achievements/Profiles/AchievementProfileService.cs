@@ -15,6 +15,12 @@ namespace GuildSaber.Api.Features.Guilds.Achievements.Profiles;
 
 public sealed class AchievementProfileService(ServerDbContext dbContext, AchievementService achievements)
 {
+    public closed record MainLineError
+    {
+        public sealed record NotFound : MainLineError;
+        public sealed record Changed : MainLineError;
+    }
+
     private sealed record ProfileTarget(AchievementId? AchievementId, AchievementLineId? LineId)
     {
         public static ProfileTarget From(Item item) => item switch
@@ -113,32 +119,48 @@ public sealed class AchievementProfileService(ServerDbContext dbContext, Achieve
         ContextId contextId, Defaults request, CancellationToken token)
     {
         dbContext.ChangeTracker.Clear();
-        if (!await dbContext.Contexts.AnyAsync(x => x.Id == contextId, token))
-            return new SaveError.NotFound();
-
-        if (await ValidateItemsAsync(contextId, request.Items, viewer: null, authoring: true, token: token) is
-            { } error)
+        if (await ValidateDefaultItemsAsync(contextId, request.Items, token) is { } error)
             return error;
 
-        var main = await dbContext.ContextMainAchievementLines.AsTracking()
-            .SingleOrDefaultAsync(x => x.ContextId == contextId, token);
-        if (request.MainLineId is { } lineId)
-        {
-            if (!await dbContext.AchievementLines.AnyAsync(x => x.ContextId == contextId && x.Id == lineId, token))
-                return new SaveError.ValidationFailure("mainLineId", "Select an achievement line from this context.");
-            if (main is null)
-                dbContext.ContextMainAchievementLines.Add(new ContextMainAchievementLine
-                    { ContextId = contextId, LineId = lineId });
-            else
-                main.LineId = lineId;
-        }
-        else if (main is not null)
-        {
-            dbContext.ContextMainAchievementLines.Remove(main);
-        }
+        if (request.MainLineId is { } lineId &&
+            !await dbContext.AchievementLines.AnyAsync(x => x.ContextId == contextId && x.Id == lineId, token))
+            return new SaveError.ValidationFailure("mainLineId", "Select an achievement line from this context.");
 
+        SetMainLine(contextId, await dbContext.ContextMainAchievementLines.AsTracking()
+            .SingleOrDefaultAsync(x => x.ContextId == contextId, token), request.MainLineId);
+        await ReplaceDefaultItemsAsync(contextId, request.Items, token);
+        await dbContext.SaveChangesAsync(token);
+        return request;
+    }
+
+    public Task<Result<Selection, SaveError>> SaveDefaultItemsAsync(ContextId contextId, Selection request,
+                                                                    CancellationToken token)
+        => achievements.WithContextLockAsync(contextId, (service: this, contextId, request),
+            static (state, token)
+                => state.service.SaveDefaultItemsUnderLockAsync(state.contextId, state.request, token),
+            token);
+
+    private async Task<Result<Selection, SaveError>> SaveDefaultItemsUnderLockAsync(
+        ContextId contextId, Selection request, CancellationToken token)
+    {
+        dbContext.ChangeTracker.Clear();
+        if (await ValidateDefaultItemsAsync(contextId, request.Items, token) is { } error)
+            return error;
+
+        await ReplaceDefaultItemsAsync(contextId, request.Items, token);
+        await dbContext.SaveChangesAsync(token);
+        return request;
+    }
+
+    private async Task<SaveError?> ValidateDefaultItemsAsync(ContextId contextId, Item[] items, CancellationToken token)
+        => await dbContext.Contexts.AnyAsync(x => x.Id == contextId, token)
+            ? await ValidateItemsAsync(contextId, items, viewer: null, authoring: true, token: token)
+            : new SaveError.NotFound();
+
+    private async Task ReplaceDefaultItemsAsync(ContextId contextId, Item[] items, CancellationToken token)
+    {
         await dbContext.ContextProfileItems.Where(x => x.ContextId == contextId).ExecuteDeleteAsync(token);
-        dbContext.ContextProfileItems.AddRange(request.Items.Select((item, position) =>
+        dbContext.ContextProfileItems.AddRange(items.Select((item, position) =>
         {
             var target = ProfileTarget.From(item);
             return new ContextProfileItem
@@ -146,8 +168,51 @@ public sealed class AchievementProfileService(ServerDbContext dbContext, Achieve
                 ContextId = contextId, Position = position, AchievementId = target.AchievementId, LineId = target.LineId
             };
         }));
+    }
+
+    public Task<Result<AchievementProfileResponses.MainLine, MainLineError>> ChangeMainLineAsync(
+        ContextId contextId, ChangeMainLine request, CancellationToken token)
+        => achievements.WithContextLockAsync(contextId, (service: this, contextId, request),
+            static (state, token) => state.service.ChangeMainLineUnderLockAsync(state.contextId, state.request, token),
+            token);
+
+    private async Task<Result<AchievementProfileResponses.MainLine, MainLineError>> ChangeMainLineUnderLockAsync(
+        ContextId contextId, ChangeMainLine request, CancellationToken token)
+    {
+        dbContext.ChangeTracker.Clear();
+        var context = await dbContext.Contexts.AsTracking().Where(x => x.Id == contextId)
+            .Select(x => new { x.MainAchievementLine }).SingleOrDefaultAsync(token);
+        if (context is null)
+            return new MainLineError.NotFound();
+
+        var current = context.MainAchievementLine?.LineId;
+        if (current == request.MainLineId)
+            return new AchievementProfileResponses.MainLine(current);
+        if (current != request.ExpectedMainLineId)
+            return new MainLineError.Changed();
+        if (request.MainLineId is { } lineId &&
+            !await dbContext.AchievementLines.AnyAsync(x => x.ContextId == contextId && x.Id == lineId, token))
+            return new MainLineError.NotFound();
+
+        SetMainLine(contextId, context.MainAchievementLine, request.MainLineId);
         await dbContext.SaveChangesAsync(token);
-        return request;
+        return new AchievementProfileResponses.MainLine(request.MainLineId);
+    }
+
+    private void SetMainLine(ContextId contextId, ContextMainAchievementLine? main, AchievementLineId? lineId)
+    {
+        if (lineId is { } id)
+        {
+            if (main is null)
+                dbContext.ContextMainAchievementLines.Add(new ContextMainAchievementLine
+                    { ContextId = contextId, LineId = id });
+            else
+                main.LineId = id;
+        }
+        else if (main is not null)
+        {
+            dbContext.ContextMainAchievementLines.Remove(main);
+        }
     }
 
     public Task<Result<bool, SaveError>> SetMemberAsync(

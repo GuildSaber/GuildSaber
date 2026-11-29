@@ -2,12 +2,15 @@ using System.Data.Common;
 using AwesomeAssertions;
 using GuildSaber.Api.Features.Guilds.Achievements.Lines;
 using GuildSaber.Api.Features.Guilds.Achievements.Lines.Http;
+using GuildSaber.Api.Features.Guilds.Achievements.Profiles;
+using GuildSaber.Api.Features.Guilds.Achievements.Profiles.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Services;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Common.UnitTests.Features.PointCurves;
 using GuildSaber.Database.Contexts.Server;
+using GuildSaber.Database.Models.Server.Guilds.Achievements.Lines;
 using LinqKit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -163,4 +166,61 @@ public class AchievementWriteTests
 
     private static SaveAchievement XpLevel(string name)
         => new(new AchievementInfo(name, 0), new Requirement.XpThreshold(default));
+
+    [Test]
+    public async Task ProfileEdits_ShouldPreserveIndependentItemsAndRejectCompetingMainLines()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        await using var second = database.CreateContext();
+        await using var third = database.CreateContext();
+        await using var services = new ServiceCollection().BuildServiceProvider();
+
+        AchievementProfileService Editor(ServerDbContext db) => new(db,
+            new AchievementService(db, new RefreshQueue(), services.GetRequiredService<IServiceScopeFactory>()));
+
+        var db = database.Context;
+        var contextId = await db.Contexts.Select(x => x.Id).SingleAsync();
+        var firstLine = new AchievementLine { ContextId = contextId, Name = "Main" };
+        var secondLine = new AchievementLine { ContextId = contextId, Name = "Tech" };
+        var thirdLine = new AchievementLine { ContextId = contextId, Name = "Jumps" };
+        db.AddRange(firstLine, secondLine, thirdLine);
+        await db.SaveChangesAsync();
+        var editor = Editor(db);
+        var token = CancellationToken.None;
+        (await editor.SaveDefaultsAsync(contextId, new AchievementProfileRequests.Defaults([], firstLine.Id), token))
+            .IsSuccess.Should().BeTrue();
+        var items = new AchievementProfileRequests.Selection([
+            new AchievementProfileRequests.Item.Line(thirdLine.Id),
+            new AchievementProfileRequests.Item.Line(firstLine.Id)
+        ]);
+
+        var chooseSecond = editor.ChangeMainLineAsync(contextId,
+            new AchievementProfileRequests.ChangeMainLine(secondLine.Id, firstLine.Id), token);
+        var chooseThird = Editor(second).ChangeMainLineAsync(contextId,
+            new AchievementProfileRequests.ChangeMainLine(thirdLine.Id, firstLine.Id), token);
+        var reorder = Editor(third).SaveDefaultItemsAsync(contextId, items, token);
+        await Task.WhenAll(chooseSecond, chooseThird, reorder);
+
+        (await reorder).IsSuccess.Should().BeTrue();
+        var selections = new[] { await chooseSecond, await chooseThird };
+        var winner = selections.Single(x => x.IsSuccess).Value.MainLineId;
+        selections.Single(x => x.IsFailure).Error.Should().BeOfType<AchievementProfileService.MainLineError.Changed>();
+        (await editor.ChangeMainLineAsync(contextId,
+            new AchievementProfileRequests.ChangeMainLine(winner, firstLine.Id), token)).IsSuccess.Should().BeTrue();
+        (await editor.ChangeMainLineAsync(contextId, new AchievementProfileRequests.ChangeMainLine(null, firstLine.Id),
+                token)).Error
+            .Should().BeOfType<AchievementProfileService.MainLineError.Changed>();
+        var profile = await editor.ReadDefaultsAsync(contextId, token);
+        profile!.MainLineId.Should().Be(winner);
+        profile.Items.Should().Equal(items.Items);
+
+        (await editor.ChangeMainLineAsync(contextId, new AchievementProfileRequests.ChangeMainLine(null, winner),
+            token)).Value.MainLineId.Should().BeNull();
+        (await editor.ChangeMainLineAsync(contextId, new AchievementProfileRequests.ChangeMainLine(null, winner),
+            token)).IsSuccess.Should().BeTrue();
+        (await editor.ChangeMainLineAsync(contextId,
+                new AchievementProfileRequests.ChangeMainLine(new AchievementLineId(int.MaxValue), null), token)).Error
+            .Should().BeOfType<AchievementProfileService.MainLineError.NotFound>();
+        (await editor.ReadDefaultsAsync(contextId, token))!.Items.Should().Equal(items.Items);
+    }
 }
