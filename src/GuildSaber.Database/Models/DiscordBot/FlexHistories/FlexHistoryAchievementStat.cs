@@ -1,4 +1,3 @@
-using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -11,7 +10,7 @@ public class FlexHistoryAchievementStat
 {
     public FlexHistory.FlexHistoryId FlexHistoryId { get; init; }
     public CategoryId CategoryId { get; init; }
-    public Achievement.AchievementId? AchievementId { get; set; }
+    public AchievementId? AchievementId { get; set; }
 }
 
 public class FlexHistoryAchievementStatConfiguration : IEntityTypeConfiguration<FlexHistoryAchievementStat>
@@ -26,6 +25,6 @@ public class FlexHistoryAchievementStatConfiguration : IEntityTypeConfiguration<
             .HasConversion(id => id.Value, value => new CategoryId(value));
         builder.Property(x => x.AchievementId)
             .HasConversion(id => id.HasValue ? id.Value.Value : (int?)null,
-                value => value.HasValue ? new Achievement.AchievementId(value.Value) : null);
+                value => value.HasValue ? new AchievementId(value.Value) : null);
     }
 }

@@ -164,7 +164,7 @@ public static class MapProposalRequests
             [property: JsonRequired] RankedMapRequests.RankedMapRequirements Requirements,
             [property: JsonRequired] RankedMapRequests.ManualRating Rating,
             [property: JsonRequired] CategoryId[] CategoryIds,
-            [property: JsonRequired] int[] AchievementIds,
+            [property: JsonRequired] AchievementId[] AchievementIds,
             [property: MaxLength(2000)] string? Comment = null
         ) : CreateDraft;
 

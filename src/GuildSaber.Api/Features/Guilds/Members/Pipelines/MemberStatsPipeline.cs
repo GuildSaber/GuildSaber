@@ -38,9 +38,7 @@ public sealed class MemberStatsPipeline(
                     await pointStatsPipeline.ExecuteAsync(player, context, token);
 
                 if (refreshAchievements)
-                    foreach (var point in context.Points)
-                        await achievementStatsPipeline.ExecuteAsync(
-                            player, context.GuildId, context.Id, point.Id, token);
+                    await achievementStatsPipeline.ExecuteAsync(player, context.GuildId, context.Id, token);
 
                 dbContext.ChangeTracker.Clear();
             }

@@ -56,7 +56,7 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
         return new ServerDbContext(builder.Options);
     }
 
-    public static async Task<PointCurveTestDatabase> CreateAsync(bool useMigrations = false)
+    public static async Task<PointCurveTestDatabase> CreateAsync()
     {
         var server = await PostgresTestServer.GetConnectionStringAsync();
 
@@ -76,11 +76,7 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
 
         try
         {
-            if (useMigrations)
-                await database.Context.Database.MigrateAsync();
-            else
-                await database.Context.Database.EnsureCreatedAsync();
-
+            await database.Context.Database.MigrateAsync();
             await SeedAsync(database.Context);
 
             return database;
@@ -202,8 +198,8 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
                     EModifiers.ProhibitedDefaults, EModifiers.None, null),
                 Rating = new RankedMapRating
                 {
-                    AccStar = new RankedMapRating.AccuracyStar(5),
-                    DiffStar = new RankedMapRating.DifficultyStar(20)
+                    AccStar = AccuracyStar.CreateUnsafe(5),
+                    DiffStar = DifficultyStar.CreateUnsafe(20)
                 }
             });
 

@@ -1,4 +1,4 @@
-using GuildSaber.Api.Features.Guilds.Categories.Http;
+using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Api.Features.Players.Http;
@@ -62,9 +62,17 @@ public static class HybridCacheExtensions
                     Expiration = TimeSpan.FromHours(5)
                 });
 
-        public async ValueTask InvalidateGuildCategoriesAsync(GuildId guildId, CategoryId categoryId)
+        public ValueTask<CategoryResponses.Category[]> GetContextCategoriesAsync(ContextId id, GuildSaberClient client)
+            => self.GetOrCreateAsync($"ContextCategories_{id}", (id, client),
+                async static (state, token) => await state.client.Categories
+                    .GetAllByContextIdAsync(state.id, token)
+                    .Unwrap(),
+                new HybridCacheEntryOptions { Expiration = TimeSpan.FromHours(5) });
+
+        public async ValueTask InvalidateCategoriesAsync(GuildId guildId, ContextId contextId, CategoryId categoryId)
             => await Task.WhenAll(
                 self.RemoveAsync($"GuildCategories_{guildId}").AsTask(),
+                self.RemoveAsync($"ContextCategories_{contextId}").AsTask(),
                 self.RemoveAsync($"CategoryById_{categoryId}").AsTask(),
                 self.RemoveAsync($"GuildExtended_{guildId}").AsTask());
 

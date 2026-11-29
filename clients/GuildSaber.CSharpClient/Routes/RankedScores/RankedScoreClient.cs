@@ -80,7 +80,8 @@ public class RankedScoreClient(
         Filters requestFilters,
         PaginatedRequestOptions<ERankedScoreSorter> requestOptions,
         CancellationToken token = default)
-        => await httpClient.GetAsync(GetRankedScoreUrl(contextId, requestFilters, requestOptions), token)
+        => await httpClient.GetAsync(GetRankedScoreUrl(contextId, requestFilters, requestOptions), authenticationHeader,
+                    token)
                 .ConfigureAwait(false) switch
             {
                 { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
@@ -162,7 +163,7 @@ public class RankedScoreClient(
         CancellationToken token = default)
         => await httpClient.GetAsync(
                     GetPlayerRankedScoreWithRankedMapUrl(contextId, playerId, requestFilters, requestOptions),
-                    token)
+                    authenticationHeader, token)
                 .ConfigureAwait(false) switch
             {
                 { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
@@ -304,7 +305,7 @@ public class RankedScoreClient(
         while (pageOptions.Page <= pageOptions.MaxPage)
         {
             var url = GetRankedScoreUrl(contextId, requestFilters, pageOptions);
-            var response = await httpClient.GetAsync(url, token).ConfigureAwait(false);
+            var response = await httpClient.GetAsync(url, authenticationHeader, token).ConfigureAwait(false);
             pageOptions.Page++;
 
             Result<RankedScoreWithRankedMap[]> result;
@@ -432,7 +433,7 @@ public class RankedScoreClient(
         while (pageOptions.Page <= pageOptions.MaxPage)
         {
             var url = GetPlayerRankedScoreWithRankedMapUrl(contextId, playerId, requestFilters, pageOptions);
-            var response = await httpClient.GetAsync(url, token).ConfigureAwait(false);
+            var response = await httpClient.GetAsync(url, authenticationHeader, token).ConfigureAwait(false);
             pageOptions.Page++;
 
             Result<RankedScoreWithRankedMap[]> result;

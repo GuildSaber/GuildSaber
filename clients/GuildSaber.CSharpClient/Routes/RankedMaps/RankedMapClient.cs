@@ -73,7 +73,7 @@ public class RankedMapClient(
     /// <param name="token">Cancellation token.</param>
     /// <returns>A result containing the ranked map if found, or null if not found.</returns>
     public async Task<Result<RankedMap?>> GetByIdAsync(RankedMapId id, CancellationToken token = default)
-        => await httpClient.GetAsync($"ranked-maps/{id}", token)
+        => await httpClient.GetAsync(new Uri($"ranked-maps/{id}", UriKind.Relative), authenticationHeader, token)
                 .ConfigureAwait(false) switch
             {
                 { StatusCode: HttpStatusCode.NotFound } => Success<RankedMap?>(null),
@@ -96,7 +96,7 @@ public class RankedMapClient(
         RankedMapId id,
         PlayerId playerId,
         CancellationToken token = default)
-        => await httpClient.GetAsync(GetRankedMapByIdWithScoresUrl(id, playerId), token)
+        => await httpClient.GetAsync(GetRankedMapByIdWithScoresUrl(id, playerId), authenticationHeader, token)
                 .ConfigureAwait(false) switch
             {
                 { StatusCode: HttpStatusCode.NotFound } => Success<RankedMapWithScores?>(null),
@@ -174,7 +174,7 @@ public class RankedMapClient(
         PaginatedRequestOptions<ERankedMapSorter> requestOptions,
         CancellationToken token = default)
         => await httpClient.GetAsync(GetRankedMapWithScoresUrl(contextId, playerId, requestFilters, requestOptions),
-                    token)
+                    authenticationHeader, token)
                 .ConfigureAwait(false) switch
             {
                 { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
@@ -280,7 +280,7 @@ public class RankedMapClient(
         while (pageOptions.Page <= pageOptions.MaxPage)
         {
             var url = GetRankedMapWithScoresUrl(contextId, playerId, requestFilters, pageOptions);
-            var response = await httpClient.GetAsync(url, token).ConfigureAwait(false);
+            var response = await httpClient.GetAsync(url, authenticationHeader, token).ConfigureAwait(false);
             pageOptions.Page++;
 
             Result<RankedMapWithScores[]> result;

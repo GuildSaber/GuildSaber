@@ -1,50 +1,50 @@
-using GuildSaber.Database.Models.Server.RankedMaps;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using LegacyCategoryId = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingCategory.LegacyCategoryId;
+using LegacyLevelId = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingLevel.LegacyLevelId;
 
 namespace GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 
-public class DiffStarAchievement(
-    Achievement.AchievementId id,
-    GuildId guildId,
+public sealed class DiffStarAchievement(
+    AchievementId id,
     ContextId contextId,
-    CategoryId? categoryId,
     AchievementInfo info,
     AchievementDiscordBindings discordBindings,
-    uint? progressionOrder,
-    bool isLocking,
-    Xp unlockXp,
-    RankedMapRating.DifficultyStar minStar,
+    Xp completionXp,
+    DifficultyStar minStar,
     uint requiredPassCount,
-    RankedMapRating.DifficultyStar? maxStar = null
-) : Achievement(id, guildId, contextId, categoryId, info, discordBindings, progressionOrder, isLocking, unlockXp)
+    DifficultyStar? maxStar = null
+) : PassAchievement(id, contextId, info, discordBindings, completionXp, requiredPassCount)
 {
     // Required by EFCore.
     private DiffStarAchievement()
-        : this(default, default, default, null, default, default, 0, false, default, default, 0) { }
+        : this(default, default, default, default, default, default, 0) { }
 
-    public RankedMapRating.DifficultyStar MinStar { get; set; } = minStar;
-    public RankedMapRating.DifficultyStar? MaxStar { get; set; } = maxStar;
-    public uint RequiredPassCount { get; set; } = requiredPassCount;
+    public DifficultyStar MinStar { get; set; } = minStar;
+    public DifficultyStar? MaxStar { get; set; } = maxStar;
+    public LegacyLevelId? LegacyLevelId { get; init; }
+    public LegacyCategoryId? LegacyCategoryId { get; init; }
+    public bool SyncLegacyPrerequisite { get; set; }
+    public bool SyncLegacyDefinition { get; set; }
 }
 
 public class DiffStarAchievementConfiguration : IEntityTypeConfiguration<DiffStarAchievement>
 {
     public void Configure(EntityTypeBuilder<DiffStarAchievement> builder)
     {
-        builder.HasBaseType<Achievement>();
-
+        builder.HasIndex(x => new { x.ContextId, x.LegacyCategoryId, x.LegacyLevelId }).IsUnique();
+        builder.Property(x => x.LegacyLevelId).HasConversion(
+            id => id == null ? (int?)null : id.Value.Id, id => id == null ? null : new LegacyLevelId(id.Value));
+        builder.Property(x => x.LegacyCategoryId).HasConversion(
+            id => id == null ? (int?)null : id.Value.Value, id => id == null ? null : new LegacyCategoryId(id.Value));
         builder.Property(x => x.MinStar)
-            .HasConversion<float>(from => from, to => new RankedMapRating.DifficultyStar(to))
+            .HasConversion<float>(from => from, to => DifficultyStar.CreateUnsafe(to))
             .HasColumnName("MinStar");
 
         builder.Property(x => x.MaxStar)
             .HasConversion<float?>(
                 from => from.HasValue ? from.Value.Value : null,
-                to => to.HasValue ? new RankedMapRating.DifficultyStar(to.Value) : null)
+                to => to.HasValue ? DifficultyStar.CreateUnsafe(to.Value) : null)
             .HasColumnName("MaxStar");
-
-        builder.Property(x => x.RequiredPassCount)
-            .HasColumnName("RequiredPassCount");
     }
 }

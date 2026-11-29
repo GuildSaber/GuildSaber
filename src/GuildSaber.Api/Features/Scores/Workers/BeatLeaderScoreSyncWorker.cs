@@ -103,8 +103,7 @@ public class BeatLeaderScoreSyncWorker(
                 foreach (var context in pipelineResult.ImpactedContextsWithPoints)
                 {
                     await memberPointStatsPipeline.ExecuteAsync(playerId, context, token);
-                    await memberAchievementStatsPipeline.ExecuteAsync(playerId, context.GuildId, context.Id,
-                        context.Points.FirstOrDefault()?.Id ?? default, token);
+                    await memberAchievementStatsPipeline.ExecuteAsync(playerId, context.GuildId, context.Id, token);
                 }
             }
 

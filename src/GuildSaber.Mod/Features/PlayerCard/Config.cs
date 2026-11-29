@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 
 namespace GuildSaber.Mod.Features.PlayerCard;
@@ -22,9 +21,15 @@ public class PlayerCardConfig
     public bool Enabled { get; set; } = true;
     public int SchemaVersion { get; set; }
 
-    public PlayerCardColorMode ColorMode { get; set; } = PlayerCardColorMode.Automatic;
+    public PlayerCardColorMode ColorMode
+    {
+        get;
+        set => field = value is PlayerCardColorMode.Solid or PlayerCardColorMode.Gradient
+            ? value
+            : PlayerCardColorMode.Automatic;
+    }
 
-    /// <summary>Shows category ordered achievements (aka. levels), their average, and skill equilibrium.</summary>
+    /// <summary>Shows the selected profile items, including the category average and skill equilibrium when available.</summary>
     public bool ShowOrderedAchievements { get; set; } = true;
 
     public bool ShowHandle { get; set; }
@@ -47,9 +52,7 @@ public class PlayerCardConfig
 
     public void SetColorMode(PlayerCardColorMode mode)
     {
-        ColorMode = Enum.IsDefined(typeof(PlayerCardColorMode), mode)
-            ? mode
-            : PlayerCardColorMode.Automatic;
+        ColorMode = mode;
         ColorSettings.UseCustomColors = ColorMode is not PlayerCardColorMode.Automatic;
         ColorSettings.UseGradient = ColorMode is PlayerCardColorMode.Gradient;
     }

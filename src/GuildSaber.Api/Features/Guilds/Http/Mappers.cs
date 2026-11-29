@@ -1,6 +1,6 @@
 using System.Linq.Expressions;
 using CSharpFunctionalExtensions;
-using GuildSaber.Api.Features.Guilds.Categories.Http;
+using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Database.Models.Server.Guilds;
 
 namespace GuildSaber.Api.Features.Guilds.Http;
@@ -57,7 +57,7 @@ public static class GuildMappers
                 self.Status.Map(),
                 self.DiscordInfo.Map()
             ),
-            self.Contexts.Select(c => new GuildResponses.GuildContext(
+            self.Contexts.OrderBy(c => c.Type).ThenBy(c => c.Id).Select(c => new GuildResponses.GuildContext(
                 c.Id,
                 c.Type.Map(),
                 new GuildResponses.GuildContextInfo
@@ -72,16 +72,8 @@ public static class GuildMappers
                 Id = p.Id,
                 Name = p.Info.Name
             }).ToArray(),
-            self.Categories.Select(c => new CategoryResponses.Category
-            {
-                Id = c.Id,
-                GuildId = c.GuildId,
-                Info = new CategoryResponses.CategoryInfo
-                {
-                    Name = c.Info.Name,
-                    Description = c.Info.Description
-                }
-            }).ToArray()
+            self.Contexts.SelectMany(context => context.Categories)
+                .Select(c => c.Map()).ToArray()
         );
 
     public static GuildResponses.Guild Map(this Guild self) => new(

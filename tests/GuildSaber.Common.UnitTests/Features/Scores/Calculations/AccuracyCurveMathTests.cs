@@ -77,7 +77,7 @@ public class AccuracyCurveMathTests
                 AccuracyBonusRatio = 0.25
             }
         };
-        var rating = new RankedMapRating { AccStar = default, DiffStar = new RankedMapRating.DifficultyStar(20) };
+        var rating = new RankedMapRating { AccStar = default, DiffStar = DifficultyStar.CreateUnsafe(20) };
         var score = BaseScore.TryCreate(1200).Value;
 
         ((float)ScoringUtils.CalculateRawPoints(score, default, MaxScore.TryCreate(1000).Value, point, rating))

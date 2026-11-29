@@ -80,7 +80,7 @@ public static class RankedMapResponses
         RankedMapRating Rating,
         MapVersion[] Versions,
         int[] CategoryIds,
-        AchievementResponses.Achievement[] Achievements
+        AchievementResponses.AchievementSummary[] Achievements
     );
 
     public record RankedMapWithScores(

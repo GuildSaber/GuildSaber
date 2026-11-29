@@ -1,12 +1,14 @@
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
+using GuildSaber.Api.Features.LegacyGS.Http;
 using GuildSaber.Api.Features.LegacyGS.Pipelines;
 using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.RankedMaps.Pipelines;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
+using GuildSaber.Database.Models.Server.Guilds;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,7 +26,10 @@ public class DebugEndpoints : IEndpoints
         group.MapPost("/import-old-gs-maps/{guildId}", ImportOldGuildSaberMapsBackgroundAsync)
             .WithName("ImportOldGuildSaberMapsBackground")
             .WithSummary("Import ranked maps from old GuildSaber")
-            .WithDescription("Import ranked maps from old GuildSaber for a specific guild.")
+            .WithDescription("Import ranked maps into the guild's default context. Supply verified category bindings "
+                             + "to reconnect existing categories that predate recorded legacy IDs. "
+                             + "A 202 response confirms that the import was queued. The background job stops when "
+                             + "a binding is invalid or is needed to identify a newly encountered legacy category.")
             .Produces<IResult>(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .RequireManager();
@@ -245,26 +250,23 @@ public class DebugEndpoints : IEndpoints
     }
 
     private static async Task<Ok> RecalculateMemberAchievementStats(
-        PlayerId playerId, ServerDbContext dbContext,
-        IBackgroundTaskQueue taskQueue,
-        IServiceScopeFactory serviceScopeFactory)
+        PlayerId playerId, ServerDbContext dbContext, IBackgroundTaskQueue taskQueue,
+        IServiceScopeFactory serviceScopeFactory, CancellationToken token)
     {
-        var contextIds = await dbContext.ContextMembers.Where(x => x.PlayerId == playerId)
-            .Select(x => x.ContextId)
-            .ToListAsync();
-        var contextsWithPoints = await dbContext.Contexts.Where(x => contextIds.Contains(x.Id) && x.Points.Any())
-            .Include(x => x.Points)
-            .ToListAsync();
+        var contexts = await dbContext.ContextMembers
+            .Where(x => x.PlayerId == playerId)
+            .Select(x => new { x.ContextId, x.GuildId })
+            .ToArrayAsync(token);
 
-        await taskQueue.QueueBackgroundWorkItemAsync(async _ =>
+        await taskQueue.QueueBackgroundWorkItemAsync(async workerToken =>
         {
             await using var scope = serviceScopeFactory.CreateAsyncScope();
             var memberAchievementStatsPipeline = scope.ServiceProvider
                 .GetRequiredService<MemberAchievementStatsPipeline>();
 
-            foreach (var context in contextsWithPoints)
-                await memberAchievementStatsPipeline.ExecuteAsync(playerId, context.GuildId, context.Id,
-                    context.Points.FirstOrDefault()?.Id ?? default);
+            foreach (var context in contexts)
+                await memberAchievementStatsPipeline.ExecuteAsync(playerId, context.GuildId, context.ContextId,
+                    workerToken);
         });
 
         return TypedResults.Ok();
@@ -336,20 +338,22 @@ public class DebugEndpoints : IEndpoints
         ServerDbContext dbContext,
         IHeavyBackgroundTaskQueue taskQueue,
         IServiceScopeFactory serviceScopeFactory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        LegacyGuildSaberRequests.MapImport? request = null)
     {
-        if (!await dbContext.Contexts.AnyAsync(x => x.Id == guildId && x.GuildId == guildId, cancellationToken))
-            return TypedResults.NotFound($"Guild context for guild {guildId} not found.");
-
-        // Yes, we have the assumption that ContextId == GuildId for guild contexts here.
-        var contextId = new ContextId(guildId);
+        var contextId = await dbContext.Contexts
+            .Where(x => x.GuildId == guildId && x.Type == Context.EContextType.Default)
+            .Select(x => (ContextId?)x.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (contextId is null)
+            return TypedResults.NotFound($"Default context for guild {guildId} not found.");
 
         await taskQueue.QueueBackgroundWorkItemAsync(async token =>
         {
             await using var scope = serviceScopeFactory.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<LegacyGuildSaberMapImportPipeline>()
-                .ExecuteAsync(guildId, contextId, token);
-        });
+                .ExecuteAsync(guildId, contextId.Value, token, request?.CategoryBindings);
+        }, cancellationToken);
 
         return TypedResults.Accepted((string?)null);
     }

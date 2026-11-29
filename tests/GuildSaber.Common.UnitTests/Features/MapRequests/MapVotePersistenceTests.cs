@@ -71,7 +71,7 @@ public class MapVotePersistenceTests
             {
                 Requirements = new RankedMapRequirements(false, false, null, 0, 0, null),
                 Rating = new MapProposalRating
-                    { AccStar = new RankedMapRating.AccuracyStar(1), DiffStar = new RankedMapRating.DifficultyStar(1) }
+                    { AccStar = AccuracyStar.CreateUnsafe(1), DiffStar = DifficultyStar.CreateUnsafe(1) }
             }
         };
         var communityVote = new CommunityProposalVote

@@ -74,7 +74,7 @@ public class PointCurveIntegrationTests
     [Test]
     public async Task MinimumAccuracy_ShouldRetainDoublePrecisionInMigratedMapsAndProposals()
     {
-        await using var database = await PointCurveTestDatabase.CreateAsync(useMigrations: true);
+        await using var database = await PointCurveTestDatabase.CreateAsync();
         var accuracy = Accuracy.TryCreate(95.123456789123).Value;
         var map = await database.Context.RankedMaps
             .AsTracking()
@@ -312,7 +312,7 @@ public class PointCurveIntegrationTests
     [Test]
     public async Task ReactivationAndDeletion_ShouldRefreshBenchmarksAndClearLastPassTotals()
     {
-        await using var database = await PointCurveTestDatabase.CreateAsync(useMigrations: true);
+        await using var database = await PointCurveTestDatabase.CreateAsync();
         await database.AddPlayerAsync(2);
 
         var queue = new Queue();

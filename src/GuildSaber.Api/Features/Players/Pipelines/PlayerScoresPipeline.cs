@@ -64,13 +64,13 @@ public sealed class PlayerScoresPipeline(
             cursor = scores[^1].Id.Value;
         }
 
-        foreach (var tuple in contextsWithPoints)
-        {
-            await memberPointStatsPipeline.ExecuteAsync(playerId, tuple.Value, token);
-            foreach (var point in tuple.Value.Points)
-                await memberAchievementStatsPipeline.ExecuteAsync(
-                    playerId, tuple.Value.GuildId, tuple.Key, point.Id, token);
-        }
+        foreach (var context in contextsWithPoints.Values)
+            await memberPointStatsPipeline.ExecuteAsync(playerId, context, token);
+
+        var memberships = await dbContext.ContextMembers.Where(x => x.PlayerId == playerId)
+            .Select(x => new { x.GuildId, x.ContextId }).ToArrayAsync(token);
+        foreach (var membership in memberships)
+            await memberAchievementStatsPipeline.ExecuteAsync(playerId, membership.GuildId, membership.ContextId, token);
 
         if (logger.IsEnabled(LogLevel.Information))
             logger.LogInformation("Completed recalculating {count} scores for player {PlayerId}", count, playerId);
@@ -136,9 +136,7 @@ public sealed class PlayerScoresPipeline(
         foreach (var tuple in contextsWithPoints)
         {
             await memberPointStatsPipeline.ExecuteAsync(playerId, tuple.Value, token);
-            foreach (var point in tuple.Value.Points)
-                await memberAchievementStatsPipeline.ExecuteAsync(
-                    playerId, tuple.Value.GuildId, tuple.Key, point.Id, token);
+            await memberAchievementStatsPipeline.ExecuteAsync(playerId, tuple.Value.GuildId, tuple.Key, token);
         }
 
         if (logger.IsEnabled(LogLevel.Information))
@@ -187,9 +185,7 @@ public sealed class PlayerScoresPipeline(
         foreach (var tuple in contextsWithPoints)
         {
             await memberPointStatsPipeline.ExecuteAsync(playerId, tuple.Value, token);
-            foreach (var point in tuple.Value.Points)
-                await memberAchievementStatsPipeline.ExecuteAsync(
-                    playerId, tuple.Value.GuildId, tuple.Key, point.Id, token);
+            await memberAchievementStatsPipeline.ExecuteAsync(playerId, tuple.Value.GuildId, tuple.Key, token);
         }
 
         if (logger.IsEnabled(LogLevel.Information))

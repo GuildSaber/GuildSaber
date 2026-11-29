@@ -1,5 +1,6 @@
 using System.Data;
 using CSharpFunctionalExtensions;
+using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.MapRequests.Settings;
 using GuildSaber.Api.Features.RankedMaps.Http;
 using GuildSaber.Api.Features.Songs;
@@ -17,7 +18,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using Npgsql;
-using AchievementId = GuildSaber.Database.Models.Server.Guilds.Achievements.Achievement.AchievementId;
 using static GuildSaber.Api.Features.MapRequests.Http.MapProposalRequests;
 
 namespace GuildSaber.Api.Features.MapRequests.Services;
@@ -35,7 +35,8 @@ public sealed class MapProposalDraftService(
             CreateDraft.Rank Request,
             RankedMapRequirements Requirements,
             MapProposalRating Rating,
-            SongService.ResolvedDifficulty[] Versions) : PreparedDraft;
+            SongService.ResolvedDifficulty[] Versions,
+            bool CanEditAchievements) : PreparedDraft;
 
         public sealed record Unrank(string Reason) : PreparedDraft;
     }
@@ -73,14 +74,14 @@ public sealed class MapProposalDraftService(
     /// <remarks>Resolves song identities now, but leaves missing ratings for submission. Does not publish to the queue.</remarks>
     public Task<CreateResponse> CreateAsync(
         ContextId contextId, MapRequestThreadId? threadId, PlayerId playerId, CreateDraft request,
-        CancellationToken token)
-        => CreatePreparedAsync(contextId, threadId, playerId, request, token);
+        CancellationToken token, bool canEditAchievements = false)
+        => CreatePreparedAsync(contextId, threadId, playerId, request, token, canEditAchievements: canEditAchievements);
 
     /// <summary>Saves a new private draft and deletes the author's original draft in the same transaction.</summary>
     public Task<CreateResponse> ReplaceAsync(
         ContextId contextId, MapRequestThreadId threadId, MapProposalId proposalId, PlayerId playerId,
-        CreateDraft request, CancellationToken token)
-        => CreatePreparedAsync(contextId, threadId, playerId, request, token, proposalId);
+        CreateDraft request, CancellationToken token, bool canEditAchievements = false)
+        => CreatePreparedAsync(contextId, threadId, playerId, request, token, proposalId, canEditAchievements);
 
     /// <summary>Trusted legacy import only. No player is impersonated for automated history.</summary>
     internal Task<CreateResponse> CreateImportedAsync(
@@ -89,7 +90,7 @@ public sealed class MapProposalDraftService(
 
     private async Task<CreateResponse> CreatePreparedAsync(
         ContextId contextId, MapRequestThreadId? threadId, PlayerId? playerId, CreateDraft request,
-        CancellationToken token, MapProposalId? replacedDraftId = null)
+        CancellationToken token, MapProposalId? replacedDraftId = null, bool canEditAchievements = false)
     {
         if (dbContext.ChangeTracker.HasChanges())
             throw new InvalidOperationException("Save or discard pending changes before creating a draft.");
@@ -102,7 +103,7 @@ public sealed class MapProposalDraftService(
         return request switch
         {
             CreateDraft.Rank rank => await CreateRankPreparedAsync(
-                contextId, threadId, playerId, rank, token, replacedDraftId),
+                contextId, threadId, playerId, rank, token, replacedDraftId, canEditAchievements),
             CreateDraft.Unrank unrank when threadId is null || string.IsNullOrWhiteSpace(unrank.Reason)
                                                             || unrank.Reason.Length > 2000 => new
                 CreateResponse.ValidationFailure([
@@ -116,7 +117,7 @@ public sealed class MapProposalDraftService(
 
     private async Task<CreateResponse> CreateRankPreparedAsync(
         ContextId contextId, MapRequestThreadId? threadId, PlayerId? playerId, CreateDraft.Rank request,
-        CancellationToken token, MapProposalId? replacedDraftId)
+        CancellationToken token, MapProposalId? replacedDraftId, bool canEditAchievements)
     {
         var errors = GetInputErrors(request);
         if (errors.Count > 0)
@@ -125,17 +126,10 @@ public sealed class MapProposalDraftService(
         if (!request.Requirements.Map().TryGetValue(out var requirements, out var requirementErrors))
             return new CreateResponse.ValidationFailure(requirementErrors);
 
-        var rating = new MapProposalRating
-        {
-            AccStar = request.Rating.AccuracyStar is { } accStar ? new RankedMapRating.AccuracyStar(accStar) : null,
-            DiffStar = request.Rating.DifficultyStar is { } diffStar
-                ? new RankedMapRating.DifficultyStar(diffStar)
-                : null
-        };
-
-        errors = MapProposalService.GetRequirementsAndRatingErrors(requirements, rating);
-        if (errors.Count > 0)
-            return new CreateResponse.ValidationFailure(errors);
+        if (!MapProposalService.ParseRequirementsAndRating(requirements,
+                    (request.Rating.AccuracyStar, request.Rating.DifficultyStar))
+                .TryGetValue(out var rating, out var ratingErrors))
+            return new CreateResponse.ValidationFailure(ratingErrors);
 
         // Resolve once, outside the transaction and its retry delegate. No imported entities are staged here.
         if (!await dbContext.Contexts.AnyAsync(x => x.Id == contextId, token))
@@ -172,7 +166,8 @@ public sealed class MapProposalDraftService(
         }
 
         return await ExecuteCreationAsync(contextId, threadId, playerId,
-            new PreparedDraft.Rank(request, requirements, rating, resolved), token, replacedDraftId);
+            new PreparedDraft.Rank(request, requirements, rating, resolved, canEditAchievements), token,
+            replacedDraftId);
     }
 
     private Task<CreateResponse> ExecuteCreationAsync(
@@ -234,7 +229,7 @@ public sealed class MapProposalDraftService(
 
             var changeResult = prepared switch
             {
-                PreparedDraft.Rank rank => await CreateRankChangeAsync(contextId, context.GuildId, rank, token),
+                PreparedDraft.Rank rank => await CreateRankChangeAsync(contextId, playerId, rank, token),
                 PreparedDraft.Unrank unrank => await CreateUnrankChangeAsync(threadId!.Value, unrank.Reason, token)
             };
             if (!changeResult.TryGetValue(out var change, out var changeError)) return changeError;
@@ -305,25 +300,27 @@ public sealed class MapProposalDraftService(
     }
 
     private async Task<Result<MapProposalChange, CreateResponse>> CreateRankChangeAsync(
-        ContextId contextId, GuildId guildId, PreparedDraft.Rank prepared, CancellationToken token)
+        ContextId contextId, PlayerId? playerId, PreparedDraft.Rank prepared, CancellationToken token)
     {
         var request = prepared.Request;
         var resolvedVersions = prepared.Versions;
         List<KeyValuePair<string, string[]>> errors = [];
         var categoryIds = request.CategoryIds;
         var categories = await dbContext.Categories
-            .Where(x => ((IEnumerable<CategoryId>)categoryIds).Contains(x.Id) && x.GuildId == guildId)
+            .Where(x => ((IEnumerable<CategoryId>)categoryIds).Contains(x.Id) && x.ContextId == contextId)
             .Select(x => new MapProposalCategory { CategoryId = x.Id, Name = x.Info.Name }).ToListAsync(token);
-        var achievementIds = request.AchievementIds.Select(x => new AchievementId(x)).ToArray();
-        var achievements = await dbContext.Achievements.OfType<RankedMapListAchievement>()
-            .Where(x => ((IEnumerable<AchievementId>)achievementIds).Contains(x.Id)
-                        && x.GuildId == guildId && x.ContextId == contextId)
+        var achievementIds = request.AchievementIds;
+        var achievementQuery = dbContext.Achievements.Where(x => x.ContextId == contextId);
+        if (!prepared.CanEditAchievements && playerId is not null)
+            achievementQuery = achievementQuery.Where(AchievementMappers.VisibleTo(dbContext, playerId));
+        var achievements = await achievementQuery.OfType<RankedMapListAchievement>()
+            .Where(x => ((IEnumerable<AchievementId>)achievementIds).Contains(x.Id))
             .Select(x => new MapProposalAchievement { AchievementId = x.Id, Name = x.Info.Name })
             .ToListAsync(token);
 
         if (categories.Count != categoryIds.Length)
             errors.Add(new KeyValuePair<string, string[]>(nameof(request.CategoryIds),
-                ["Each category must exist in the thread's guild."]));
+                ["Each category must exist in the thread's context."]));
 
         if (achievements.Count != achievementIds.Length)
             errors.Add(new KeyValuePair<string, string[]>(nameof(request.AchievementIds),

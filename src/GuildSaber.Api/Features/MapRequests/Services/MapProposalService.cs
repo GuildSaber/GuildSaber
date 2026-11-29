@@ -16,7 +16,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using Npgsql;
-using AchievementId = GuildSaber.Database.Models.Server.Guilds.Achievements.Achievement.AchievementId;
 using PlayModeId = GuildSaber.Database.Models.Server.RankedMaps.MapVersions.PlayModes.PlayMode.PlayModeId;
 
 namespace GuildSaber.Api.Features.MapRequests.Services;
@@ -431,17 +430,17 @@ public sealed class MapProposalService(
 
         var categoryIds = rank.Categories.Select(x => x.CategoryId).ToArray();
         var categories = await dbContext.Categories
-            .Where(x => ((IEnumerable<CategoryId>)categoryIds).Contains(x.Id) && x.GuildId == guildId)
+            .Where(x => ((IEnumerable<CategoryId>)categoryIds).Contains(x.Id) && x.ContextId == contextId)
             .Select(x => x.Id).ToArrayAsync(token);
         var categoryErrors = categoryIds.Except(categories)
-            .Select(id => $"Category with ID '{id}' does not exist in the guild.").ToArray();
+            .Select(id => $"Category with ID '{id}' does not exist in the context.").ToArray();
         if (categoryErrors.Length > 0)
             errors.Add(new KeyValuePair<string, string[]>(nameof(MapProposalChange.Rank.Categories), categoryErrors));
 
         var achievementIds = rank.Achievements.Select(x => x.AchievementId).ToArray();
         var achievements = await dbContext.Achievements.OfType<RankedMapListAchievement>()
             .Where(x => ((IEnumerable<AchievementId>)achievementIds).Contains(x.Id)
-                        && x.GuildId == guildId && x.ContextId == contextId)
+                        && x.Context.GuildId == guildId && x.ContextId == contextId)
             .Select(x => x.Id)
             .ToArrayAsync(token);
 
@@ -499,21 +498,28 @@ public sealed class MapProposalService(
                     ["Automatic ratings require a single song difficulty at the lowest map-version order."]));
         }
 
-        errors.AddRange(GetRequirementsAndRatingErrors(rank.Requirements, rank.Rating));
+        if (!ParseRequirementsAndRating(rank.Requirements, (rank.Rating.AccStar?.Value, rank.Rating.DiffStar?.Value))
+                .TryGetValue(out _, out var ratingErrors))
+            errors.AddRange(ratingErrors);
         return errors;
     }
 
-    internal static List<KeyValuePair<string, string[]>> GetRequirementsAndRatingErrors(
-        RankedMapRequirements requirements, MapProposalRating rating)
+    internal static Result<MapProposalRating, List<KeyValuePair<string, string[]>>> ParseRequirementsAndRating(
+        RankedMapRequirements requirements, (float? AccStar, float? DiffStar) rating)
     {
-        List<KeyValuePair<string, string[]>> errors = [];
-        if (rating.AccStar is { } accStar && (!float.IsFinite(accStar) || accStar < 0))
-            errors.Add(new KeyValuePair<string, string[]>("Rating.AccStar",
-                ["Accuracy stars must be finite and non-negative."]));
+        var accuracyStar = rating.AccStar is { } accStar
+            ? AccuracyStar.TryCreate(accStar).Map(x => (AccuracyStar?)x)
+            : Success<AccuracyStar?>(null);
+        var difficultyStar = rating.DiffStar is { } diffStar
+            ? DifficultyStar.TryCreate(diffStar).Map(x => (DifficultyStar?)x)
+            : Success<DifficultyStar?>(null);
 
-        if (rating.DiffStar is { } diffStar && (!float.IsFinite(diffStar) || diffStar < 0))
-            errors.Add(new KeyValuePair<string, string[]>("Rating.DiffStar",
-                ["Difficulty stars must be finite and non-negative."]));
+        List<KeyValuePair<string, string[]>> errors = [];
+        if (!accuracyStar.TryGetValue(out var parsedAccuracy, out var accuracyError))
+            errors.Add(new KeyValuePair<string, string[]>("Rating.AccStar", [accuracyError]));
+
+        if (!difficultyStar.TryGetValue(out var parsedDifficulty, out var difficultyError))
+            errors.Add(new KeyValuePair<string, string[]>("Rating.DiffStar", [difficultyError]));
 
         if (requirements.MaxPauseDurationSec is { } pause && (!float.IsFinite(pause) || pause < 0))
             errors.Add(new KeyValuePair<string, string[]>("Requirements.MaxPauseDurationSec",
@@ -527,6 +533,9 @@ public sealed class MapProposalService(
             errors.Add(new KeyValuePair<string, string[]>("Requirements.MandatoryModifiers",
                 ["A modifier cannot be both mandatory and prohibited."]));
 
-        return errors;
+        return errors.Count == 0
+            ? Success<MapProposalRating, List<KeyValuePair<string, string[]>>>(
+                new MapProposalRating { AccStar = parsedAccuracy, DiffStar = parsedDifficulty })
+            : Failure<MapProposalRating, List<KeyValuePair<string, string[]>>>(errors);
     }
 }

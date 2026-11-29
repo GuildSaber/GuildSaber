@@ -1,10 +1,11 @@
 using System.Globalization;
 using CSharpFunctionalExtensions;
+using Discord;
 using Discord.Interactions;
 using GuildSaber.Api.Features.Guilds.Members.Http;
+using GuildSaber.DiscordBot.Core.Extensions;
 using GuildSaber.DiscordBot.Core.Handlers;
 using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementRequests;
-using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementResponses;
 
 namespace GuildSaber.DiscordBot.Commands.Users;
 
@@ -20,8 +21,8 @@ public partial class UserModuleSlash
         await RespondWithModalAsync($"ranking_achievement_appearance_save:{contextId},{sessionId}",
             new RankingAchievementAppearanceModal
             {
-                Name = editor.Definition.Name,
-                Color = $"#{(uint)editor.Definition.Color:X8}"
+                Name = editor.Definition.Info.Name,
+                Color = $"#{(uint)editor.Definition.Info.Color:X8}"
             });
     }
 
@@ -52,20 +53,115 @@ public partial class UserModuleSlash
                 $"ranking_achievement_stars_save:{args}", new RankingAchievementStarModal
                 {
                     Title = "Difficulty-star rule",
-                    Minimum = diff.MinStar.ToString("R", CultureInfo.InvariantCulture),
-                    Maximum = diff.MaxStar?.ToString("R", CultureInfo.InvariantCulture),
+                    Minimum = diff.MinStar.ToString(),
+                    Maximum = diff.MaxStar?.ToString(),
                     PassCount = diff.RequiredPassCount.ToString(CultureInfo.InvariantCulture)
                 }),
             Requirement.AccStar acc => RespondWithModalAsync(
                 $"ranking_achievement_stars_save:{args}", new RankingAchievementStarModal
                 {
                     Title = "Accuracy-star rule",
-                    Minimum = acc.MinStar.ToString("R", CultureInfo.InvariantCulture),
-                    Maximum = acc.MaxStar?.ToString("R", CultureInfo.InvariantCulture),
+                    Minimum = acc.MinStar.ToString(),
+                    Maximum = acc.MaxStar?.ToString(),
                     PassCount = acc.RequiredPassCount.ToString(CultureInfo.InvariantCulture)
-                })
+                }),
+            Requirement.XpThreshold threshold => RespondWithModalAsync(
+                $"ranking_achievement_threshold_save:{args}",
+                new RankingAchievementThresholdModal { RequiredXp = threshold.RequiredXp.ToString() }),
+            Requirement.Milestone => ShowRankingAchievementPrerequisitesAsync(contextId, sessionId)
         });
     }
+
+    [ModalInteraction("ranking_achievement_threshold_save:*,*")]
+    [PermissionHandler.RequirePermissionAttributeSlash(
+        MemberResponses.EPermission.RankingTeam | MemberResponses.EPermission.GuildLeader, matchAny: true)]
+    public Task SaveRankingAchievementThresholdAsync(
+        ContextId contextId, string sessionId, RankingAchievementThresholdModal modal)
+        => UpdateRankingAchievementEditorAsync(contextId, sessionId, request =>
+            request.Requirement is Requirement.XpThreshold threshold
+                ? Xp.TryParse(modal.RequiredXp).Map(xp => request with
+                {
+                    Requirement = threshold with { RequiredXp = xp }
+                })
+                : Failure<SaveAchievement>("Choose an XP threshold achievement."));
+
+    [ComponentInteraction("ranking_achievement_prerequisites:*,*")]
+    [PermissionHandler.RequirePermissionAttributeSlash(
+        MemberResponses.EPermission.RankingTeam | MemberResponses.EPermission.GuildLeader, matchAny: true)]
+    public async Task ShowRankingAchievementPrerequisitesAsync(ContextId contextId, string sessionId)
+    {
+        if (await GetRankingAchievementEditorAsync(contextId, sessionId) is not { } editor) return;
+        var prerequisites = editor.Definition.PrerequisiteGroups?.FirstOrDefault();
+        await RespondWithModalAsync($"ranking_achievement_prerequisites_save:{contextId},{sessionId}",
+            new RankingAchievementPrerequisiteModal
+            {
+                RequiredCount = (prerequisites?.RequiredCount ?? 0).ToString(CultureInfo.InvariantCulture),
+                AchievementIds = string.Join(", ", prerequisites?.AchievementIds ?? [])
+            });
+    }
+
+    [ModalInteraction("ranking_achievement_prerequisites_save:*,*")]
+    [PermissionHandler.RequirePermissionAttributeSlash(
+        MemberResponses.EPermission.RankingTeam | MemberResponses.EPermission.GuildLeader, matchAny: true)]
+    public Task SaveRankingAchievementPrerequisitesAsync(
+        ContextId contextId, string sessionId, RankingAchievementPrerequisiteModal modal)
+        => UpdateRankingAchievementEditorAsync(contextId, sessionId, request =>
+        {
+            if (!int.TryParse(modal.RequiredCount, out var count) || count < 0
+                                                                  || !TryReadIds(modal.AchievementIds, out var ids) ||
+                                                                  count > ids.Length
+                                                                  || count == 0 && ids.Length > 0)
+                return Failure<SaveAchievement>("Enter distinct positive IDs and a valid required count.");
+            var remaining = (request.PrerequisiteGroups ?? []).Skip(1);
+            return request with
+            {
+                PrerequisiteGroups = count == 0
+                    ? [.. remaining]
+                    : [new PrerequisiteGroup(count, ids.Select(id => new AchievementId(id)).ToArray()), .. remaining]
+            };
+        });
+
+    [ComponentInteraction("ranking_achievement_map_pool:*,*")]
+    [PermissionHandler.RequirePermissionAttributeSlash(
+        MemberResponses.EPermission.RankingTeam | MemberResponses.EPermission.GuildLeader, matchAny: true)]
+    public async Task ShowRankingAchievementMapPoolAsync(ContextId contextId, string sessionId)
+    {
+        if (await GetRankingAchievementEditorAsync(contextId, sessionId) is not { } editor) return;
+        var filter = (editor.Definition.Requirement as Requirement.Pass)?.CategoryFilter;
+        await RespondWithModalAsync($"ranking_achievement_map_pool_save:{contextId},{sessionId}",
+            new RankingAchievementMapPoolModal
+            {
+                CategoryMatch = filter?.GetType().Name ?? nameof(CategoryFilter.AllMaps),
+                CategoryIds = string.Join(", ", filter.CategoryIds)
+            });
+    }
+
+    [ModalInteraction("ranking_achievement_map_pool_save:*,*")]
+    [PermissionHandler.RequirePermissionAttributeSlash(
+        MemberResponses.EPermission.RankingTeam | MemberResponses.EPermission.GuildLeader, matchAny: true)]
+    public Task SaveRankingAchievementMapPoolAsync(
+        ContextId contextId, string sessionId, RankingAchievementMapPoolModal modal)
+        => UpdateRankingAchievementEditorAsync(contextId, sessionId, request =>
+        {
+            if (request.Requirement is not Requirement.Pass pass || !TryReadIds(modal.CategoryIds, out var ids))
+                return Failure<SaveAchievement>("Select a map-based achievement and enter distinct category IDs.");
+
+            CategoryFilter? filter = modal.CategoryMatch.Trim().ToLowerInvariant() switch
+            {
+                "allmaps" when ids.Length == 0 => new CategoryFilter.AllMaps(),
+                "uncategorized" when ids.Length == 0 => new CategoryFilter.Uncategorized(),
+                "anytagged" when ids.Length == 0 => new CategoryFilter.AnyTagged(),
+                "anyselected" when ids.Length > 0 => new CategoryFilter.AnySelected(
+                    Array.ConvertAll(ids, id => new CategoryId(id))),
+                "allselected" when ids.Length > 0 => new CategoryFilter.AllSelected(
+                    Array.ConvertAll(ids, id => new CategoryId(id))),
+                _ => null
+            };
+            return filter is not null
+                ? request with { Requirement = pass with { CategoryFilter = filter } }
+                : Failure<SaveAchievement>(
+                    "Choose a category match mode and supply IDs for AnySelected or AllSelected.");
+        });
 
     [ModalInteraction("ranking_achievement_stars_save:*,*")]
     [PermissionHandler.RequirePermissionAttributeSlash(
@@ -81,48 +177,9 @@ public partial class UserModuleSlash
     public Task SaveRankingAchievementMapListAsync(
         ContextId contextId, string sessionId, RankingAchievementMapListModal modal)
         => UpdateRankingAchievementEditorAsync(contextId, sessionId, request =>
-            request.Requirement is Requirement.RankedMapList && uint.TryParse(modal.PassCount, out var count)
-                ? request with { Requirement = new Requirement.RankedMapList(count) }
-                : Failure<Definition>("The required pass count must be a whole number from 0 to 4294967295."));
-
-    [ComponentInteraction("ranking_achievement_standalone:*,*")]
-    [PermissionHandler.RequirePermissionAttributeSlash(
-        MemberResponses.EPermission.RankingTeam | MemberResponses.EPermission.GuildLeader, matchAny: true)]
-    public Task MakeRankingAchievementStandaloneAsync(ContextId contextId, string sessionId)
-        => UpdateRankingAchievementEditorAsync(contextId, sessionId,
-            request => request with { ProgressionOrder = null, IsLocking = false });
-
-    [ComponentInteraction("ranking_achievement_as_level:*,*")]
-    [PermissionHandler.RequirePermissionAttributeSlash(
-        MemberResponses.EPermission.RankingTeam | MemberResponses.EPermission.GuildLeader, matchAny: true)]
-    public Task ChooseRankingAchievementLevelAsync(ContextId contextId, string sessionId)
-        => ShowRankingAchievementLevelAsync(contextId, sessionId);
-
-    [ComponentInteraction("ranking_achievement_level:*,*")]
-    [PermissionHandler.RequirePermissionAttributeSlash(
-        MemberResponses.EPermission.RankingTeam | MemberResponses.EPermission.GuildLeader, matchAny: true)]
-    public async Task ShowRankingAchievementLevelAsync(ContextId contextId, string sessionId)
-    {
-        if (await GetRankingAchievementEditorAsync(contextId, sessionId) is not { } editor) return;
-
-        await RespondWithModalAsync($"ranking_achievement_level_save:{contextId},{sessionId}",
-            new RankingAchievementLevelModal
-            {
-                Order = (editor.Definition.ProgressionOrder
-                         ?? (editor.Original?.Progression as AchievementProgression.Ordered)?.Order)
-                    ?.ToString(CultureInfo.InvariantCulture) ?? ""
-            });
-    }
-
-    [ModalInteraction("ranking_achievement_level_save:*,*")]
-    [PermissionHandler.RequirePermissionAttributeSlash(
-        MemberResponses.EPermission.RankingTeam | MemberResponses.EPermission.GuildLeader, matchAny: true)]
-    public Task SaveRankingAchievementLevelAsync(
-        ContextId contextId, string sessionId, RankingAchievementLevelModal modal)
-        => UpdateRankingAchievementEditorAsync(contextId, sessionId,
-            request => uint.TryParse(modal.Order, out var order)
-                ? request with { ProgressionOrder = order }
-                : Failure<Definition>("The level order must be a whole number from 0 to 4294967295."));
+            request.Requirement is Requirement.RankedMapList list && uint.TryParse(modal.PassCount, out var count)
+                ? request with { Requirement = list with { RequiredPassCount = count } }
+                : Failure<SaveAchievement>("The required pass count must be a whole number from 0 to 4294967295."));
 
     [ComponentInteraction("ranking_achievement_xp:*,*")]
     [PermissionHandler.RequirePermissionAttributeSlash(
@@ -132,7 +189,12 @@ public partial class UserModuleSlash
         if (await GetRankingAchievementEditorAsync(contextId, sessionId) is not { } editor) return;
 
         await RespondWithModalAsync($"ranking_achievement_xp_save:{contextId},{sessionId}",
-            new RankingAchievementXpModal { UnlockXp = editor.Definition.UnlockXp.ToString() });
+            new RankingAchievementXpModal
+            {
+                UnlockXp = editor.Definition.CompletionReward?.Amount.ToString() ?? "0",
+                PerPassXp = (editor.Definition.Requirement as Requirement.Pass)?.PerPassXp?.ToString()
+                            ?? string.Empty
+            });
     }
 
     [ModalInteraction("ranking_achievement_xp_save:*,*")]
@@ -140,49 +202,86 @@ public partial class UserModuleSlash
         MemberResponses.EPermission.RankingTeam | MemberResponses.EPermission.GuildLeader, matchAny: true)]
     public Task SaveRankingAchievementXpAsync(
         ContextId contextId, string sessionId, RankingAchievementXpModal modal)
-        => UpdateRankingAchievementEditorAsync(contextId, sessionId,
-            request => Xp.TryParse(modal.UnlockXp)
-                .Map(static (xp, definition) => definition with { UnlockXp = xp }, request));
+        => UpdateRankingAchievementEditorAsync(contextId, sessionId, request =>
+        {
+            if (!Xp.TryParse(modal.UnlockXp).TryGetValue(out var completion, out var error))
+                return Failure<SaveAchievement>(error);
+            var requirement = request.Requirement;
+            if (requirement is Requirement.Pass pass)
+            {
+                if (string.IsNullOrWhiteSpace(modal.PerPassXp))
+                    requirement = pass with { PerPassXp = null };
+                else if (Xp.TryParse(modal.PerPassXp).TryGetValue(out var perPass, out error))
+                    requirement = pass with { PerPassXp = perPass };
+                else
+                    return Failure<SaveAchievement>(error);
+            }
+            else if (!string.IsNullOrWhiteSpace(modal.PerPassXp))
+            {
+                return Failure<SaveAchievement>("Per-pass XP needs a map-based achievement.");
+            }
 
-    [ComponentInteraction("ranking_achievement_locking:*,*")]
-    [PermissionHandler.RequirePermissionAttributeSlash(
-        MemberResponses.EPermission.RankingTeam | MemberResponses.EPermission.GuildLeader, matchAny: true)]
-    public Task ToggleRankingAchievementLockingAsync(ContextId contextId, string sessionId)
-        => UpdateRankingAchievementEditorAsync(contextId, sessionId,
-            request => request.ProgressionOrder is null
-                ? Failure<Definition>("Choose Progression level before enabling blocking.")
-                : Success(request with { IsLocking = !request.IsLocking }));
+            return request with
+            {
+                Requirement = requirement,
+                CompletionReward = completion > default(Xp)
+                    ? new CompletionXpReward(completion, request.CompletionReward?.CategoryId)
+                    : null
+            };
+        });
 
-    private static Result<Definition> ApplyAchievementAppearance(
-        Definition request, RankingAchievementAppearanceModal modal)
+    private static Result<SaveAchievement> ApplyAchievementAppearance(
+        SaveAchievement request, RankingAchievementAppearanceModal modal)
     {
         var colorText = modal.Color.Trim().TrimStart('#');
         if (string.IsNullOrWhiteSpace(modal.Name) || colorText.Length is not (6 or 8)
-            || !uint.TryParse(colorText, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var color))
-            return Failure<Definition>("Enter a name and a hexadecimal color such as #52FF17 or #FF52FF17.");
+                                                  || !uint.TryParse(colorText, NumberStyles.HexNumber,
+                                                      CultureInfo.InvariantCulture, out var color))
+            return Failure<SaveAchievement>("Enter a name and a hexadecimal color such as #52FF17 or #FF52FF17.");
 
         return request with
         {
-            Name = modal.Name.Trim(),
-            Color = unchecked((int)(colorText.Length == 6 ? color | 0xFF000000 : color))
+            Info = new AchievementInfo(modal.Name.Trim(),
+                unchecked((int)(colorText.Length == 6 ? color | 0xFF000000 : color)))
         };
     }
 
-    private static Result<Definition> ApplyAchievementStars(Definition request, RankingAchievementStarModal modal)
+    private static Result<SaveAchievement> ApplyAchievementStars(SaveAchievement request,
+                                                                 RankingAchievementStarModal modal)
     {
-        if (!TryDraftNumber(modal.Minimum, out var min) || min is not { } minimum
-            || !TryDraftNumber(modal.Maximum, out var maximum) || maximum <= minimum
+        if (!TryDraftNumber(modal.Minimum, out var min)
+            || min is not { } minimum
+            || !TryDraftNumber(modal.Maximum, out var maximum)
+            || maximum <= minimum
             || !uint.TryParse(modal.PassCount, out var count))
-            return Failure<Definition>(
+            return Failure<SaveAchievement>(
                 "Star bounds must be finite, non-negative numbers. The upper bound must exceed the lower bound, " +
                 "or be blank for no upper limit. The required pass count must be a whole number from 0 to 4294967295.");
 
         return request.Requirement switch
         {
-            Requirement.DiffStar => request with { Requirement = new Requirement.DiffStar(minimum, count, maximum) },
-            Requirement.AccStar => request with { Requirement = new Requirement.AccStar(minimum, count, maximum) },
-            Requirement.RankedMapList => Failure<Definition>("Open the map-list rule to edit this achievement.")
+            Requirement.DiffStar diff => request with
+            {
+                Requirement = new Requirement.DiffStar(DifficultyStar.CreateUnsafe(minimum), count,
+                    maximum is { } max ? DifficultyStar.CreateUnsafe(max) : null, diff.CategoryFilter, diff.PerPassXp)
+            },
+            Requirement.AccStar acc => request with
+            {
+                Requirement = new Requirement.AccStar(AccuracyStar.CreateUnsafe(minimum), count,
+                    maximum is { } max ? AccuracyStar.CreateUnsafe(max) : null, acc.CategoryFilter, acc.PerPassXp)
+            },
+            _ => Failure<SaveAchievement>("Open the achievement's completion rule to edit it.")
         };
+    }
+
+    private static bool TryReadIds(string? text, out int[] ids)
+    {
+        var entries = (text ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        ids = new int[entries.Length];
+        for (var index = 0; index < entries.Length; index++)
+            if (!int.TryParse(entries[index], out ids[index]) || ids[index] <= 0)
+                return false;
+        return ids.Distinct().Count() == ids.Length;
     }
 }
 
@@ -226,20 +325,53 @@ public class RankingAchievementMapListModal : IModal
     public string PassCount { get; set; } = "";
 }
 
-public class RankingAchievementLevelModal : IModal
-{
-    public string Title => "Level progression";
-
-    [InputLabel("Level order", "Position in the level progression shown on player cards and /progress.")]
-    [ModalTextInput("order", maxLength: 10)]
-    public string Order { get; set; } = "";
-}
-
 public class RankingAchievementXpModal : IModal
 {
-    public string Title => "Unlock XP";
+    public string Title => "XP rewards";
 
-    [InputLabel("Unlock XP (reserved)", "Stored setting. Current completion rules use pass counts and progression.")]
+    [InputLabel("Completion XP", "XP awarded while the achievement is completed and unlocked.")]
     [ModalTextInput("xp", maxLength: 48)]
     public string UnlockXp { get; set; } = "0";
+
+    [InputLabel("XP per pass", "Fixed XP for each qualifying map. Leave blank to disable.")]
+    [ModalTextInput("per_pass_xp", maxLength: 48)]
+    [RequiredInput(false)]
+    public string? PerPassXp { get; set; }
+}
+
+public class RankingAchievementThresholdModal : IModal
+{
+    public string Title => "XP threshold";
+
+    [InputLabel("Required XP")]
+    [ModalTextInput("required_xp", maxLength: 48)]
+    public string RequiredXp { get; set; } = "0";
+}
+
+public class RankingAchievementPrerequisiteModal : IModal
+{
+    public string Title => "First prerequisite group";
+
+    [InputLabel("Number required", "Use 0 to remove this group.")]
+    [ModalTextInput("count", maxLength: 10)]
+    public string RequiredCount { get; set; } = "0";
+
+    [InputLabel("Achievement IDs", "Enter comma-separated IDs from this context.")]
+    [ModalTextInput("achievement_ids", TextInputStyle.Paragraph)]
+    [RequiredInput(false)]
+    public string? AchievementIds { get; set; }
+}
+
+public class RankingAchievementMapPoolModal : IModal
+{
+    public string Title => "Map pool category filter";
+
+    [InputLabel("Match mode", "AllMaps, Uncategorized, AnyTagged, AnySelected, or AllSelected.")]
+    [ModalTextInput("match", maxLength: 24)]
+    public string CategoryMatch { get; set; } = "AllMaps";
+
+    [InputLabel("Category IDs", "Comma-separated IDs for AnySelected or AllSelected. Leave blank for other modes.")]
+    [ModalTextInput("category_ids", TextInputStyle.Paragraph)]
+    [RequiredInput(false)]
+    public string? CategoryIds { get; set; }
 }

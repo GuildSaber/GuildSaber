@@ -284,7 +284,7 @@ public static class MapRequestResponses
     /// </summary>
     /// <param name="Id">Original achievement ID. Does not guarantee that the achievement still exists.</param>
     /// <param name="Name">Achievement name captured when the draft was created.</param>
-    public sealed record AchievementSnapshot(int Id, string Name);
+    public sealed record AchievementSnapshot(AchievementId Id, string Name);
 
     /// <summary>
     /// Requested change with a lifecycle discriminator, Draft, Submitted, Accepted or Closed.

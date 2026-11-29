@@ -8,11 +8,30 @@ and design decisions. But for now, you can find the API documentation in the nex
 - API (Dev): https://api-dev.guildsaber.com
 - API Documentation: OpenAPI/Scalar documentation available at the API URL
 
+## Scheduled jobs
+
+`AddCronJob<TJob>` registers a typed job with a six-field Cronos expression that includes
+seconds. The legacy map import runs daily at 05:00 and the confirmation import at 10:00
+in the host's local timezone. Pass a `TimeZoneInfo` when registering a job to use another timezone.
+
+One hosted scheduler waits until the next occurrence and sends due jobs to the existing
+serial heavy queue. Each execution resolves its job in a fresh asynchronous DI scope and
+receives the worker's cancellation token. A job that is queued or running skips further
+occurrences until it finishes. Failures are logged and leave future occurrences scheduled.
+
+Scheduling is in memory. Startup waits for the next future occurrence, and a delayed wakeup
+queues one execution per due job rather than replaying every missed occurrence. Queued work
+does not survive a restart. Multiple API instances would each schedule their own executions,
+so run a single API instance until distributed coordination is added.
+
+The refactor's migration history creates only application tables on a fresh database.
+Reusing a database with already applied migrations does not remove obsolete scheduler tables.
+
 ## Getting Started
 
 ### Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)
 - [Docker](https://www.docker.com/products/docker-desktop)
 - [JetBrains Rider](https://www.jetbrains.com/rider/) (recommended) or Visual Studio 2026+
 
@@ -28,8 +47,12 @@ is to get started developing on GuildSaber thanks to Aspire.
 
 Before starting the application, you need to make sure you have your configuration file ready. One way to do it is copy
 the [`appsettings.json`](appsettings.json) file into an `appsettings.Development.json`
-and fill it in your own values. This file will be ignored by git. As your whole environment will be running locally,
-just make sure nothing in here is used in production in case you leak anything, or get compromised.
+and fill in your own values. This file is ignored by Git. Use development credentials for your local environment.
+
+For storage, fill in `S3Settings` with the R2 endpoint, bucket name, access key ID, and secret access key.
+Aspire reads the API's local settings unless you supply AppHost parameters named `S3Settings-Endpoint`,
+`S3Settings-BucketName`, `S3Settings-AccessKeyId`, or `S3Settings-SecretAccessKey`.
+Store parameter values under `Parameters` in AppHost user secrets.
 
 ### Start the Application
 

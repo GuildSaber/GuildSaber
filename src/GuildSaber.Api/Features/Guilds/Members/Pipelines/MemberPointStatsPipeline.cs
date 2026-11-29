@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds;
-using GuildSaber.Database.Models.Server.Guilds.Categories;
 using GuildSaber.Database.Models.Server.Guilds.Members;
 using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.RankedMaps;
@@ -37,15 +36,14 @@ public sealed class MemberPointStatsPipeline(ServerDbContext dbContext, ILogger<
                   rs."{{nameof(ScoredRankedScore.RawPoints)}}",
                   ROW_NUMBER() OVER (ORDER BY rs."{{nameof(ScoredRankedScore.RawPoints)}}" DESC) as position
               FROM "{{nameof(ServerDbContext.RankedScores)}}" rs
-              JOIN "{{nameof(ServerDbContext.RankedMaps)}}" rm
-                  ON rs."{{nameof(RankedScore.RankedMapId)}}" = rm."{{nameof(RankedMap.Id)}}"
-              JOIN "{{nameof(Category) + nameof(RankedMap)}}" rmc
-                  ON rm."{{nameof(RankedMap.Id)}}" = rmc."{{nameof(RankedMap) + nameof(RankedMap.Id)}}"
+              JOIN "{{RankedMapConfiguration.CategoryJoinTableName}}" rmc
+                  ON rs."{{nameof(RankedScore.ContextId)}}" = rmc."{{nameof(RankedScore.ContextId)}}"
+                  AND rs."{{nameof(RankedScore.RankedMapId)}}" = rmc."{{nameof(RankedScore.RankedMapId)}}"
               WHERE rs."{{nameof(RankedScore.GuildId)}}" = {1}
                   AND rs."{{nameof(RankedScore.ContextId)}}" = {2}
                   AND rs."{{nameof(RankedScore.PlayerId)}}" = {3}
                   AND rs."{{nameof(RankedScore.PointId)}}" = {4}
-                  AND rmc."{{nameof(Category)[..^1] + "ies" + nameof(Category.Id)}}" = {5}
+                  AND rmc."{{nameof(MemberPointStat.CategoryId)}}" = {5}
                   AND rs."{{nameof(RankedScore.IsSelected)}}"
                   AND rs."{{nameof(RankedScore.Type)}}" IN ({{(int)RankedScore.ERankedScoreType.Valid}}, {{(int)RankedScore.ERankedScoreType.Accepted}})
           ) ranked_scores
@@ -59,7 +57,7 @@ public sealed class MemberPointStatsPipeline(ServerDbContext dbContext, ILogger<
                 playerId, context.Id);
 
         var categories = await dbContext.Categories
-            .Where(c => c.GuildId == context.GuildId)
+            .Where(c => c.ContextId == context.Id)
             .ToListAsync(token);
 
         foreach (var point in context.Points)

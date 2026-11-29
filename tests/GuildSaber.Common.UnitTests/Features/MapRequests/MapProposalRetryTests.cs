@@ -13,7 +13,6 @@ using GuildSaber.Common.Services.ScoreSaber;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals.Types;
-using GuildSaber.Database.Models.Server.RankedMaps;
 using GuildSaber.Database.Models.Server.Scores;
 using JetBrains.Annotations;
 using Microsoft.EntityFrameworkCore;
@@ -89,7 +88,7 @@ public partial class MapProposalServiceTests
     {
         await using var database = await TestDatabase.CreateAsync(new MapProposalRating
         {
-            AccStar = new RankedMapRating.AccuracyStar(2)
+            AccStar = AccuracyStar.CreateUnsafe(2)
         });
         var failure = new TransientCommandFailure("UPDATE \"MapProposals\" AS proposal", sqlState);
         await using var db = database.CreateRetryingContext(failure);
@@ -114,7 +113,7 @@ public partial class MapProposalServiceTests
     {
         await using var database = await TestDatabase.CreateAsync(new MapProposalRating
         {
-            AccStar = new RankedMapRating.AccuracyStar(2)
+            AccStar = AccuracyStar.CreateUnsafe(2)
         });
         using var handler = new RatingHandler(_ =>
         {
@@ -159,7 +158,7 @@ public partial class MapProposalServiceTests
         await using var database = await TestDatabase.CreateAsync();
         await CreateService(database.Context).SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
             CancellationToken.None);
-        var failure = new TransientCommandFailure("INSERT INTO \"CategoryRankedMap\"", sqlState);
+        var failure = new TransientCommandFailure("INSERT INTO \"RankedMapCategories\"", sqlState);
         await using var db = database.CreateRetryingContext(failure);
         var queue = new RecordingQueue();
 

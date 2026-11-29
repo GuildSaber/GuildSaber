@@ -1,6 +1,6 @@
-using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace GuildSaber.Database.Models.DiscordBot.FlexHistories;
 
@@ -16,7 +16,11 @@ public class FlexHistory
 
     public required DateTimeOffset Timestamp { get; set; }
 
-    public Achievement.AchievementId? GlobalAchievementId { get; set; }
+    public AchievementId? GlobalAchievementId { get; set; }
+
+    /// <summary>The earned achievements at the time of this flex. Null for snapshots taken before these were recorded.</summary>
+    public AchievementId[]? EarnedAchievementIds { get; init; }
+
     public IList<FlexHistoryAchievementStat> AchievementStats { get; set; } = [];
     public IList<FlexHistoryPointStat> PointStats { get; set; } = [];
 
@@ -41,7 +45,9 @@ public class FlexHistoryConfiguration : IEntityTypeConfiguration<FlexHistory>
         builder.Property(x => x.ContextId).HasConversion(id => id.Value, value => new ContextId(value));
         builder.Property(x => x.GlobalAchievementId).HasConversion(
             id => id.HasValue ? id.Value.Value : (int?)null,
-            value => value.HasValue ? new Achievement.AchievementId(value.Value) : null);
+            value => value.HasValue ? new AchievementId(value.Value) : null);
+        builder.PrimitiveCollection(x => x.EarnedAchievementIds).ElementType()
+            .HasConversion(new ValueConverter<AchievementId, int>(id => id.Value, value => new AchievementId(value)));
 
         builder.HasMany(x => x.AchievementStats)
             .WithOne()

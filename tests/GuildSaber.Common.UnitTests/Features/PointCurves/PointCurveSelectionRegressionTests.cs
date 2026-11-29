@@ -1,13 +1,14 @@
 using System.Data.Common;
 using AwesomeAssertions;
+using GuildSaber.Api.Features.Guilds.Achievements.Services;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.PointCurves.Http;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Common.StrongTypes;
-using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
+using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.RankedMaps;
 using GuildSaber.Database.Models.Server.RankedScores;
@@ -16,6 +17,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Color = System.Drawing.Color;
+using ServerAchievementInfo = GuildSaber.Database.Models.Server.Guilds.Achievements.AchievementInfo;
+using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementRequests;
 
 namespace GuildSaber.Common.UnitTests.Features.PointCurves;
 
@@ -30,9 +33,12 @@ public class PointCurveSelectionRegressionTests
     private static readonly CurvePoint[] _acceptedWins = [(1, 0), (0.9, 0), (0.6, 1), (0, 0)];
     private static readonly CurvePoint[] _pendingWins = [(1, 1), (0.9, 1), (0.6, 0), (0, 0)];
 
-    private sealed class Queue : IHeavyBackgroundTaskQueue
+    private sealed class Queue : IHeavyBackgroundTaskQueue, IBackgroundTaskQueue
     {
         private readonly Queue<Func<CancellationToken, ValueTask>> _items = new();
+
+        ValueTask IBackgroundTaskQueue.QueueBackgroundWorkItemAsync(Func<CancellationToken, ValueTask> item)
+            => QueueBackgroundWorkItemAsync(item);
 
         public ValueTask QueueBackgroundWorkItemAsync(
             Func<CancellationToken, ValueTask> item, CancellationToken token = default)
@@ -100,6 +106,87 @@ public class PointCurveSelectionRegressionTests
         => Array.ConvertAll(points, point => new PointCurveRequests.Sample(point.X, point.Y));
 
     [Test]
+    public async Task Xp_ShouldCreditMatchedCategoriesAndRebuildAchievementPrerequisites()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var map = await db.RankedMaps.AsTracking().Include(x => x.Categories).SingleAsync();
+        var categories = new[] { "Tech", "Speed", "Stamina" }.Select(name => new Category
+        {
+            GuildId = _guild, ContextId = _context, Info = CategoryInfo.TryCreate(name, $"Category for {name}").Value
+        }).ToArray();
+        foreach (var category in categories)
+            map.Categories.Add(category);
+        var context = await db.Contexts.AsTracking().Include(x => x.Points).SingleAsync();
+        var secondPoint = new Point
+        {
+            GuildId = _guild,
+            Info = PointInfo.TryCreate("Other", "A second attached point").Value,
+            CurveSettings = context.Points.Single().CurveSettings
+        };
+        context.Points.Add(secondPoint);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var queue = new Queue();
+        await using var provider = Services(database, queue);
+        var service = new AchievementService(db, queue, provider.GetRequiredService<IServiceScopeFactory>());
+        var tech = (await service.CreateAsync(_context, new SaveAchievement(
+                new AchievementInfo("Tech threshold", Color.White.ToArgb()),
+                new Requirement.XpThreshold(Xp.TryCreate(10).Value, categories[0].Id),
+                CompletionReward: new CompletionXpReward(Xp.TryCreate(5).Value, categories[0].Id)),
+            CancellationToken.None)).Value.Id;
+        var wall = (await service.CreateAsync(_context, new SaveAchievement(
+            new AchievementInfo("The Wall", Color.White.ToArgb()), new Requirement.Milestone(),
+            PrerequisiteGroups: [new PrerequisiteGroup(1, [tech])]), CancellationToken.None)).Value.Id;
+        var level = (await service.CreateAsync(_context, new SaveAchievement(
+            new AchievementInfo("Level 1", Color.White.ToArgb()), new Requirement.XpThreshold(Xp.TryCreate(15).Value),
+            PrerequisiteGroups: [new PrerequisiteGroup(1, [wall])]), CancellationToken.None)).Value.Id;
+        (await service.CreateAsync(_context, new SaveAchievement(
+                new AchievementInfo("Level 2", Color.White.ToArgb()),
+                new Requirement.XpThreshold(Xp.TryCreate(20).Value)),
+            CancellationToken.None)).IsSuccess.Should().BeTrue();
+        var pool = (await service.CreateAsync(_context, new SaveAchievement(
+            new AchievementInfo("Hybrid pool", Color.White.ToArgb()),
+            new Requirement.DiffStar(DifficultyStar.CreateUnsafe(19), 2,
+                CategoryFilter: new CategoryFilter.AllSelected([categories[0].Id, categories[1].Id]),
+                PerPassXp: Xp.TryCreate(10).Value)), CancellationToken.None)).Value.Id;
+
+        var selfReference = await service.UpdateAsync(_context, wall, new SaveAchievement(
+            new AchievementInfo("The Wall", Color.White.ToArgb()), new Requirement.Milestone(),
+            PrerequisiteGroups: [new PrerequisiteGroup(1, [wall])]), CancellationToken.None);
+        selfReference.Error.Should().BeOfType<AchievementService.SaveError.ValidationFailure>()
+            .Which.Field.Should().Be("prerequisiteGroups[0].achievementIds");
+        db.ChangeTracker.Clear();
+
+        await database.AddScoreAsync(1, 800);
+        await using var scope = provider.CreateAsyncScope();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+        await scores.RecalculatePlayerScoresForMapAsync(_map, _point, new PlayerId(1));
+        await scores.RecalculatePlayerScoresForMapAsync(_map, secondPoint.Id, new PlayerId(1));
+        (await db.PointGivingRankedScores.CountAsync()).Should().Be(2);
+        await queue.DrainAsync();
+
+        var balances = await db.MemberCategoryXp.ToDictionaryAsync(x => x.CategoryId, x => x.Xp);
+        ((float)(await db.ContextMembers.SingleAsync()).Xp!.Value).Should().Be(15);
+        ((float)balances[categories[0].Id]).Should().Be(15);
+        ((float)balances[categories[1].Id]).Should().Be(10);
+        balances.Should().NotContainKey(categories[2].Id);
+        var stats = await db.MemberAchievementStats.ToDictionaryAsync(x => x.AchievementId);
+        stats[level].IsEarned.Should().BeTrue();
+        stats[wall].IsEarned.Should().BeTrue();
+        stats[pool].IsEarned.Should().BeFalse();
+        stats[pool].PassCount.Should().Be(1);
+
+        await db.Scores.ExecuteDeleteAsync();
+        var progression = scope.ServiceProvider.GetRequiredService<MemberAchievementStatsPipeline>();
+        await progression.ExecuteAsync(new PlayerId(1), _guild, _context);
+
+        ((float)(await db.ContextMembers.SingleAsync()).Xp!.Value).Should().Be(0);
+        (await db.MemberAchievementStats.AnyAsync()).Should().BeFalse();
+    }
+
+    [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task CurveSelectionChange_ShouldRefreshAchievementsAndKeepCandidateApprovals(bool pointwideSettings)
@@ -115,9 +202,9 @@ public class PointCurveSelectionRegressionTests
             .ExecuteUpdateAsync(x => x.SetProperty(map => map.Requirements.NeedConfirmation, true));
 
         db.Achievements.Add(new DiffStarAchievement(
-            new Achievement.AchievementId(1), _guild, _context, null,
-            new AchievementInfo("One accepted pass", Color.White), default, null, false, default,
-            new RankedMapRating.DifficultyStar(0), 1));
+            new AchievementId(1), _context,
+            new ServerAchievementInfo("One accepted pass", Color.White), default, default,
+            DifficultyStar.CreateUnsafe(0), 1));
 
         if (pointwideSettings)
         {
@@ -156,13 +243,13 @@ public class PointCurveSelectionRegressionTests
                                            """);
 
         await scores.RecalculatePlayerScoresForMapAsync(_map, _point, new PlayerId(1), token: CancellationToken.None);
-        await achievements.ExecuteAsync(new PlayerId(1), _guild, _context, _point);
+        await achievements.ExecuteAsync(new PlayerId(1), _guild, _context);
 
         var initial = await db.MemberAchievementStats
             .SingleAsync();
 
         initial.PassCount.Should().Be(1);
-        initial.IsCompleted.Should().BeTrue();
+        initial.IsEarned.Should().BeTrue();
 
         await PublishAsync(_pendingWins);
         await queue.DrainAsync();
@@ -172,11 +259,11 @@ public class PointCurveSelectionRegressionTests
                 .SingleAsync())
             .Should().BeOfType<PendingRankedScore>();
 
-        var incomplete = await db.MemberAchievementStats
+        var withPendingSelection = await db.MemberAchievementStats
             .SingleAsync();
 
-        incomplete.PassCount.Should().Be(0);
-        incomplete.IsCompleted.Should().BeFalse();
+        withPendingSelection.PassCount.Should().Be(1);
+        withPendingSelection.IsEarned.Should().BeTrue();
 
         (await db.RankedScores
                 .Where(x => x.PointId == _point && x.ScoreId == new ScoreId(1))
@@ -190,7 +277,7 @@ public class PointCurveSelectionRegressionTests
             .SingleAsync();
 
         restored.PassCount.Should().Be(1);
-        restored.IsCompleted.Should().BeTrue();
+        restored.IsEarned.Should().BeTrue();
 
         (await db.RankedScores
                 .Where(x => x.PointId == _point && x.ScoreId == new ScoreId(2))

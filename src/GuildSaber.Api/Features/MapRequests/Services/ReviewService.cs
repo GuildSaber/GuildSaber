@@ -357,7 +357,7 @@ public sealed class MapProposalReviewService(
 
         map.Categories.Clear();
         await foreach (var category in dbContext.Categories.AsTracking()
-                           .Where(x => categoryIds.Contains(x.Id))
+                           .Where(x => x.ContextId == contextId && categoryIds.Contains(x.Id))
                            .AsAsyncEnumerable()
                            .WithCancellation(token))
             map.Categories.Add(category);

@@ -1,6 +1,6 @@
 using Discord;
 using Discord.Interactions;
-using GuildSaber.Api.Features.Guilds.Categories.Http;
+using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Common.Helpers;
 using GuildSaber.DiscordBot.Core.Extensions;
@@ -18,17 +18,22 @@ public partial class UserModuleSlash
     {
         var (result, categories) = await (
             DeferRankingInteractionAsync(),
-            Client.Value.Achievements.GetByContextIdAsync(contextId,
-                categoryFilter > 0 ? categoryFilter : null, hasCategory: categoryFilter != 0),
-            Cache.GetGuildCategoriesAsync(await GetGuildIdAsync(), Client.Value).AsTask()
+            Client.Value.Achievements.GetConfigurationAsync(contextId),
+            Cache.GetContextCategoriesAsync(contextId, Client.Value).AsTask()
         ).WhenAll();
 
-        if (!result.TryGetValue(out var achievements, out var error))
+        if (result.IsFailure)
         {
-            await FollowupAsync(error, ephemeral: true, allowedMentions: AllowedMentions.None);
+            await FollowupAsync(result.Error, ephemeral: true, allowedMentions: AllowedMentions.None);
             return;
         }
 
+        var achievements = (result.Value?.Achievements ?? []).Where(x => categoryFilter switch
+        {
+            -1 => true,
+            0 => !x.ToSaveRequest().ReferencedCategories().Any(),
+            _ => x.ToSaveRequest().ReferencedCategories().Contains(new CategoryId(categoryFilter))
+        }).ToArray();
         var navigation = new RankingAchievementNavigation(categoryFilter,
             Math.Clamp(page, 1, Math.Max(1, (achievements.Length + 24) / 25)),
             Math.Clamp(categoryPage, 1, Math.Max(1, (categories.Length + 22) / 23)));
@@ -69,7 +74,7 @@ public readonly record struct RankingAchievementNavigation(int CategoryFilter, i
 file static class RankingAchievementListView
 {
     public static ComponentBuilderV2 BuildComponent(
-        ContextId contextId, Achievement[] achievements, CategoryResponses.Category[] categories,
+        ContextId contextId, AchievementEdit[] achievements, CategoryResponses.Category[] categories,
         RankingAchievementNavigation navigation)
     {
         var categoryName = navigation.CategoryFilter switch
@@ -118,18 +123,10 @@ file static class RankingAchievementListView
                 .WithCustomId("ranking_achievement_pick:" +
                               $"{contextId},{navigation.CategoryFilter},{navigation.Page},{navigation.CategoryPage}")
                 .WithPlaceholder("Choose an achievement")
-                .WithOptions(achievements.OrderBy(x => x.Progression is not AchievementProgression.Ordered)
-                    .ThenBy(x => (x.Progression as AchievementProgression.Ordered)?.Order)
-                    .ThenBy(x => x.Info.Name, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Id)
+                .WithOptions(achievements.OrderBy(x => x.Info.Name, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Id)
                     .Skip((navigation.Page - 1) * 25).Take(25)
                     .Select(x => new SelectMenuOptionBuilder(x.Info.Name.Truncate(100), x.Id.ToString(),
-                        ($"{x.GetCategoryName(categories)} · " +
-                         (x.Progression is AchievementProgression.Ordered ordered
-                             ? $"Level {ordered.Order}"
-                             : "Standalone") +
-                         $" · {x.KindName} · " +
-                         $"{x.QualifyingMapCount} qualifying {(x.QualifyingMapCount == 1 ? "map" : "maps")}")
-                        .Truncate(100))).ToList())));
+                        $"{x.Requirement.KindName} · {x.Requirement.Summary}".Truncate(100))).ToList())));
 
         return builder.WithTextDisplay($"Page: **{navigation.Page}**/{pageCount}")
             .WithActionRow(row => row

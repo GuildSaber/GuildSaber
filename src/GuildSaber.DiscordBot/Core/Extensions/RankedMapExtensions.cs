@@ -1,7 +1,7 @@
 using System.Text;
 using CSharpFunctionalExtensions;
 using Discord;
-using GuildSaber.Api.Features.Guilds.Categories.Http;
+using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Api.Features.RankedMaps.Http;
 using GuildSaber.Api.Features.RankedScores.Http;
 using GuildSaber.Api.Features.Scores.Http;

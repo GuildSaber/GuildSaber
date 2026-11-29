@@ -1,7 +1,7 @@
 using System;
 using BeatSaberMarkupLanguage.FloatingScreen;
-using CP_SDK_BS.UI;
 using CP_SDK.XUI;
+using CP_SDK_BS.UI;
 using GuildSaber.Mod.Features.PlayerCard.UI.Components;
 using GuildSaber.Mod.Features.PlayerCard.UI.Layouts;
 using TMPro;
@@ -20,6 +20,7 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
     [Inject(Id = Constants.CardFloatingPanelId)] private readonly FloatingScreen _screen = null!;
 
     private PlayerCardActionsView _actions = null!;
+    private bool _active;
     private IPlayerCardLayout _layout = null!;
 
     private XUIVLayout _loading = null!;
@@ -27,8 +28,9 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
     private XUIText _messageText = null!;
 
     private PlayerCardState? _pendingState;
+    private PlayerCardPlayTime.TimeOnlyLite _playTime;
     private bool _ready;
-    private XUISecondaryButton _retry = null!;
+    private bool _showPlayTime;
 
     public void Dispose()
     {
@@ -51,7 +53,7 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
 
     public void Render(PlayerCardState state)
     {
-        if (!_ready)
+        if (!_ready || !_active)
         {
             _pendingState = state;
             return;
@@ -67,9 +69,8 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
             case PlayerCardState.Loading:
                 _screen.ScreenSize = new Vector2(50, 20);
                 break;
-            case PlayerCardState.Unavailable(var reason, var canRetry):
+            case PlayerCardState.Unavailable(var reason):
                 _messageText.SetText(reason);
-                _retry.SetActive(canRetry);
                 var messageHeight = _messageText.Element.TMProUGUI
                     .GetPreferredValues(reason, MessageWidth - 4, float.PositiveInfinity).y;
                 _messageText.Element.LElement.preferredHeight = messageHeight;
@@ -88,15 +89,23 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
 
     public void RenderTimer(PlayerCardPlayTime.TimeOnlyLite timeOnlyLite)
     {
-        if (_ready) _layout.RenderPlayTime(timeOnlyLite);
+        _playTime = timeOnlyLite;
+        if (_ready && _active && _showPlayTime) _layout.RenderPlayTime(timeOnlyLite);
     }
 
     public void SetPlayTimeVisible(bool visible)
     {
+        _showPlayTime = visible;
         if (_ready) _layout.SetPlayTimeVisible(visible);
     }
 
-    public void SetActive(bool value) => _screen.gameObject.SetActive(value);
+    public void SetActive(bool value)
+    {
+        _active = value;
+        _screen.gameObject.SetActive(value);
+        if (_ready && value) RenderPending();
+    }
+
     public void SetHandleVisible(bool value) => _screen.ShowHandle = value;
 
     public void SetTransform(CardTransform value)
@@ -123,7 +132,15 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
         ModalContainerRTransform.localScale *= 0.6f;
         _ready = true;
 
+        _layout.SetPlayTimeVisible(_showPlayTime);
+        if (_active) RenderPending();
+    }
+
+    private void RenderPending()
+    {
+        if (_showPlayTime) _layout.RenderPlayTime(_playTime);
         if (_pendingState is { } state) Render(state);
+        _pendingState = null;
     }
 
     private void BuildMessageLayout()
@@ -144,9 +161,8 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
                             .SetWidth(30).SetHeight(4)
                             .OnClick(() => Send(new PlayerCardActionMessage.OpenWebsite())),
                         XUISecondaryButton.Make("Retry")
-                            .Bind(ref _retry)
                             .SetWidth(20).SetHeight(4)
-                            .OnClick(() => Send(new PlayerCardActionMessage.Retry())))
+                            .OnClick(() => Send(new PlayerCardActionMessage.Refresh())))
                     .SetHeight(5)
                     .SetPadding(0)
                     .SetSpacing(2)
@@ -191,5 +207,5 @@ public abstract record PlayerCardActionMessage
     public sealed record OpenSettings : PlayerCardActionMessage;
     public sealed record OpenPlaylists : PlayerCardActionMessage;
     public sealed record OpenWebsite : PlayerCardActionMessage;
-    public sealed record Retry : PlayerCardActionMessage;
+    public sealed record Refresh : PlayerCardActionMessage;
 }

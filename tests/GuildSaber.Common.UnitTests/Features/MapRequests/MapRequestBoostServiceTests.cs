@@ -88,7 +88,7 @@ public class MapRequestBoostServiceTests
             var database = new TestDatabase(optionsBuilder.Options);
             try
             {
-                await database.Context.Database.EnsureCreatedAsync();
+                await database.Context.Database.MigrateAsync();
                 var db = database.Context;
                 db.AddRange(
                     new Guild
@@ -443,7 +443,7 @@ public class MapRequestBoostServiceTests
         {
             Requirements = new RankedMapRequirements(false, false, null, 0, 0, null),
             Rating = new MapProposalRating
-                { AccStar = new RankedMapRating.AccuracyStar(1), DiffStar = new RankedMapRating.DifficultyStar(1) }
+                { AccStar = AccuracyStar.CreateUnsafe(1), DiffStar = DifficultyStar.CreateUnsafe(1) }
         }
     };
 

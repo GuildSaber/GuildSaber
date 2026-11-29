@@ -263,8 +263,8 @@ public class LinkPreviewTests
             Duration: 125d),
         new RankedMapRating
         {
-            DiffStar = new RankedMapRating.DifficultyStar(9.5f),
-            AccStar = new RankedMapRating.AccuracyStar(4.25f)
+            DiffStar = DifficultyStar.CreateUnsafe(9.5f),
+            AccStar = AccuracyStar.CreateUnsafe(4.25f)
         },
         [
             Name_2_50.CreateUnsafe("Challenge").Value,

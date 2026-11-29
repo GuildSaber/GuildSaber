@@ -11,6 +11,7 @@ using GuildSaber.Mod.Resources;
 using UnityEngine;
 using UnityEngine.UI;
 using Zenject;
+using Object = UnityEngine.Object;
 using static GuildSaber.Api.Features.RankedScores.Http.RankedScoreResponses.RankedScore;
 
 namespace GuildSaber.Mod.Features.MenuTweaks.RankedMapStats;
@@ -33,9 +34,12 @@ public class RankedMapStats(
 ) : XUIVLayout("MapRankedStats"), IInitializable, IDisposable
 {
     private XUIImage _categoryIcon = null!;
+    private Sprite? _categorySprite;
     private XUIText _difficultyStar = null!;
     private XUIImage _guildIcon = null!;
+    private Sprite? _guildSprite;
     private XUIText _mapCategories = null!;
+    private Sprite? _markSprite;
     private int _renderVersion;
     private XUIImage _whiteMarkImage = null!;
 
@@ -72,9 +76,7 @@ public class RankedMapStats(
                     .SetWidth(8)
             ).BuildUI(element.transform);
 
-            XUIImage.Make(Sprite.Create(checkMarkTexture,
-                    new Rect(0, 0, checkMarkTexture.width, checkMarkTexture.height), Vector2.zero)
-                ).Bind(ref _whiteMarkImage)
+            XUIImage.Make().Bind(ref _whiteMarkImage)
                 .SetWidth(3)
                 .SetHeight(3)
                 .SetActive(false)
@@ -99,6 +101,9 @@ public class RankedMapStats(
         _renderVersion++;
         logger.Info("Disposing..");
         rankedMapManager.OnMapSelected -= OnMapSelected;
+        Object.Destroy(_guildSprite);
+        Object.Destroy(_categorySprite);
+        Object.Destroy(_markSprite);
     }
 
     private void OnMapSelected(RankedMapEventData eventData)
@@ -142,12 +147,7 @@ public class RankedMapStats(
                 if (version != _renderVersion) return;
                 if (categoryIcon != null)
                 {
-                    _categoryIcon.SetSprite(Sprite.Create(
-                        categoryIcon,
-                        new Rect(0, 0, categoryIcon.width, categoryIcon.height),
-                        Vector2.zero)
-                    );
-
+                    SetIcon(_categoryIcon, ref _categorySprite, categoryIcon);
                     hasCategoryIcon = true;
                 }
             }
@@ -168,7 +168,7 @@ public class RankedMapStats(
         }
 
         _difficultyStar.SetText($"{(int)rankedMap.Rating.DiffStar}");
-        _guildIcon.SetSprite(Sprite.Create(guildIcon, new Rect(0, 0, guildIcon.width, guildIcon.height), Vector2.zero));
+        SetIcon(_guildIcon, ref _guildSprite, guildIcon);
         _guildIcon.SetActive(true);
 
         var isGivingPoint = rankedScores.Any(x => x is ValidRankedScore or AcceptedRankedScore);
@@ -196,10 +196,18 @@ public class RankedMapStats(
             return;
         }
 
-        var resultSprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), Vector2.zero);
-        _whiteMarkImage.SetSprite(resultSprite);
+        SetIcon(_whiteMarkImage, ref _markSprite, texture);
 
         SetActive(true);
+    }
+
+    private static void SetIcon(XUIImage image, ref Sprite? sprite, Texture2D texture)
+    {
+        if (sprite != null && sprite.texture == texture) return;
+        Object.Destroy(sprite);
+        sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height),
+            Vector2.zero, 100, 0, SpriteMeshType.FullRect);
+        image.SetSprite(sprite);
     }
 
     public sealed override void BuildUI(Transform parent) => base.BuildUI(parent);

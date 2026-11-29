@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using Discord;
 using Discord.Interactions;
-using GuildSaber.Api.Features.Guilds.Categories.Http;
+using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Common.Helpers;
 using GuildSaber.DiscordBot.Core.Extensions;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -65,7 +65,7 @@ public partial class UserModuleSlash
 
         var categories = await (
             DeferRankingInteractionAsync(),
-            Cache.GetGuildCategoriesAsync(await GetGuildIdAsync(), Client.Value).AsTask()
+            Cache.GetContextCategoriesAsync(revision.ContextId, Client.Value).AsTask()
         ).WhenAll();
         await ModifyOriginalResponseAsync(x =>
         {
@@ -175,9 +175,9 @@ public sealed record RankingDraftEditor(
 [JsonDerivedType(typeof(Revision), "Revision")]
 public closed record RankingDraftTarget
 {
-public sealed record NewThread(string SelectionId) : RankingDraftTarget;
-public sealed record Fork(MapRequestThreadId ThreadId, MapProposalId ProposalId) : RankingDraftTarget;
-public sealed record Revision(MapRequestThreadId ThreadId, MapProposalId ProposalId) : RankingDraftTarget;
+    public sealed record NewThread(string SelectionId) : RankingDraftTarget;
+    public sealed record Fork(MapRequestThreadId ThreadId, MapProposalId ProposalId) : RankingDraftTarget;
+    public sealed record Revision(MapRequestThreadId ThreadId, MapProposalId ProposalId) : RankingDraftTarget;
 }
 
 file static class RankingDraftView

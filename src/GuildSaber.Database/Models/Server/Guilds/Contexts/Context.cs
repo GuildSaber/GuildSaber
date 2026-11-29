@@ -1,5 +1,8 @@
 ﻿using GuildSaber.Database.Extensions;
 using GuildSaber.Database.Models.Server.Guilds.Achievements;
+using GuildSaber.Database.Models.Server.Guilds.Achievements.Lines;
+using GuildSaber.Database.Models.Server.Guilds.Achievements.Profiles;
+using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.Guilds.Members;
 using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.MapRequests;
@@ -19,8 +22,13 @@ public class Context
     public ContextInfo Info { get; set; }
     //TODO: Add settings for context, like if it only takes up new scores, etc.
 
+    public Guild Guild { get; init; } = null!;
     public IList<Point> Points { get; set; } = null!;
     public IList<Achievement> Achievements { get; set; } = null!;
+    public IList<AchievementLine> AchievementLines { get; init; } = [];
+    public ContextMainAchievementLine? MainAchievementLine { get; set; }
+    public IList<ContextProfileItem> ProfileItems { get; init; } = [];
+    public IList<Category> Categories { get; init; } = null!;
     public IList<RankedMap> RankedMaps { get; init; } = null!;
     public IList<Member> Members { get; set; } = null!;
     public IList<ContextMember> ContextMembers { get; init; } = null!;
@@ -44,17 +52,11 @@ public class ContextConfiguration : IEntityTypeConfiguration<Context>
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id)
             .HasConversion(from => from.Value, to => new ContextId(to))
-            .ValueGeneratedOnAdd();
+            .UseIdentityByDefaultColumn();
         builder.ComplexProperty(x => x.Info).Configure(new ContextInfoConfiguration());
-
-        builder.HasOne<Guild>()
-            .WithMany(x => x.Contexts).HasForeignKey(x => x.GuildId)
-            .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasMany(x => x.Points)
             .WithMany();
-        builder.HasMany(x => x.Achievements)
-            .WithOne(x => x.Context).HasForeignKey(x => x.ContextId);
         builder.HasMany(x => x.RankedMaps)
             .WithOne(x => x.Context).HasForeignKey(x => x.ContextId);
         builder.HasMany(x => x.Members)

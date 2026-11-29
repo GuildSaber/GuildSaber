@@ -125,7 +125,7 @@ public static class ScoringUtils
     /// <returns>
     /// The inferred accuracy and difficulty stars.
     /// </returns>
-    public static (RankedMapRating.AccuracyStar, RankedMapRating.DifficultyStar) StarsFromExMachina(
+    public static (AccuracyStar, DifficultyStar) StarsFromExMachina(
         ExMachinaResponse exMachina, RankedMapRequirements requirements, CustomCurve accCurve)
     {
         var rating = GetExMachinaRating(exMachina, requirements);
@@ -143,12 +143,12 @@ public static class ScoringUtils
 
     extension(RatingResult rating)
     {
-        public RankedMapRating.AccuracyStar ToAccStar(CustomCurve accCurve)
-            => new(Inflate(GetPP(AccRating(rating, accCurve), rating, accCurve)));
+        public AccuracyStar ToAccStar(CustomCurve accCurve)
+            => AccuracyStar.CreateUnsafe(Inflate(GetPP(AccRating(rating, accCurve), rating, accCurve)));
 
-        public RankedMapRating.DifficultyStar ToDiffStar()
-            => new(Inflate(PassRating(rating.LackMapCalculation.PassRating)
-                           * (rating.LackMapCalculation.TechRating * 10)) / 13f);
+        public DifficultyStar ToDiffStar()
+            => DifficultyStar.CreateUnsafe(Inflate(PassRating(rating.LackMapCalculation.PassRating)
+                                                   * (rating.LackMapCalculation.TechRating * 10)) / 13f);
     }
 
     /// <summary>

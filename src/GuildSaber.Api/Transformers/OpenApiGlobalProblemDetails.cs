@@ -65,6 +65,11 @@ public static class OpenApiGlobalProblemDetails
                 if (payloads is null || payloads.Count != 0 && !containsProblemDetails)
                     continue;
 
+                if (containsProblemDetails && context.Description.SupportedResponseTypes.Any(type =>
+                        type.StatusCode == statusCode && type.Type is { } body && body != typeof(void)
+                        && !typeof(ProblemDetails).IsAssignableFrom(body)))
+                    continue;
+
                 var isHttpValidationProblemDetails = problemDetailsContent
                     ?.Schema is OpenApiSchemaReference { Reference.Id: "HttpValidationProblemDetails" };
 

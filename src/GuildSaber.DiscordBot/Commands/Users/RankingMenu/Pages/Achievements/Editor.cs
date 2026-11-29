@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 using CSharpFunctionalExtensions;
 using Discord;
 using Discord.Interactions;
-using GuildSaber.Api.Features.Guilds.Categories.Http;
+using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Common.Helpers;
 using GuildSaber.DiscordBot.Core.Extensions;
@@ -23,7 +23,7 @@ public partial class UserModuleSlash
     {
         if (!(await (
                 DeferRankingInteractionAsync(),
-                Client.Value.Achievements.GetByIdAsync(achievementId)
+                Client.Value.Achievements.GetForEditAsync(contextId, new AchievementId(achievementId))
             ).WhenAll()).TryGetValue(out var achievement, out var error))
         {
             await FollowupAsync(error, ephemeral: true, allowedMentions: AllowedMentions.None);
@@ -38,7 +38,7 @@ public partial class UserModuleSlash
 
         var sessionId = Guid.NewGuid().ToString("N");
         await StoreRankingAchievementEditorAsync(sessionId, new RankingAchievementEditor(
-            Context.User.DiscordId, contextId, existing, existing.ToDefinition(),
+            Context.User.DiscordId, contextId, existing, existing.ToSaveRequest(),
             new RankingAchievementNavigation(categoryFilter, page, categoryPage)));
         await ShowRankingAchievementEditorAsync(contextId, sessionId);
     }
@@ -50,7 +50,7 @@ public partial class UserModuleSlash
     {
         var (editor, categories) = await (
             GetRankingAchievementEditorAsync(contextId, sessionId, defer: true).AsTask(),
-            Cache.GetGuildCategoriesAsync(await GetGuildIdAsync(), Client.Value).AsTask()
+            Cache.GetContextCategoriesAsync(contextId, Client.Value).AsTask()
         ).WhenAll();
         if (editor is null) return;
 
@@ -120,7 +120,8 @@ public partial class UserModuleSlash
     }
 
     private async Task UpdateRankingAchievementEditorAsync(
-        ContextId contextId, string sessionId, Func<Definition, Result<Definition>> update, int? bindingPage = null)
+        ContextId contextId, string sessionId, Func<SaveAchievement, Result<SaveAchievement>> update,
+        int? bindingPage = null)
     {
         if (await GetRankingAchievementEditorAsync(contextId, sessionId, defer: true) is not { } editor) return;
 
@@ -169,11 +170,11 @@ public partial class UserModuleSlash
 public sealed record RankingAchievementEditor(
     DiscordId OwnerId,
     ContextId ContextId,
-    Achievement? Original,
-    Definition Definition,
+    AchievementEdit? Original,
+    SaveAchievement Definition,
     RankingAchievementNavigation Navigation)
 {
-    [JsonIgnore] public bool HasChanges => Definition != Original?.ToDefinition();
+    [JsonIgnore] public bool HasChanges => Original is null || !Definition.HasSameValues(Original.ToSaveRequest());
 }
 
 file static class RankingAchievementEditorView
@@ -187,7 +188,7 @@ file static class RankingAchievementEditorView
             ? $"### Edit {Format.Sanitize(original.Info.Name)}\nAchievement **#{original.Id}** · " +
               (editor.HasChanges ? "Unsaved changes · Saved → Proposed" : "No changes yet")
             : "### Create an achievement";
-        var container = new ContainerBuilder().WithAccentColor(new Color((uint)definition.Color & 0xFFFFFF));
+        var container = new ContainerBuilder().WithAccentColor(new Color((uint)definition.Info.Color & 0xFFFFFF));
 
         if (coverUrl is null)
             container.WithTextDisplay(header);
@@ -196,31 +197,19 @@ file static class RankingAchievementEditorView
                 .WithAccessory(new ThumbnailBuilder().WithMedia(coverUrl.ToString())));
 
         var builder = new ComponentBuilderV2().WithContainer(container
-            .WithTextDisplay(definition.DescribeValues(editor.Original?.ToDefinition() ?? definition, categories))
-            .WithTextDisplay(definition.ProgressionDescription +
-                             (definition.Requirement is Requirement.RankedMapList
-                                 ? "\nAssign maps through ranked-map proposals."
-                                 : ""))
-            .WithActionRow(row => row
-                .WithButton("Standalone achievement", $"ranking_achievement_standalone:{args}",
-                    definition.ProgressionOrder is null ? ButtonStyle.Primary : ButtonStyle.Secondary,
-                    disabled: definition.ProgressionOrder is null)
-                .WithButton("Progression level", $"ranking_achievement_as_level:{args}",
-                    definition.ProgressionOrder is not null ? ButtonStyle.Primary : ButtonStyle.Secondary,
-                    disabled: definition.ProgressionOrder is not null))
+            .WithTextDisplay(definition.DescribeValues(editor.Original?.ToSaveRequest() ?? definition, categories))
             .WithSeparator()
             .WithActionRow(row => row
                 .WithButton("Name and color", $"ranking_achievement_appearance:{args}", ButtonStyle.Secondary)
-                .WithButton(definition.Requirement is Requirement.RankedMapList ? "Map-list rule" : "Star rule",
+                .WithButton("Completion rule",
                     $"ranking_achievement_rule:{args}", ButtonStyle.Secondary)
-                .WithButton("Category and role", $"ranking_achievement_bindings:{args},1", ButtonStyle.Secondary))
+                .WithButton("Discord role", $"ranking_achievement_bindings:{args},1", ButtonStyle.Secondary))
             .WithActionRow(row => row
-                .WithButton("Level order", $"ranking_achievement_level:{args}", ButtonStyle.Secondary,
-                    disabled: definition.ProgressionOrder is null)
-                .WithButton(definition.IsLocking ? "Blocking on" : "Blocking off",
-                    $"ranking_achievement_locking:{args}", ButtonStyle.Secondary,
-                    disabled: definition.ProgressionOrder is null)
-                .WithButton("Unlock XP", $"ranking_achievement_xp:{args}", ButtonStyle.Secondary)));
+                .WithButton("XP rewards", $"ranking_achievement_xp:{args}", ButtonStyle.Secondary))
+            .WithActionRow(row => row
+                .WithButton("Prerequisites", $"ranking_achievement_prerequisites:{args}", ButtonStyle.Secondary)
+                .WithButton("Map pool", $"ranking_achievement_map_pool:{args}", ButtonStyle.Secondary,
+                    disabled: definition.Requirement is not Requirement.Pass)));
 
         if (editor.Original is null)
             builder.WithTextDisplay("**Completion rule type**")
@@ -233,7 +222,7 @@ file static class RankingAchievementEditorView
             .WithActionRow(row => row
                 .WithButton(editor.Original is null ? "Create achievement" : "Save changes",
                     $"ranking_achievement_save:{args}", ButtonStyle.Success,
-                    disabled: !editor.HasChanges || string.IsNullOrWhiteSpace(definition.Name))
+                    disabled: !editor.HasChanges || string.IsNullOrWhiteSpace(definition.Info.Name))
                 .WithButton("Cancel", $"ranking_achievement_cancel:{args}", ButtonStyle.Secondary));
     }
 }

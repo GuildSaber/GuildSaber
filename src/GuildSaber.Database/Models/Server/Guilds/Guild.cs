@@ -1,6 +1,5 @@
 using GuildSaber.Database.Extensions;
 using GuildSaber.Database.Models.Server.Guilds.Boosts;
-using GuildSaber.Database.Models.Server.Guilds.Categories;
 using GuildSaber.Database.Models.Server.Guilds.Members;
 using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.RankedMaps;
@@ -24,7 +23,6 @@ public class Guild
     public IList<Point> Points { get; init; } = null!;
     public IList<RankedMap> RankedMaps { get; init; } = null!;
     public IList<RankedScore> RankedScores { get; init; } = null!;
-    public IList<Category> Categories { get; init; } = null!;
 
     public enum EGuildStatus : byte
     {
@@ -47,7 +45,7 @@ public class GuildConfiguration : IEntityTypeConfiguration<Guild>
         builder.ComplexProperty(x => x.DiscordInfo).Configure(new GuildDiscordInfoConfiguration());
 
         builder.HasMany(x => x.Contexts)
-            .WithOne().HasForeignKey(x => x.GuildId)
+            .WithOne(x => x.Guild).HasForeignKey(x => x.GuildId)
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasMany(x => x.Members)
@@ -67,10 +65,6 @@ public class GuildConfiguration : IEntityTypeConfiguration<Guild>
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasMany(x => x.RankedScores)
-            .WithOne().HasForeignKey(x => x.GuildId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        builder.HasMany(x => x.Categories)
             .WithOne().HasForeignKey(x => x.GuildId)
             .OnDelete(DeleteBehavior.Cascade);
     }

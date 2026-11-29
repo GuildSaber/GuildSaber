@@ -5,14 +5,14 @@ using GuildSaber.CSharpClient.Routes.Guilds.Members.AchievementStats;
 using GuildSaber.Mod.Features.GuildSaber.Runtime;
 using GuildSaber.Mod.Helpers;
 using UnityEngine;
-using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementResponses;
+using static GuildSaber.Api.Features.Guilds.Members.AchievementStats.Http.AchievementStatResponses;
 
 namespace GuildSaber.Mod.Features.PlayerCard;
 
 public abstract record PlayerCardState
 {
     public sealed record Loading : PlayerCardState;
-    public sealed record Unavailable(string Reason, bool CanRetry) : PlayerCardState;
+    public sealed record Unavailable(string Reason) : PlayerCardState;
     public sealed record Ready(PlayerCardReady Data) : PlayerCardState;
     public sealed record Actions(PlayerCardActionData Data) : PlayerCardState;
 }
@@ -21,28 +21,28 @@ public sealed record PlayerCardReady(
     string PlayerName,
     Texture2D? Avatar,
     Texture2D? GuildIcon,
-    string AchievementName,
+    string? AchievementName,
     string Passes,
-    ImmutableArray<PlayerCardPoint> Points,
+    ImmutableArray<string> Points,
     TrophiesData Trophies,
     PlayerCardProgress Progress,
-    PlayerCardPalette Palette,
-    bool ShowOrderedAchievements)
+    PlayerCardPalette Palette)
 {
-    public static PlayerCardReady Create(
-        GuildSaberSnapshot snapshot,
-        PlayerCardConfig config,
-        Texture2D? avatar,
-        Texture2D? guildIcon,
-        bool canCustomize)
+    public static PlayerCardReady Create(GuildSaberSnapshot snapshot,
+                                         PlayerCardConfig config,
+                                         Texture2D? avatar,
+                                         Texture2D? guildIcon, bool canCustomize)
     {
-        var achievement = snapshot.AchievementStats.GetGlobalAchievement();
-        var automaticColor = achievement is null ? Color.white : Color.FromArgb(achievement.Info.Color);
+        var progress = snapshot.AchievementProgress;
+        var main = progress.MainLine;
+        var automaticColor = main?.Current is CheckpointProgress.Visible current
+            ? Color.FromArgb(current.Achievement.Info.Color)
+            : Color.white;
         var colors = config.ColorSettings;
         PlayerCardPalette palette = (canCustomize, config.ColorMode) switch
         {
-            (canCustomize: true, PlayerCardColorMode.Solid) => new PlayerCardPalette.Solid(colors.MainCardColor),
-            (canCustomize: true, PlayerCardColorMode.Gradient) => new PlayerCardPalette.Gradient(
+            (true, PlayerCardColorMode.Solid) => new PlayerCardPalette.Solid(colors.MainCardColor),
+            (true, PlayerCardColorMode.Gradient) => new PlayerCardPalette.Gradient(
                 colors.MainCardColor,
                 colors.GradientColor0,
                 colors.GradientColor1),
@@ -50,76 +50,31 @@ public sealed record PlayerCardReady(
         };
 
         var globalPasses = snapshot.ContextStats.PassCountsWithRank.FirstOrDefault(x => x.CategoryId is null);
-        var pointColor = canCustomize && config.ColorMode is not PlayerCardColorMode.Automatic
-            ? palette.Accent
-            : Color.white;
-        var categoryAchievements = snapshot.CurrentGuildExtended.Categories
-            .Select(category => (category,
-                achievement: snapshot.AchievementStats.GetCategoryAchievement(category.Id)))
-            .Select(x => new PlayerCardCategoryAchievement(
-                x.category.Info.Name,
-                x.achievement?.Info.Name ?? "None",
-                x.achievement?.Progression is AchievementProgression.Ordered progression
-                    ? progression.Order
-                    : 0,
-                Color.FromArgb(x.achievement?.Info.Color ?? 0xFFFFFF)))
-            .ToImmutableArray();
-        var averageCategoryAchievement = categoryAchievements.IsEmpty
-            ? 0
-            : categoryAchievements.Average(x => x.AchievementOrder);
-        var averageCategoryAchievementColor = GetAverageAchievementColor(snapshot, averageCategoryAchievement);
-
-        var equilibrium = snapshot
-            .AchievementStats
-            .CalculateSkillEquilibrium(snapshot.CurrentGuildExtended.Categories.Select(x => x.Id)) ?? 100;
-
-        if (double.IsNaN(equilibrium) || double.IsInfinity(equilibrium))
-            equilibrium = 100;
+        var items = config.ShowOrderedAchievements ? progress.GetCardItems() : [];
 
         return new PlayerCardReady(
             PlayerName: snapshot.PlayerExtended.Player.PlayerInfo.Username,
             Avatar: avatar,
             GuildIcon: guildIcon,
-            AchievementName: achievement?.Info.Name ?? "Achievement none",
-            Passes: $"{globalPasses.PassCount} passes (#{globalPasses.Rank})",
+            AchievementName: main is { Current: not null } or { Next: not null }
+                ? main.GetCurrentCheckpointName() ?? main.Name
+                : null,
+            Passes: globalPasses.Rank > 0
+                ? $"{globalPasses.PassCount:N0} passes (#{globalPasses.Rank:N0})"
+                : $"{globalPasses.PassCount:N0} passes",
             Points:
             [
                 .. snapshot.ContextStats.SimplePointsWithRank
                     .Where(x => x.CategoryId is null)
-                    .Select(x => new PlayerCardPoint($"{x.Points:0.##} {x.Name} (#{x.Rank})", pointColor))
+                    .Select(x => $"{x.Points:0.##} {x.Name} (#{x.Rank})")
             ],
-            Trophies: snapshot.AchievementStats.CalculateTrophiesData(),
+            Trophies: progress.Trophies,
             Progress: new PlayerCardProgress(
-                averageCategoryAchievement,
-                averageCategoryAchievementColor,
-                equilibrium,
-                categoryAchievements),
-            Palette: palette,
-            ShowOrderedAchievements: config.ShowOrderedAchievements && !categoryAchievements.IsEmpty);
-    }
-
-    private static Color GetAverageAchievementColor(GuildSaberSnapshot snapshot, double average)
-    {
-        var achievements = snapshot.AchievementStats
-            .Select(x => x.Achievement)
-            .Where(x => x.CategoryId is null && x.Progression is AchievementProgression.Ordered)
-            .OrderBy(x => ((AchievementProgression.Ordered)x.Progression).Order)
-            .ToArray();
-
-        var (lower, upper) = (
-            achievements.LastOrDefault(x => ((AchievementProgression.Ordered)x.Progression).Order <= average),
-            achievements.FirstOrDefault(x => ((AchievementProgression.Ordered)x.Progression).Order >= average)
-        );
-
-        if (lower is null) return Color.FromArgb(upper?.Info.Color ?? 0xFFFFFF);
-        var lowerOrder = ((AchievementProgression.Ordered)lower.Progression).Order;
-        if (upper is null) return Color.FromArgb(lower.Info.Color);
-
-        var upperOrder = ((AchievementProgression.Ordered)upper.Progression).Order;
-        if (lowerOrder == upperOrder) return Color.FromArgb(lower.Info.Color);
-
-        var blend = (float)((average - lowerOrder) / (upperOrder - lowerOrder));
-        return Color.Lerp(Color.FromArgb(lower.Info.Color), Color.FromArgb(upper.Info.Color), blend);
+                [.. items.Select(PlayerCardProfileItem.Create)],
+                items.GetCategorySummary(snapshot.CurrentGuildExtended.Categories
+                    .Where(category => category.ContextId == snapshot.CurrentContextId)
+                    .Select(category => category.Info.Name).ToArray())),
+            Palette: palette);
     }
 }
 
@@ -128,6 +83,8 @@ public sealed record PlayerCardActionData(
     ImmutableArray<PlayerCardContext> Contexts,
     ContextId CurrentContextId)
 {
+    public string GuildContextName { get; init; } = string.Empty;
+
     public static PlayerCardActionData Create(
         GuildSaberSnapshot snapshot,
         ImmutableDictionary<GuildId, Texture2D> guildIcons)
@@ -142,26 +99,14 @@ public sealed record PlayerCardActionData(
                 .. snapshot.CurrentGuildExtended.Contexts
                     .Select(context => new PlayerCardContext(context.Id, context.Info.Name))
             ],
-            snapshot.CurrentContextId);
+            snapshot.CurrentContextId)
+        {
+            GuildContextName = snapshot.GuildContextName
+        };
 }
 
 public readonly record struct PlayerCardGuild(GuildId Id, string Name, Texture2D? Icon);
 public readonly record struct PlayerCardContext(ContextId Id, string Name);
-public readonly record struct PlayerCardPoint(string Text, Color Color);
-
-public readonly record struct PlayerCardProgress(
-    double AverageCategoryAchievement,
-    Color AverageCategoryAchievementColor,
-    double Equilibrium,
-    ImmutableArray<PlayerCardCategoryAchievement> Categories
-);
-
-public readonly record struct PlayerCardCategoryAchievement(
-    string CategoryName,
-    string AchievementName,
-    uint AchievementOrder,
-    Color Color
-);
 
 public abstract record PlayerCardPalette(Color Accent)
 {

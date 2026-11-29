@@ -3,6 +3,13 @@ using Discord.Interactions;
 
 namespace GuildSaber.DiscordBot.Core.TypeConverters;
 
+public class PlayerIdComponentTypeConverter : ComponentTypeConverter<PlayerId>
+{
+    public override Task<TypeConverterResult> ReadAsync(
+        IInteractionContext context, IComponentInteractionData option, IServiceProvider services)
+        => Task.FromResult(TypeConverterResult.FromSuccess(new PlayerId(Convert.ToInt32(option.Value))));
+}
+
 public class PlayerIdTypeReader : TypeReader<PlayerId>
 {
     public override Task<TypeConverterResult> ReadAsync(

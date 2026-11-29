@@ -1,7 +1,7 @@
 using AwesomeAssertions;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds.Achievements;
-using GuildSaber.Database.Models.Server.Guilds.Categories;
+using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals.Snapshots;
 using GuildSaber.Database.Models.Server.RankedMaps.MapVersions.PlayModes;

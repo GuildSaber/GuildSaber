@@ -77,6 +77,7 @@ public sealed class MapRequestEndpoints : IEndpoints
 
         group.MapGet("/proposals/@me", GetMineAsync)
             .RequireAuthorization()
+            .WithNoStore()
             .WithName("GetMyMapProposals")
             .WithSummary("Get your proposals in this context, including drafts and history.")
             .WithDescription("Use sortBy and order to select the sort field and direction. Defaults to CreatedAt "
@@ -133,6 +134,12 @@ public sealed class MapRequestEndpoints : IEndpoints
             .WithOptionalAuthentication()
             .WithName("GetMapProposal")
             .WithSummary("Get a published proposal or your own private draft.");
+
+        group.MapGet("/{threadId}/proposals/{proposalId}/definition", GetProposalForEditingAsync)
+            .WithNoStore()
+            .RequireAnyGuildPermission(EPermission.RankingTeam | EPermission.GuildLeader)
+            .WithName("GetMapProposalDefinition")
+            .WithSummary("Get a proposal with its full achievement snapshots for editing.");
 
         var proposals = group.MapGroup("/{threadId}/proposals/{proposalId}")
             .AddEndpointFilter(ValidateProposalRouteAsync);
@@ -505,27 +512,45 @@ public sealed class MapRequestEndpoints : IEndpoints
             ? TypedResults.Ok(proposal)
             : TypedResults.NotFound();
 
+    private static async Task<Results<Ok<Proposal>, NotFound>> GetProposalForEditingAsync(
+        ContextId contextId, MapRequestThreadId threadId, MapProposalId proposalId, MapRequestQueries queries,
+        ClaimsPrincipal user, CancellationToken token)
+        => await queries.GetProposalForEditingAsync(contextId, threadId, proposalId, user.GetPlayerId(), token) is
+            { } proposal
+            ? TypedResults.Ok(proposal)
+            : TypedResults.NotFound();
+
     private static Task<IResult> CreateThreadAsync(
         ContextId contextId, CreateDraft request, MapProposalDraftService service, MapRequestQueries queries,
-        ClaimsPrincipal user, CancellationToken token)
-        => CreateAsync(contextId, null, request, service, queries, user, token);
+        ClaimsPrincipal user, IAuthorizationService authorization, CancellationToken token)
+        => CreateAsync(contextId, null, request, service, queries, user, authorization, token);
 
     private static Task<IResult> CreateProposalAsync(
         ContextId contextId, MapRequestThreadId threadId, CreateDraft request, MapProposalDraftService service,
-        MapRequestQueries queries, ClaimsPrincipal user, CancellationToken token)
-        => CreateAsync(contextId, threadId, request, service, queries, user, token);
+        MapRequestQueries queries, ClaimsPrincipal user, IAuthorizationService authorization, CancellationToken token)
+        => CreateAsync(contextId, threadId, request, service, queries, user, authorization, token);
 
-    private static Task<IResult> ReplaceDraftAsync(
+    private static async Task<IResult> ReplaceDraftAsync(
         ContextId contextId, MapRequestThreadId threadId, MapProposalId proposalId, CreateDraft request,
-        MapProposalDraftService service, MapRequestQueries queries, ClaimsPrincipal user, CancellationToken token)
-        => CreateResultAsync(service.ReplaceAsync(contextId, threadId, proposalId, user.GetPlayerId()!.Value,
-            request, token), contextId, queries, user.GetPlayerId()!.Value, token);
+        MapProposalDraftService service, MapRequestQueries queries, ClaimsPrincipal user,
+        IAuthorizationService authorization, CancellationToken token)
+        => await CreateResultAsync(service.ReplaceAsync(contextId, threadId, proposalId, user.GetPlayerId()!.Value,
+                request, token, await CanEditAchievementsAsync(request, user, authorization)), contextId, queries,
+            user.GetPlayerId()!.Value, token);
 
-    private static Task<IResult> CreateAsync(
+    private static async Task<IResult> CreateAsync(
         ContextId contextId, MapRequestThreadId? threadId, CreateDraft request, MapProposalDraftService service,
-        MapRequestQueries queries, ClaimsPrincipal user, CancellationToken token)
-        => CreateResultAsync(service.CreateAsync(contextId, threadId, user.GetPlayerId()!.Value, request, token),
+        MapRequestQueries queries, ClaimsPrincipal user, IAuthorizationService authorization, CancellationToken token)
+        => await CreateResultAsync(service.CreateAsync(contextId, threadId, user.GetPlayerId()!.Value, request, token,
+                await CanEditAchievementsAsync(request, user, authorization)),
             contextId, queries, user.GetPlayerId()!.Value, token);
+
+    private static async Task<bool> CanEditAchievementsAsync(
+        CreateDraft request, ClaimsPrincipal user, IAuthorizationService authorization)
+        => request is CreateDraft.Rank { AchievementIds.Length: > 0 }
+           && (await authorization.AuthorizeAsync(user, null,
+               new GuildPermissionRequirement(EPermission.RankingTeam | EPermission.GuildLeader, MatchAny: true)))
+           .Succeeded;
 
     private static async Task<IResult> CreateResultAsync(
         Task<MapProposalDraftService.CreateResponse> response, ContextId contextId, MapRequestQueries queries,

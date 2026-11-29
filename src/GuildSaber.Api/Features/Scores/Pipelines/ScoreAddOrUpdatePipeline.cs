@@ -288,7 +288,7 @@ public sealed class ScoreAddOrUpdatePipeline(
                 && x.PlayerId == playerId)
             .ToArrayAsync(token);
 
-        var hadSelectedPass = existing.Any(x => x.IsSelected && x is PointGivingRankedScore);
+        var hadAchievementPass = existing.Any(x => x is PointGivingRankedScore);
 
         var curves = new Dictionary<(RankedMapId, Point.PointId), RankedMapPointCurve>();
 
@@ -311,7 +311,7 @@ public sealed class ScoreAddOrUpdatePipeline(
         if (updateRanks)
             await RankedScoreUpdateRankPipeline.UpdateLockedMapRanksAsync([mapId], dbContext, pointId, token);
 
-        return hadSelectedPass != rankedScores.Any(x => x.IsSelected && x is PointGivingRankedScore);
+        return hadAchievementPass != rankedScores.Any(x => x is PointGivingRankedScore);
     }
 
     private static Task SaveRankedScoresAsync(

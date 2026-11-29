@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Achievements.Services;
@@ -7,75 +8,74 @@ using GuildSaber.Database.Contexts.Server;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using SkiaSharp;
+using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementRequests;
 using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementResponses;
 
 namespace GuildSaber.Api.Features.Guilds.Achievements.Http;
 
 public class AchievementEndpoints : IEndpoints
 {
+    private const string GetAchievementForEditName = "GetAchievementForEdit";
+
     public static void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGroup("achievements")
-            .WithTag("Achievements", description: "Endpoints for accessing achievements.")
-            .MapGet("/{achievementId}", GetAchievementAsync)
+            .WithTag("Achievements", description: "Achievements visible to the viewer.")
+            .MapGet("/{achievementId}", GetAchievementViewAsync)
+            .WithOptionalAuthentication()
             .WithName("GetAchievement")
             .WithSummary("Get an achievement.")
-            .WithDescription("Get an achievement by its ID.");
+            .WithDescription("Returns 404 until the viewer earns a hidden achievement.");
 
         var group = endpoints.MapGroup("contexts/{contextId}/achievements")
-            .WithTag("Context.Achievements", description: "Endpoints for managing achievements within a context.");
+            .WithTag("Context.Achievements", description: "Achievements within a context.");
 
         group.MapGet("/", GetAchievementsAsync)
+            .WithOptionalAuthentication()
             .WithName("GetAchievements")
-            .WithSummary("Get all achievements in a context, optionally filtered by category.")
-            .WithDescription("""
-                             - No parameters: Returns all achievements.
-                             - hasCategory=false: Only return achievements with no category.
-                             - categoryId=5: Returns achievements with category 5.
-                             """);
-
-        group.MapPost("/", CreateAchievementAsync)
-            .WithName("CreateAchievement")
-            .WithSummary("Create an achievement.")
-            .WithDescription(
-                "Create a difficulty-star, accuracy-star or map-list achievement in this context. " +
-                "Creation queues a member-stat refresh. " +
-                "Map-list associations are added through ranked-map proposals. " +
-                "Star upper bounds are exclusive. An omitted upper bound is unbounded.")
-            .ProducesValidationProblem()
-            .RequireAnyGuildPermission(EPermission.RankingTeam | EPermission.GuildLeader);
-
-        group.MapPut("/{achievementId}", UpdateAchievementAsync)
-            .WithName("UpdateAchievement")
-            .WithSummary("Update an achievement.")
-            .WithDescription(
-                "Update an achievement in its current context. " +
-                "Rule and progression changes queue a member-stat refresh. " +
-                "The completion rule must match the existing achievement type. " +
-                "Star upper bounds are exclusive. An omitted upper bound is unbounded.")
-            .ProducesValidationProblem()
-            .RequireAnyGuildPermission(EPermission.RankingTeam | EPermission.GuildLeader);
+            .WithSummary("List achievements visible to the viewer.");
 
         group.MapPut("/{achievementId}/cover", UploadAchievementCoverAsync)
             .WithName("UploadAchievementCover")
             .WithSummary("Upload an achievement cover.")
-            .WithDescription("Replace the achievement cover using the form field `file`. Upload a square static PNG "
-                             + $"up to 2 MiB and {ImageUploadLimits.MaxIconDimension} pixels per side.")
+            .WithDescription("Replace the cover with a square static PNG in the form field `file`.")
             .WithImageUpload()
             .RequireGuildPermission(EPermission.RankingTeam);
 
+        const EPermission editor = EPermission.RankingTeam | EPermission.GuildLeader;
+
+        group.MapGet("/{achievementId}/definition", GetAchievementForEditAsync)
+            .WithNoStore()
+            .RequireAnyGuildPermission(editor)
+            .WithName(GetAchievementForEditName)
+            .WithSummary("Get an achievement for editing.");
+
+        group.MapPost("/", CreateAchievementAsync)
+            .RequireAnyGuildPermission(editor)
+            .WithName("CreateAchievement")
+            .WithSummary("Create an achievement.")
+            .WithDescription("Saves the definition and queues a background progress refresh after commit.")
+            .ProducesValidationProblem();
+
+        group.MapPut("/{achievementId}", UpdateAchievementAsync)
+            .RequireAnyGuildPermission(editor)
+            .WithName("UpdateAchievement")
+            .WithSummary("Replace an achievement definition.")
+            .WithDescription(
+                "Retains the requirement type. Changes to qualification or rewards queue a background progress refresh.")
+            .ProducesValidationProblem();
+
         group.MapDelete("/{achievementId}", DeleteAchievementAsync)
+            .RequireAnyGuildPermission(editor)
             .WithName("DeleteAchievement")
             .WithSummary("Delete an achievement.")
             .WithDescription(
-                "Delete an achievement and its stored member progress and ranked-map associations. " +
-                "Remaining level progression refreshes in the background. " +
-                "Proposal history retains its achievement snapshots.")
-            .RequireAnyGuildPermission(EPermission.RankingTeam | EPermission.GuildLeader);
+                "Returns the references that block deletion. Successful deletion clears personal pins and queues a progress refresh.")
+            .Produces<AchievementDeletionConflict>(StatusCodes.Status409Conflict, "application/problem+json");
     }
 
     private static async Task<Results<NotFound, Results<NoContent, ProblemHttpResult>>> UploadAchievementCoverAsync(
-        ContextId contextId, int achievementId, IFormFile file, ServerDbContext dbContext,
+        ContextId contextId, AchievementId achievementId, IFormFile file, ServerDbContext dbContext,
         AchievementStorage storage, CancellationToken token)
         => await dbContext.Achievements.AnyAsync(x => x.ContextId == contextId && x.Id == achievementId, token) switch
         {
@@ -85,64 +85,52 @@ public class AchievementEndpoints : IEndpoints
                 static (state, png, token) => state.storage.UploadCoverAsync(state.achievementId, png, token), token)
         };
 
-    private static async Task<Results<NoContent, NotFound>> DeleteAchievementAsync(
-        ContextId contextId, int achievementId, AchievementService service, CancellationToken token)
-        => await service.DeleteAsync(contextId, achievementId, token)
-            ? TypedResults.NoContent()
-            : TypedResults.NotFound();
+    private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> DeleteAchievementAsync(
+        ContextId contextId, AchievementId achievementId, AchievementService service, CancellationToken token)
+        => AchievementMappers.ToDeletionResult(await service.DeleteAsync(contextId, achievementId, token));
 
-    private static async Task<Results<CreatedAtRoute<Achievement>, NotFound, ValidationProblem>>
+    private static async Task<Results<CreatedAtRoute<AchievementEdit>, NotFound, ValidationProblem>>
         CreateAchievementAsync(
-            ContextId contextId, AchievementRequests.Definition request, AchievementService service,
+            ContextId contextId, SaveAchievement request, AchievementService service,
             CancellationToken token)
-        => await service.CreateAsync(contextId, request, token) switch
-        {
-            { IsFailure: true, Error: var error } => TypedResults.ValidationProblem(
-                new Dictionary<string, string[]> { ["achievement"] = [error] }),
-            { Value: null } => TypedResults.NotFound(),
-            { Value: var achievement } => TypedResults.CreatedAtRoute(achievement, "GetAchievement",
-                new { achievementId = achievement.Id })
-        };
+        => AchievementMappers.ToSaveResult(await service.CreateAsync(contextId, request, token), achievement =>
+            TypedResults.CreatedAtRoute(achievement, GetAchievementForEditName,
+                new { contextId, achievementId = achievement.Id }));
 
-    private static async Task<Results<Ok<Achievement>, NotFound, ValidationProblem>> UpdateAchievementAsync(
-        ContextId contextId, int achievementId, AchievementRequests.Definition request,
+    private static async Task<Results<Ok<AchievementEdit>, NotFound, ValidationProblem>> UpdateAchievementAsync(
+        ContextId contextId, AchievementId achievementId, SaveAchievement request,
         AchievementService service, CancellationToken token)
-        => await service.UpdateAsync(contextId, achievementId, request, token) switch
-        {
-            { IsFailure: true, Error: var error } => TypedResults.ValidationProblem(
-                new Dictionary<string, string[]> { ["achievement"] = [error] }),
-            { Value: null } => TypedResults.NotFound(),
-            { Value: var achievement } => TypedResults.Ok(achievement)
-        };
+        => AchievementMappers.ToSaveResult(await service.UpdateAsync(contextId, achievementId, request, token),
+            static achievement => TypedResults.Ok(achievement));
 
-    private static async Task<Results<Ok<Achievement>, NotFound>> GetAchievementAsync(
-        int achievementId,
-        ServerDbContext dbContext)
+    private static async Task<Results<Ok<AchievementEdit>, NotFound>> GetAchievementForEditAsync(
+        ContextId contextId, AchievementId achievementId, ServerDbContext dbContext, CancellationToken token)
         => await dbContext.Achievements
-                .Where(x => x.Id == achievementId)
-                .Select(x => x.Map())
-                .FirstOrDefaultAsync() switch
+                .Where(x => x.ContextId == contextId && x.Id == achievementId)
+                .AsSplitQuery()
+                .Select(x => x.MapEdit())
+                .SingleOrDefaultAsync(token) switch
             {
                 null => TypedResults.NotFound(),
                 var achievement => TypedResults.Ok(achievement)
             };
 
-    public static async Task<Ok<Achievement[]>> GetAchievementsAsync(
-        ContextId contextId,
-        ServerDbContext dbContext,
-        CategoryId? categoryId = null,
-        bool hasCategory = true)
-    {
-        var query = dbContext.Achievements.Where(x => x.ContextId == contextId);
+    private static async Task<Results<Ok<AchievementView>, NotFound>> GetAchievementViewAsync(
+        AchievementId achievementId, ServerDbContext dbContext, AchievementQueries queries, ClaimsPrincipal principal,
+        CancellationToken token)
+        => (await queries.ReadVisibleAsync(dbContext.Achievements.Where(x => x.Id == achievementId),
+                principal.GetPlayerId(), token)).SingleOrDefault() switch
+            {
+                null => TypedResults.NotFound(),
+                var achievement => TypedResults.Ok(achievement)
+            };
 
-        if (categoryId.HasValue)
-            query = query.Where(x => x.CategoryId == categoryId);
-        else if (!hasCategory)
-            query = query.Where(x => x.CategoryId == null);
-
-        return TypedResults.Ok(await query
-            .OrderBy(x => x.Id)
-            .Select(x => x.Map())
-            .ToArrayAsync());
-    }
+    private static async Task<Results<Ok<AchievementView[]>, NotFound>> GetAchievementsAsync(
+        ContextId contextId, ServerDbContext dbContext, AchievementQueries queries, ClaimsPrincipal principal,
+        CancellationToken token)
+        => await dbContext.Contexts.AnyAsync(x => x.Id == contextId, token)
+            ? TypedResults.Ok(await queries.ReadVisibleAsync(
+                dbContext.Achievements.Where(x => x.ContextId == contextId),
+                principal.GetPlayerId(), token))
+            : TypedResults.NotFound();
 }

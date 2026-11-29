@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Threading;
 using System.Threading.Tasks;
 using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.CSharpClient;
@@ -10,6 +12,7 @@ using GuildSaber.Mod.Features.GuildSaber.Runtime;
 using UnityEngine;
 using Object = UnityEngine.Object;
 using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementResponses;
+using static GuildSaber.Api.Features.Guilds.Achievements.Lines.Http.AchievementLineResponses;
 using static GuildSaber.Api.Features.Guilds.Achievements.Playlists.Http.PlaylistRequests;
 
 namespace GuildSaber.Mod.Features.PlaylistDownloader;
@@ -30,21 +33,30 @@ public class PlaylistDownloader(Func<GuildSaberClient> getClient, GuildSaberMana
     /// </summary>
     public event Action<string, string, bool>? EventUniquePlaylistDownloadCompleted;
 
-    public Task DownloadPlaylistsAsync(CategoryId categoryId, PlaylistFilter filter)
-        => DownloadPlaylistsAsync(-1, int.MaxValue, categoryId, filter, includeUnordered: true);
+    public async Task<Line[]> GetLinesAsync(ContextId contextId, CancellationToken token)
+    {
+        var achievements = getClient().Achievements;
+        if (!(await achievements.GetLinesAsync(contextId, token)).TryGetValue(out var catalog, out var error))
+            throw new InvalidOperationException(error);
 
-    public Task DownloadPlaylistsAsync(PlaylistFilter filter)
-        => DownloadPlaylistsAsync(rangeMin: -1, rangeMax: int.MaxValue, categoryId: null, filter,
-            includeUnordered: true);
+        var lines = new List<Line>();
+        foreach (var summary in catalog?.Lines ?? [])
+        {
+            if (!(await achievements.GetLineAsync(contextId, summary.Id, token)).TryGetValue(out var line, out error))
+                throw new InvalidOperationException(error);
+            if (line is not null)
+                lines.Add(line);
+        }
 
-    public Task DownloadPlaylistsAsync(int rangeMin, int rangeMax, CategoryId? categoryId, PlaylistFilter filter)
-        => DownloadPlaylistsAsync(rangeMin, rangeMax, categoryId, filter, includeUnordered: false);
+        return lines.ToArray();
+    }
 
-    private async Task DownloadPlaylistsAsync(
-        int rangeMin, int rangeMax, CategoryId? categoryId, PlaylistFilter filter, bool includeUnordered)
+    public async Task DownloadPlaylistsAsync(
+        ContextId contextId, Line[] lines, PlaylistFilter filter, AchievementLineId? lineId = null,
+        int firstCheckpoint = 1, int? lastCheckpoint = null)
     {
         if (IsDownloading) throw new InvalidOperationException("Already downloading playlists");
-        if (manager.State is not GuildSaberRuntimeState.Ready(var snapshot))
+        if (manager.State is not GuildSaberRuntimeState.Ready(var snapshot) || snapshot.CurrentContextId != contextId)
             throw new InvalidOperationException("GuildSaber is not ready to download playlists.");
 
         var client = getClient();
@@ -53,75 +65,75 @@ public class PlaylistDownloader(Func<GuildSaberClient> getClient, GuildSaberMana
         try
         {
             var currentGuildExtended = snapshot.CurrentGuildExtended;
-            var categories = currentGuildExtended.Categories;
-            var achievements = snapshot.AchievementStats;
-            var guildPlaylistsPath = GetGuildPlaylistsPath(currentGuildExtended.Guild);
+            var contextPlaylistsPath = GetContextPlaylistsPath(currentGuildExtended.Guild, snapshot.CurrentContext);
+            var checkpointCount = lastCheckpoint is { } last ? last - firstCheckpoint + 1 : int.MaxValue;
+            var (successfulPlaylists, failedPlaylists) = (0, 0);
 
-            Directory.CreateDirectory(guildPlaylistsPath);
+            Directory.CreateDirectory(contextPlaylistsPath);
             await DownloadCoverAsync(
                 client,
                 client.Guilds.GetLogoUrl(currentGuildExtended.Guild.Id),
-                guildPlaylistsPath
+                contextPlaylistsPath
             );
 
-            var (successfulPlaylists, failedPlaylists) = (0, 0);
-            foreach (var category in categories.Where(c => !categoryId.HasValue || c.Id == categoryId.Value))
+            foreach (var line in lines.Where(x => lineId is null || x.Id == lineId))
             {
-                var playlistsPath = Path.Combine(guildPlaylistsPath,
-                    PlaylistUtilities.SanitizeFileName(category.Info.Name));
+                var achievements = line.Checkpoints.Skip(firstCheckpoint - 1).Take(checkpointCount)
+                    .OfType<Checkpoint.Visible>().Select(x => x.Achievement).Where(PlaylistUtilities.HasPlaylist)
+                    .ToArray();
+                if (achievements.Length == 0) continue;
 
-                Directory.CreateDirectory(playlistsPath);
-                await DownloadCoverAsync(client, client.Categories.GetLogoUrl(category.Id), playlistsPath);
+                var path = Path.Combine(contextPlaylistsPath,
+                    $"{PlaylistUtilities.SanitizeFileName(line.Name)} [{line.Id}]");
+                Directory.CreateDirectory(path);
+                await DownloadCoverAsync(client, client.Achievements.GetLineCoverUrl(line.Id), path);
+                await DownloadGroupAsync(line.Name, path, achievements);
+            }
 
-                foreach (var achievementStat in achievements.Where(x => x.Achievement.CategoryId == category.Id))
+            if (lineId is null && firstCheckpoint == 1 && lastCheckpoint is null)
+            {
+                if (!(await client.Achievements.GetByContextIdAsync(contextId))
+                    .TryGetValue(out var achievements, out var error))
+                    throw new InvalidOperationException(error);
+
+                var checkpointIds = lines.SelectMany(x => x.Checkpoints).OfType<Checkpoint.Visible>()
+                    .Select(x => x.Achievement.Id).ToHashSet();
+                await DownloadGroupAsync("Standalone", contextPlaylistsPath, (achievements ?? [])
+                    .Where(x => !checkpointIds.Contains(x.Id) && PlaylistUtilities.HasPlaylist(x)));
+            }
+
+            IsDownloading = false;
+            EventPlaylistsDownloadCompleted?.Invoke(successfulPlaylists, failedPlaylists);
+
+            async Task DownloadGroupAsync(string groupName, string path, IEnumerable<AchievementView> achievements)
+            {
+                foreach (var achievement in achievements)
                 {
-                    if (achievementStat.Achievement.Progression is AchievementProgression.Ordered progression)
-                    {
-                        if (progression.Order < rangeMin || progression.Order > rangeMax) continue;
-                    }
-                    else if (!includeUnordered)
-                    {
-                        continue;
-                    }
-
-                    if (categoryId.HasValue && achievementStat.Achievement.CategoryId != categoryId) continue;
-
                     var response = await client.Playlists
                         .GetByAchievementIdAsync(
-                            achievementStat.Achievement.Id, filter,
+                            achievement.Id, filter,
                             filter is PlaylistFilter.None ? null : snapshot.PlayerId);
 
                     if (!response.TryGetValue(out var resultPlaylist, out var error) || resultPlaylist is null)
                     {
                         logger.Error(
-                            $"[GuildSaber/PlaylistDownloader] Failed to download playlist for {achievementStat.Achievement.Info.Name}: {error}"
+                            $"[GuildSaber/PlaylistDownloader] Failed to download playlist for {achievement.Info.Name}: {error}"
                         );
 
                         failedPlaylists += 1;
                         EventUniquePlaylistDownloadCompleted?.Invoke(
-                            category.Info.Name, achievementStat.Achievement.Info.Name, false);
+                            groupName, achievement.Info.Name, false);
                         continue;
                     }
 
-                    var playlistFilename = PlaylistUtilities.GetPlaylistFileName(
-                        achievementStat.Achievement,
-                        currentGuildExtended
-                    );
-
-                    var path = Path.Combine(playlistsPath, playlistFilename);
-                    if (File.Exists(path)) File.Delete(path);
-
-                    await using var stream = File.Create(path);
-                    await client.Playlists.WriteToStream(stream, resultPlaylist.Value);
+                    var playlistFilename = PlaylistUtilities.GetPlaylistFileName(achievement, currentGuildExtended);
+                    await client.Playlists.WriteToFileAsync(Path.Combine(path, playlistFilename), resultPlaylist.Value);
 
                     successfulPlaylists += 1;
                     EventUniquePlaylistDownloadCompleted?.Invoke(
-                        category.Info.Name, achievementStat.Achievement.Info.Name, true);
+                        groupName, achievement.Info.Name, true);
                 }
             }
-
-            IsDownloading = false;
-            EventPlaylistsDownloadCompleted?.Invoke(successfulPlaylists, failedPlaylists);
         }
         finally
         {
@@ -129,15 +141,23 @@ public class PlaylistDownloader(Func<GuildSaberClient> getClient, GuildSaberMana
         }
     }
 
-    public string GetGuildPlaylistsPath(GuildResponses.Guild guild)
-        => Path.Combine(".", "Playlists", PlaylistUtilities.SanitizeFileName(guild.Info.Name));
+    public string GetContextPlaylistsPath(GuildResponses.Guild guild, GuildResponses.GuildContext context)
+    {
+        var name = PlaylistUtilities.SanitizeFileName($"{guild.Info.Name} ({context.Info.Name})");
+        return Path.Combine(".", "Playlists", $"{name} [{guild.Id.Value}-{context.Id.Value}]");
+    }
 
     private async Task DownloadCoverAsync(GuildSaberClient client, Uri coverUri, string directoryPath)
     {
         try
         {
+            var coverPath = Path.Combine(directoryPath, CoverFileName);
             using var response = await client.HttpClient.GetAsync(coverUri);
-            if (response.StatusCode == HttpStatusCode.NotFound) return;
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                File.Delete(coverPath);
+                return;
+            }
 
             if (!response.IsSuccessStatusCode)
             {
@@ -170,7 +190,6 @@ public class PlaylistDownloader(Func<GuildSaberClient> getClient, GuildSaberMana
                     return;
                 }
 
-                var coverPath = Path.Combine(directoryPath, CoverFileName);
                 await using var stream = File.Create(coverPath);
                 await stream.WriteAsync(pngBytes, 0, pngBytes.Length);
             }

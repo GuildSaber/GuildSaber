@@ -41,14 +41,14 @@ public class LegacyGuildSaberApi(HttpClient httpClient)
         public static readonly PaginatedRequestOptions<TSortBy> Default = new();
     }
 
-    private Uri GetRankedDifficultiesUrl(int guildId, PaginatedRequestOptions<RankedMapsSortBy> requestOptions)
+    private static Uri GetRankedDifficultiesUrl(int guildId, PaginatedRequestOptions<RankedMapsSortBy> requestOptions)
         => new(
             $"{ApiLink}rankedmaps/data/all?guild-id={guildId}&page={requestOptions.Page}&countperpage={requestOptions.PageSize}" +
             $"&sort={(int)requestOptions.SortBy}&reverse={requestOptions.Reverse}",
             UriKind.Absolute
         );
 
-    private Uri GetRankingLevelsUrl(int guildId, int? categoryId = null)
+    private static Uri GetRankingLevelsUrl(int guildId, int? categoryId = null)
         => new(
             categoryId is null
                 ? $"{ApiLink}levels/data/all?guild-id={guildId}"
@@ -118,6 +118,7 @@ public class LegacyGuildSaberApi(HttpClient httpClient)
     /// </summary>
     /// <param name="guildId">The ID of the guild whose ranking levels to retrieve.</param>
     /// <param name="categoryId">Optional category ID to filter levels by category.</param>
+    /// <param name="token">Cancellation token.</param>
     /// <returns>
     /// A <see cref="Result{T}" /> containing an array of <see cref="RankingLevel" />.
     /// </returns>
@@ -127,24 +128,18 @@ public class LegacyGuildSaberApi(HttpClient httpClient)
     /// - Success with an empty array when no levels exist for the guild
     /// - Failure with an error message for HTTP errors
     /// </remarks>
-    public async Task<Result<RankingLevel[]>> GetRankingLevelsAsync(GuildId guildId, int? categoryId = null)
-        => await httpClient.GetAsync(GetRankingLevelsUrl(guildId, categoryId)) switch
-        {
-            { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                => Failure<RankingLevel[]>(
-                    $"Failed to retrieve ranking levels for guild {guildId}: {statusCode} {reasonPhrase}"
-                ),
-            var response => await Try(() => response.Content
-                    .ReadFromJsonAsync<RankingLevel[]>(_jsonOptions))
-                .Map(levels => levels ?? [])
-        };
+    public Task<Result<RankingLevel[]>> GetRankingLevelsAsync(
+        GuildId guildId, int? categoryId = null, CancellationToken token = default)
+        => GetRankingDefinitionsAsync<RankingLevel>(GetRankingLevelsUrl(guildId, categoryId),
+            static level => level.Id.Id, token);
 
     /// <summary>
     /// Asynchronously retrieves ranking categories for a guild from LegacyGuildSaber.
     /// </summary>
     /// <param name="guildId">The ID of the guild whose ranking categories to retrieve.</param>
+    /// <param name="token">Cancellation token.</param>
     /// <returns>
-    /// A <see cref="Result{T}" /> containing an array of <see cref="RankingLevel" />.
+    /// A <see cref="Result{T}" /> containing an array of <see cref="RankingCategory" />.
     /// </returns>
     /// <remarks>
     /// The result will be:
@@ -152,18 +147,44 @@ public class LegacyGuildSaberApi(HttpClient httpClient)
     /// - Success with an empty array when no levels exist for the guild
     /// - Failure with an error message for HTTP errors
     /// </remarks>
-    public async Task<Result<RankingCategory[]>> GetRankingCategoriesAsync(GuildId guildId)
-        => await httpClient.GetAsync(new Uri($"{ApiLink}categories/data/all?guild-id={guildId}", UriKind.Absolute))
-            switch
+    public Task<Result<RankingCategory[]>> GetRankingCategoriesAsync(
+        GuildId guildId, CancellationToken token = default)
+        => GetRankingDefinitionsAsync<RankingCategory>(
+            new Uri($"{ApiLink}categories/data/all?guild-id={guildId}", UriKind.Absolute),
+            static category => category.Id.Value, token);
+
+    private async Task<Result<T[]>> GetRankingDefinitionsAsync<T>(
+        Uri uri, Func<T, int> getId, CancellationToken token) where T : class
+    {
+        try
+        {
+            using var response = await httpClient.GetAsync(uri, token);
+            if (!response.IsSuccessStatusCode)
+                return Failure<T[]>($"{response.StatusCode} {response.ReasonPhrase}");
+
+            if (await response.Content.ReadFromJsonAsync<T?[]>(_jsonOptions, token) is not { } definitions)
+                return Failure<T[]>("Expected a JSON array of ranking definitions.");
+
+            var ids = new HashSet<int>();
+            foreach (var definition in definitions)
             {
-                { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                    => Failure<RankingCategory[]>(
-                        $"Failed to retrieve ranking categories for guild {guildId}: {statusCode} {reasonPhrase}"
-                    ),
-                var response => await Try(() => response.Content
-                        .ReadFromJsonAsync<RankingCategory[]>(_jsonOptions))
-                    .Map(categories => categories ?? [])
-            };
+                if (definition is null)
+                    return Failure<T[]>("A ranking definition cannot be null.");
+
+                var id = getId(definition);
+                if (id < 0 || id == 0 && definition is RankingCategory || !ids.Add(id))
+                    return Failure<T[]>($"Invalid or duplicate legacy ranking definition ID {id}.");
+            }
+
+            return Success<T[]>(definitions!);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or IOException ||
+                                          exception is OperationCanceledException && !token.IsCancellationRequested)
+        {
+            token.ThrowIfCancellationRequested();
+            return Failure<T[]>(exception.Message);
+        }
+    }
 
     public async Task<Result<EState>> GetRankedScoreStateAsync(
         GuildId guildId, BeatLeaderId beatLeaderId, ScoreSaberId? scoreSaberId,

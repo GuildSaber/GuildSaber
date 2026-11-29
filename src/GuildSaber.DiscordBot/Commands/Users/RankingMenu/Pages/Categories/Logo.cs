@@ -19,9 +19,9 @@ public partial class UserModuleSlash
         ContextId contextId, CategoryId categoryId, RankingPngUploadModal modal)
     {
         if (await Context.Interaction.ReportImageUploadAsync(
-                HttpClientFactory.UploadImageAsync(modal.Image, (module: this, categoryId),
-                    static async (state, png) => await state.module.Client.Value.Categories
-                        .UploadLogoAsync(await state.module.GetGuildIdAsync(), state.categoryId, png)),
+                HttpClientFactory.UploadImageAsync(modal.Image, (module: this, contextId, categoryId),
+                    static (state, png) => state.module.Client.Value.Categories
+                        .UploadLogoAsync(state.contextId, state.categoryId, png)),
                 "Category logo uploaded."))
             await ShowRankingCategoryAsync(contextId, categoryId);
     }

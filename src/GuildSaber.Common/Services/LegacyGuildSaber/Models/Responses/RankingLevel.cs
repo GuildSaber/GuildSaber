@@ -8,7 +8,7 @@ public class RankingLevel
     public required bool IsObtainable;
     public required LegacyLevelId Id { get; init; }
     public required int GuildId { get; init; }
-    public required float LevelNumber { get; init; }
+    public required DifficultyStar LevelNumber { get; init; }
     public required bool UseName { get; init; }
     public required string Name { get; init; }
     public required float DefaultWeight { get; init; }

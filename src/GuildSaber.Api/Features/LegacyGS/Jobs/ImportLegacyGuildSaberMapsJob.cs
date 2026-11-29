@@ -1,6 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
 using GuildSaber.Api.Features.LegacyGS.Pipelines;
 using GuildSaber.Database.Contexts.Server;
+using GuildSaber.Database.Models.Server.Guilds;
 using Microsoft.EntityFrameworkCore;
 
 namespace GuildSaber.Api.Features.LegacyGS.Jobs;
@@ -9,28 +9,27 @@ public class ImportLegacyGuildSaberMapsJob(
     IServiceScopeFactory scopeFactory,
     ILogger<ImportLegacyGuildSaberMapsJob> logger)
 {
-    private readonly record struct GuildIdWithContextIds(GuildId GuildId, ContextId[] ContextIds);
+    private readonly record struct ImportTarget(GuildId GuildId, ContextId ContextId);
 
-    [SuppressMessage("ReSharper", "LoopCanBeConvertedToQuery")]
     public async Task DoWorkAsync(CancellationToken token)
     {
         logger.LogInformation("Starting legacy GuildSaber map import job.");
 
-        GuildIdWithContextIds[] guildIdsWithContextIds;
+        ImportTarget[] targets;
         using (var _ = scopeFactory.CreateScope())
         {
-            guildIdsWithContextIds = await _.ServiceProvider.GetRequiredService<ServerDbContext>().Guilds
-                .Select(x => new GuildIdWithContextIds(x.Id, x.Contexts.Select(y => y.Id).ToArray()))
+            targets = await _.ServiceProvider.GetRequiredService<ServerDbContext>().Contexts
+                .Where(x => x.Type == Context.EContextType.Default)
+                .Select(x => new ImportTarget(x.GuildId, x.Id))
                 .ToArrayAsync(token);
         }
 
-        foreach (var guildWithContextIds in guildIdsWithContextIds)
-        foreach (var contextId in guildWithContextIds.ContextIds)
+        foreach (var target in targets)
         {
             // Creating a different scope for each execution to isolate clearly the DbContext instances.
             using var scope = scopeFactory.CreateScope();
             await scope.ServiceProvider.GetRequiredService<LegacyGuildSaberMapImportPipeline>()
-                .ExecuteAsync(guildWithContextIds.GuildId, contextId, token);
+                .ExecuteAsync(target.GuildId, target.ContextId, token);
         }
 
         logger.LogInformation("Finished legacy GuildSaber map import job.");

@@ -4,89 +4,113 @@ namespace GuildSaber.Api.Features.Guilds.Achievements.Http;
 
 public static class AchievementResponses
 {
-    [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
-    [JsonDerivedType(typeof(Ordered), "Ordered")]
-    [JsonDerivedType(typeof(Unordered), "Unordered")]
-    public closed record AchievementProgression
-    {
-        public sealed record Ordered(
-            uint Order,
-            bool IsLocking
-        ) : AchievementProgression;
-
-        public sealed record Unordered : AchievementProgression
-        {
-            public Unordered() { }
-
-            // Keeps EF Core from treating this parameterless response variant as a captured projection constant.
-            // ReSharper disable once UnusedParameter.Local
-            internal Unordered(int _) { }
-        }
-    }
-
-    [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
-    [JsonDerivedType(typeof(RankedMapListAchievement), "RankedMapList")]
-    [JsonDerivedType(typeof(DiffStarAchievement), "DiffStar")]
-    [JsonDerivedType(typeof(AccStarAchievement), "AccStar")]
-    public closed record Achievement(
-        int Id,
-        GuildId GuildId,
+    public sealed record AchievementView(
+        AchievementId Id,
         ContextId ContextId,
-        CategoryId? CategoryId,
-        AchievementInfo Info,
-        AchievementDiscordBindings DiscordBindings,
-        AchievementProgression Progression,
-        Xp UnlockXp
-    )
+        AchievementRequests.AchievementInfo Info,
+        AchievementRequests.Requirement Requirement,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        AchievementRequests.DiscordBindings? DiscordBindings,
+        bool HideUntilEarned,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        AchievementRequests.CompletionXpReward? CompletionReward,
+        PrerequisiteGroup[] PrerequisiteGroups);
+
+    public sealed record AchievementEdit(
+        AchievementId Id,
+        ContextId ContextId,
+        AchievementRequests.AchievementInfo Info,
+        AchievementRequests.Requirement Requirement,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        AchievementRequests.DiscordBindings? DiscordBindings,
+        bool HideUntilEarned,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        AchievementRequests.CompletionXpReward? CompletionReward,
+        AchievementEditPrerequisiteGroup[] PrerequisiteGroups)
     {
-        public sealed record RankedMapListAchievement(
-            int Id,
-            GuildId GuildId,
-            ContextId ContextId,
-            CategoryId? CategoryId,
-            AchievementInfo Info,
-            AchievementDiscordBindings DiscordBindings,
-            AchievementProgression Progression,
-            Xp UnlockXp,
-            uint RequiredPassCount,
-            int TotalCount
-        ) : Achievement(Id, GuildId, ContextId, CategoryId, Info, DiscordBindings, Progression, UnlockXp);
-
-        public sealed record DiffStarAchievement(
-            int Id,
-            GuildId GuildId,
-            ContextId ContextId,
-            CategoryId? CategoryId,
-            AchievementInfo Info,
-            AchievementDiscordBindings DiscordBindings,
-            AchievementProgression Progression,
-            Xp UnlockXp,
-            float MinStar,
-            uint RequiredPassCount,
-            int TotalCount,
-            float? MaxStar = null
-        ) : Achievement(Id, GuildId, ContextId, CategoryId, Info, DiscordBindings, Progression, UnlockXp);
-
-        public sealed record AccStarAchievement(
-            int Id,
-            GuildId GuildId,
-            ContextId ContextId,
-            CategoryId? CategoryId,
-            AchievementInfo Info,
-            AchievementDiscordBindings DiscordBindings,
-            AchievementProgression Progression,
-            Xp UnlockXp,
-            float MinStar,
-            uint RequiredPassCount,
-            int TotalCount,
-            float? MaxStar = null
-        ) : Achievement(Id, GuildId, ContextId, CategoryId, Info, DiscordBindings, Progression, UnlockXp);
+        public AchievementRequests.SaveAchievement ToSaveRequest() => new(
+            Info: Info,
+            Requirement: Requirement,
+            DiscordBindings: DiscordBindings,
+            HideUntilEarned: HideUntilEarned,
+            CompletionReward: CompletionReward,
+            PrerequisiteGroups: PrerequisiteGroups
+                .Select(x => new AchievementRequests.PrerequisiteGroup(x.RequiredCount, x.AchievementIds))
+                .ToArray());
     }
 
-    public record AchievementInfo(
-        string Name,
-        int Color
-    );
+    public sealed record AchievementEditPrerequisiteGroup(
+        AchievementPrerequisiteGroupId Id,
+        int RequiredCount,
+        AchievementId[] AchievementIds);
 
-    public record AchievementDiscordBindings(DiscordRoleId? RoleId);
+    public sealed record AchievementSummary(AchievementId Id, string Name);
+
+    public sealed record PrerequisiteGroup(int RequiredCount, AchievementReference[] Achievements);
+
+    [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+    [JsonDerivedType(typeof(Visible), "Visible")]
+    [JsonDerivedType(typeof(Hidden), "Hidden")]
+    public closed record AchievementReference
+    {
+        public sealed record Visible(AchievementId AchievementId, string Name) : AchievementReference;
+        public sealed record Hidden : AchievementReference;
+    }
+
+    public sealed record AchievementDeletionConflict(
+        int Status,
+        string Title,
+        string Detail,
+        string Code,
+        AchievementPrerequisiteReference[] References,
+        AchievementMapPoolCategoryReference[] MapPoolReferences,
+        DeletionReference[] Dependencies,
+        string? Type = null,
+        string? Instance = null,
+        string? TraceId = null)
+    {
+        public const string ErrorCode = "achievement_prerequisite_in_use";
+        public const string MapPoolErrorCode = "achievement_map_pool_category_in_use";
+        public const string AchievementInUse = "achievement_in_use";
+        public const string LineInUse = "achievement_line_in_use";
+        public const string CategoryInUse = "achievement_category_in_use";
+    }
+
+    public sealed record AchievementPrerequisiteReference(
+        AchievementId AchievementId,
+        string Name,
+        AchievementId[] PrerequisiteIds);
+
+    public sealed record AchievementMapPoolCategoryReference(
+        AchievementId AchievementId,
+        string Name,
+        CategoryId CategoryId);
+
+    [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+    [JsonDerivedType(typeof(Prerequisite), "Prerequisite")]
+    [JsonDerivedType(typeof(LineCheckpoint), "LineCheckpoint")]
+    [JsonDerivedType(typeof(DefaultProfileItem), "DefaultProfileItem")]
+    [JsonDerivedType(typeof(MapPoolCategory), "MapPoolCategory")]
+    [JsonDerivedType(typeof(RequiredXpCategory), "RequiredXpCategory")]
+    [JsonDerivedType(typeof(CompletionXpCategory), "CompletionXpCategory")]
+    public closed record DeletionReference
+    {
+        public sealed record Prerequisite(
+            AchievementId AchievementId,
+            string Name,
+            AchievementPrerequisiteGroupId GroupId,
+            AchievementId[] PrerequisiteIds) : DeletionReference;
+
+        public sealed record LineCheckpoint(AchievementLineId LineId, string Name) : DeletionReference;
+        public sealed record DefaultProfileItem(int Position) : DeletionReference;
+
+        public sealed record MapPoolCategory(AchievementId AchievementId, string Name, CategoryId CategoryId)
+            : DeletionReference;
+
+        public sealed record RequiredXpCategory(AchievementId AchievementId, string Name, CategoryId CategoryId)
+            : DeletionReference;
+
+        public sealed record CompletionXpCategory(AchievementId AchievementId, string Name, CategoryId CategoryId)
+            : DeletionReference;
+    }
 }

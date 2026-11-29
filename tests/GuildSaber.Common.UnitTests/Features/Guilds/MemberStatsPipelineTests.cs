@@ -1,6 +1,7 @@
 using System.Data.Common;
 using AwesomeAssertions;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
+using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.RankedMaps.Pipelines;
 using GuildSaber.Api.Features.Scores.Pipelines;
@@ -12,14 +13,21 @@ using GuildSaber.Common.Services.ScoreSaber;
 using GuildSaber.Common.Services.ScoreSaber.Models.StrongTypes;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Common.UnitTests.Features.PointCurves;
+using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
+using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.Guilds.Points;
-using GuildSaber.Database.Models.Server.RankedMaps;
+using GuildSaber.Database.Models.Server.MapRequests.Proposals;
+using GuildSaber.Database.Models.Server.MapRequests.Proposals.Types;
+using GuildSaber.Database.Models.Server.RankedScores;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 using Color = System.Drawing.Color;
+using Context = GuildSaber.Database.Models.Server.Guilds.Context;
 using SongDifficultyId = GuildSaber.Database.Models.Server.Songs.SongDifficulties.SongDifficulty.SongDifficultyId;
 
 namespace GuildSaber.Common.UnitTests.Features.Guilds;
@@ -60,6 +68,36 @@ public class MemberStatsPipelineTests
         }
     }
 
+    private sealed class MemberLockProbe(Task? pauseAfterLock = null) : DbCommandInterceptor
+    {
+        public TaskCompletionSource<int> Backend { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource LockAcquired { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal)
+                && command.Connection is NpgsqlConnection connection)
+                Backend.TrySetResult(connection.ProcessID);
+
+            return ValueTask.FromResult(result);
+        }
+
+        public override async ValueTask<int> NonQueryExecutedAsync(
+            DbCommand command, CommandExecutedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            if (pauseAfterLock is not null && command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal))
+            {
+                LockAcquired.TrySetResult();
+                await pauseAfterLock.WaitAsync(cancellationToken);
+            }
+
+            return result;
+        }
+    }
+
     private static ServiceProvider Services(PointCurveTestDatabase database, StatsQueries queries)
         => new ServiceCollection()
             .AddLogging()
@@ -75,6 +113,7 @@ public class MemberStatsPipelineTests
             .AddScoped<ControllerResolverService>()
             .AddScoped<PointCurveService>()
             .AddTransient<ScoreAddOrUpdatePipeline>()
+            .AddTransient<PlayerScoresPipeline>()
             .AddTransient<MapPointCurvePipeline>()
             .AddTransient<MemberStatsPipeline>()
             .AddTransient<MemberPointStatsPipeline>()
@@ -131,9 +170,9 @@ public class MemberStatsPipelineTests
         await database.AddScoreAsync(1, 600);
 
         database.Context.Achievements.Add(new DiffStarAchievement(
-            new Achievement.AchievementId(1), new GuildId(2), new ContextId(2), null,
-            new AchievementInfo("One pass", Color.White), default, null, false, default,
-            new RankedMapRating.DifficultyStar(0), 1));
+            new AchievementId(1), new ContextId(2),
+            new AchievementInfo("One pass", Color.White), default, default,
+            DifficultyStar.CreateUnsafe(0), 1));
 
         await database.Context.SaveChangesAsync();
         database.Context.ChangeTracker.Clear();
@@ -145,7 +184,7 @@ public class MemberStatsPipelineTests
         await scope.ServiceProvider.GetRequiredService<MapPointCurvePipeline>()
             .ExecuteAsync(_map, _point, regenerate: false, token: CancellationToken.None);
 
-        (await database.Context.MemberAchievementStats.SingleAsync()).IsCompleted.Should().BeTrue();
+        (await database.Context.MemberAchievementStats.SingleAsync()).IsEarned.Should().BeTrue();
 
         await database.Context.Scores.ExecuteDeleteAsync();
         queries.Reset();
@@ -162,9 +201,66 @@ public class MemberStatsPipelineTests
         stats.Points.Should().Be(0);
         stats.PassCount.Should().Be(0);
 
-        var achievement = await database.Context.MemberAchievementStats.SingleAsync();
+        (await database.Context.MemberAchievementStats.AnyAsync()).Should().BeFalse();
+    }
 
-        achievement.PassCount.Should().Be(0);
-        achievement.IsCompleted.Should().BeFalse();
+    [Test]
+    public async Task AchievementRefresh_ShouldRetryConcurrentInsertWhenXpIsUnchanged()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var playerId = new PlayerId(1);
+        var guildId = new GuildId(2);
+        var contextId = new ContextId(2);
+        database.Context.Achievements.Add(new XpThresholdAchievement(default, contextId,
+            new AchievementInfo("First XP level", Color.White), default, default, default));
+        await database.Context.SaveChangesAsync();
+        await database.Context.ContextMembers.ExecuteUpdateAsync(update => update.SetProperty(x => x.Xp, default(Xp)));
+
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstProbe = new MemberLockProbe(release.Task);
+        var secondProbe = new MemberLockProbe();
+        await using var firstDb = database.CreateContext(firstProbe, retry: true);
+        await using var secondDb = database.CreateContext(secondProbe, retry: true);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        var first = new MemberAchievementStatsPipeline(firstDb, NullLogger<MemberAchievementStatsPipeline>.Instance)
+            .ExecuteAsync(playerId, guildId, contextId, token);
+        var second = Task.CompletedTask;
+        try
+        {
+            await firstProbe.LockAcquired.Task.WaitAsync(token);
+            second = new MemberAchievementStatsPipeline(secondDb, NullLogger<MemberAchievementStatsPipeline>.Instance)
+                .ExecuteAsync(playerId, guildId, contextId, token);
+            var backend = await secondProbe.Backend.Task.WaitAsync(token);
+            while (!await database.Context.Database.SqlQuery<bool>($"""
+                                                                    SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid = {backend} AND wait_event_type = 'Lock') AS "Value"
+                                                                    """).SingleAsync(token))
+                await Task.Delay(25, token);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await Task.WhenAll(first, second);
+        }
+
+        (await database.Context.MemberAchievementStats.SingleAsync()).IsEarned.Should().BeTrue();
+    }
+
+    [Test]
+    public async Task PlayerRecalculation_ShouldInitializeAchievementsWithoutScoresOrPoints()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var context = await database.Context.Contexts.AsTracking().Include(x => x.Points).SingleAsync();
+        context.Points.Clear();
+        database.Context.Achievements.Add(new XpThresholdAchievement(default, context.Id,
+            new AchievementInfo("First XP level", Color.White), default, default, default));
+        await database.Context.SaveChangesAsync();
+
+        await using var provider = Services(database, new StatsQueries());
+        await using var scope = provider.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>()
+            .RecalculatePlayerScoresAsync(new PlayerId(1), CancellationToken.None);
+
+        (await database.Context.MemberAchievementStats.SingleAsync()).IsEarned.Should().BeTrue();
     }
 }

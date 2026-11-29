@@ -37,9 +37,7 @@ public sealed class RankedScoreConfirmationPipeline(
         foreach (var context in result.ImpactedContextsWithPoints)
         {
             await memberPointStatsPipeline.ExecuteAsync(rankedScore.PlayerId, context, token);
-            foreach (var pointId in context.Points.Select(x => x.Id))
-                await memberAchievementStatsPipeline.ExecuteAsync(rankedScore.PlayerId, context.GuildId, context.Id,
-                    pointId, token);
+            await memberAchievementStatsPipeline.ExecuteAsync(rankedScore.PlayerId, context.GuildId, context.Id, token);
         }
 
         if (logger.IsEnabled(LogLevel.Information))

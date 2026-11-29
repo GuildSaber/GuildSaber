@@ -10,7 +10,7 @@ using GuildSaber.DiscordBot.Core.Extensions;
 using GuildSaber.DiscordBot.Settings;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Options;
-using static GuildSaber.Api.Features.Guilds.Categories.Http.CategoryResponses;
+using static GuildSaber.Api.Features.Guilds.Contexts.Categories.Http.CategoryResponses;
 
 namespace GuildSaber.DiscordBot.Commands.Users;
 

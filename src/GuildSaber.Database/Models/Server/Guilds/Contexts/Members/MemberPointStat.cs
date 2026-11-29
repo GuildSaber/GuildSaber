@@ -1,4 +1,4 @@
-using GuildSaber.Database.Models.Server.Guilds.Categories;
+using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.Players;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +16,6 @@ public class MemberPointStat
     public CategoryId? CategoryId { get; init; }
 
     public float Points { get; set; }
-    public float Xp { get; set; }
     public int PassCount { get; set; }
 
     public Point Point { get; init; } = null!;

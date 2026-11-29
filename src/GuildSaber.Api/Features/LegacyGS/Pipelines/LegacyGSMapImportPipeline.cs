@@ -2,7 +2,10 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Linq.Expressions;
 using CSharpFunctionalExtensions;
+using GuildSaber.Api.Features.Guilds.Achievements.Lines;
+using GuildSaber.Api.Features.Guilds.Achievements.Services;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
+using GuildSaber.Api.Features.LegacyGS.Http;
 using GuildSaber.Api.Features.MapRequests.Http;
 using GuildSaber.Api.Features.MapRequests.Services;
 using GuildSaber.Api.Features.RankedMaps.Http;
@@ -11,9 +14,13 @@ using GuildSaber.Common.Services.LegacyGuildSaber;
 using GuildSaber.Common.Services.LegacyGuildSaber.Models;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Mappers;
+using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Achievements;
+using GuildSaber.Database.Models.Server.Guilds.Achievements.Lines;
+using GuildSaber.Database.Models.Server.Guilds.Achievements.Prerequisites;
+using GuildSaber.Database.Models.Server.Guilds.Achievements.Profiles;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
-using GuildSaber.Database.Models.Server.Guilds.Categories;
+using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals.Types;
 using GuildSaber.Database.Models.Server.RankedMaps;
@@ -21,6 +28,8 @@ using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.EntityFrameworkCore;
 using LegacyCategoryId = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingCategory.LegacyCategoryId;
 using LegacyLevelId = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingLevel.LegacyLevelId;
+using RankingCategory = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingCategory;
+using RankingLevel = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingLevel;
 
 namespace GuildSaber.Api.Features.LegacyGS.Pipelines;
 
@@ -32,6 +41,7 @@ public class LegacyGuildSaberMapImportPipeline(
     MapProposalReviewService reviewService,
     ApplyMapProposalPipeline applyPipeline,
     MemberStatsPipeline memberStatsPipeline,
+    AchievementService achievementService,
     ILogger<LegacyGuildSaberMapImportPipeline> logger)
 {
     private const int LeaderboardScoreImportThreshold = 500;
@@ -40,17 +50,20 @@ public class LegacyGuildSaberMapImportPipeline(
         LegacyLevelId LegacyLevelId,
         LegacyCategoryId LegacyCategoryId);
 
-    /// <remarks>
-    /// Importing legacy achievements with fractional orders is currently unsupported.
-    /// (Solution: write a fallback to the default ordering SQL logic if such import is needed.)
-    /// </remarks>
     public async Task ExecuteAsync(
-        GuildId guildId,
-        ContextId contextId,
-        CancellationToken token)
+        GuildId guildId, ContextId contextId, CancellationToken token,
+        LegacyGuildSaberRequests.CategoryBinding[]? categoryBindings = null)
     {
+        if (!await dbContext.Contexts.AnyAsync(x => x.Id == contextId && x.GuildId == guildId
+                                                                      && x.Type == Context.EContextType.Default, token))
+            return;
+
         if (logger.IsEnabled(LogLevel.Information))
             logger.LogInformation("Starting legacy GuildSaber map import for guild {GuildId}", guildId);
+        if (await SyncLegacyDefinitionsAsync(guildId, contextId, categoryBindings ?? [], token)
+            is not { } definitions)
+            return;
+
         try
         {
             var request = new LegacyGuildSaberApi.PaginatedRequestOptions<RankedMapsSortBy>
@@ -62,15 +75,16 @@ public class LegacyGuildSaberMapImportPipeline(
                 Reverse = true
             };
 
-            var categoryDict = await SyncCategoriesWithLegacyAsync(guildId, token);
-            var achievementDict = await SyncAchievementsWithLegacyAsync(guildId, contextId, categoryDict, token);
+            var (categoryDict, legacyRatings) = definitions;
 
-            var rankedMapIdsToRemove = await dbContext.RankedMaps
+            var existingLegacyRanks = await dbContext.RankedMaps
                 .Where(x => x.ContextId == contextId && x.Thread.IsLegacyImport)
-                .Select(x => x.Id)
-                .ToHashSetAsync(token);
+                .Select(x => new { x.Id, HasUnboundCategory = x.Categories.Any(tag => tag.LegacyCategoryId == null) })
+                .ToArrayAsync(token);
 
-            var fetchLeaderboardScores = rankedMapIdsToRemove.Count >= LeaderboardScoreImportThreshold;
+            var rankedMapIdsToRemove = existingLegacyRanks.Where(x => !x.HasUnboundCategory).Select(x => x.Id)
+                .ToHashSet();
+            var fetchLeaderboardScores = existingLegacyRanks.Length >= LeaderboardScoreImportThreshold;
 
             await foreach (var guildRankedMapsResult in legacyGuildSaberApi.GetGuildRankedMaps(guildId, request)
                                .WithCancellation(token))
@@ -93,13 +107,24 @@ public class LegacyGuildSaberMapImportPipeline(
                             difficulty.GameModeName!, dbContext))
                         .ToArrayAsync(token);
 
+                    // A difficulty may intentionally occur in multiple rankings. Do not merge or remove duplicates here.
+                    foreach (var current in existingRankedMaps)
+                        rankedMapIdsToRemove.Remove(current.Id);
+
+                    if (existingRankedMaps.Any(map => map.Categories.Any(tag => tag.LegacyCategoryId == null)))
+                    {
+                        logger.LogWarning(
+                            "Skipping legacy map {BeatSaverKey} in context {ContextId} because its category binding is unknown.",
+                            rankedMap.BeatSaverId.Value, contextId);
+                        continue;
+                    }
+
                     if (existingRankedMaps.Length == 0 && await WasUnrankedAsync(contextId,
                             difficulty.BeatSaverDifficultyValue, rankedMap.BeatSaverId.Value, difficulty.GameModeName!,
                             token))
                         continue;
 
-                    var achievementKey = new LegacyAchievementKey(difficulty.LevelId, new LegacyCategoryId(0));
-                    if (!achievementDict.TryGetValue(achievementKey, out var achievement))
+                    if (!legacyRatings.TryGetValue(difficulty.LevelId, out var difficultyStar))
                         throw new InvalidOperationException(
                             "Cannot synchronize maps without their legacy achievements.");
 
@@ -116,17 +141,13 @@ public class LegacyGuildSaberMapImportPipeline(
                             : null);
 
                     var manualRating = new RankedMapRequests.ManualRating(
-                        DifficultyStar: achievement.MinStar,
+                        DifficultyStar: difficultyStar,
                         //TODO: Remove for production. Bypass BeatLeader ExMachina for the legacy import.
                         AccuracyStar: 0);
 
-                    int[] categoryIds = difficulty.GuildCategoryId.HasValue && difficulty.GuildCategoryId != 0
-                        ? [categoryDict[difficulty.GuildCategoryId.Value].Id]
+                    CategoryId[] categoryIds = difficulty.GuildCategoryId is { Value: not 0 } categoryId
+                        ? [categoryDict[categoryId].Id]
                         : [];
-
-                    // A difficulty may intentionally occur in multiple rankings. Do not merge or remove duplicates here.
-                    foreach (var current in existingRankedMaps)
-                        rankedMapIdsToRemove.Remove(current.Id);
 
                     var currentMap = existingRankedMaps.FirstOrDefault();
                     if (currentMap is not null &&
@@ -153,8 +174,8 @@ public class LegacyGuildSaberMapImportPipeline(
                         {
                             AccuracyStar = currentMap?.Rating.AccStar.Value ?? manualRating.AccuracyStar
                         },
-                        CategoryIds: categoryIds.Select(id => new CategoryId(id)).ToArray(),
-                        AchievementIds: []);
+                        CategoryIds: categoryIds,
+                        AchievementIds: currentMap?.Achievements.Select(x => x.Id).ToArray() ?? []);
 
                     await ImportProposalAsync(
                         contextId, threadId, pendingProposalId, proposalRequest, fetchLeaderboardScores, token);
@@ -180,7 +201,9 @@ public class LegacyGuildSaberMapImportPipeline(
                         guildId);
             }
             else if (logger.IsEnabled(LogLevel.Information))
+            {
                 logger.LogInformation("No ranked maps to remove for guild {GuildId}", guildId);
+            }
         }
         finally
         {
@@ -212,13 +235,9 @@ public class LegacyGuildSaberMapImportPipeline(
 
     private static bool MapShouldBeUpdated(
         RankedMap currentMap, RankedMapRequests.RankedMapRequirements requirements,
-        RankedMapRequests.ManualRating manualRating, int[] categoryIds)
+        RankedMapRequests.ManualRating manualRating, CategoryId[] categoryIds)
     {
-        if (!currentMap.Categories.Select(x => (int)x.Id).ToHashSet().SetEquals(categoryIds))
-            return true;
-
-        // Legacy star achievements are dynamic. Any direct association is stale.
-        if (currentMap.Achievements.Count != 0)
+        if (!currentMap.Categories.Select(x => x.Id).ToHashSet().SetEquals(categoryIds))
             return true;
 
         // Requirements being a record, we can just compare them directly for equality.
@@ -289,8 +308,9 @@ public class LegacyGuildSaberMapImportPipeline(
 
             if (creation is not MapProposalDraftService.CreateResponse.Success(var draft))
             {
-                logger.LogWarning("Legacy proposal creation failed in context {ContextId}: {Result}", contextId,
-                    creation);
+                logger.LogWarning(
+                    "Legacy proposal creation failed in context {ContextId} for map version {MapVersion}: {Result}",
+                    contextId, request.MapVersions.FirstOrDefault(), creation);
                 return;
             }
 
@@ -326,165 +346,292 @@ public class LegacyGuildSaberMapImportPipeline(
             fetchLeaderboardScores: fetchLeaderboardScores, refreshMemberStats: false);
     }
 
-    public async Task<Dictionary<LegacyCategoryId, Category>> SyncCategoriesWithLegacyAsync(
-        GuildId guildId, CancellationToken token)
+    internal async Task<(Dictionary<LegacyCategoryId, Category> Categories, Dictionary<LegacyLevelId, DifficultyStar>
+            Ratings)?>
+        SyncLegacyDefinitionsAsync(
+            GuildId guildId, ContextId contextId, LegacyGuildSaberRequests.CategoryBinding[] categoryBindings,
+            CancellationToken token)
     {
-        var categories = await dbContext.Categories
-            .AsTracking()
-            .Where(x => x.GuildId == guildId)
-            .ToListAsync(token);
+        if (!(await legacyGuildSaberApi.GetRankingCategoriesAsync(guildId, token)).TryGetValue(out var legacyCategories,
+                out var error))
+        {
+            logger.LogWarning("Legacy category import failed for guild {GuildId}: {Error}", guildId, error);
+            return null;
+        }
 
-        if (!(await legacyGuildSaberApi.GetRankingCategoriesAsync(guildId)).TryGetValue(out var legacyCategories))
-            return [];
+        if (!(await legacyGuildSaberApi.GetRankingLevelsAsync(guildId, token: token)).TryGetValue(out var legacyLevels,
+                out error))
+        {
+            logger.LogWarning("Legacy level import failed for guild {GuildId}: {Error}", guildId, error);
+            return null;
+        }
+
+        if (legacyCategories.Any(x => x.GuildId != guildId.Value) || legacyLevels.Any(x => x.GuildId != guildId.Value))
+        {
+            logger.LogWarning("Legacy ranking definitions for guild {GuildId} contain entries from another guild.",
+                guildId);
+            return null;
+        }
+
+        if (legacyLevels.FirstOrDefault(x => GetLegacyExclusiveMaxStar(x.LevelNumber) <= x.LevelNumber) is { } invalid)
+        {
+            logger.LogWarning(
+                "Legacy level {LegacyLevelId} has no representable upper star bound in context {ContextId}",
+                invalid.Id, contextId);
+            return null;
+        }
+
+        var categories = await achievementService.WithContextLockAsync(contextId,
+            (pipeline: this, guildId, contextId, legacyCategories, legacyLevels, categoryBindings),
+            static async (state, token) =>
+            {
+                var categories = await state.pipeline.SyncContextCategoriesUnderLockAsync(
+                    state.guildId, state.contextId, state.legacyCategories, state.categoryBindings, token);
+                if (categories is not null)
+                    await state.pipeline.SyncAchievementDefinitionsAsync(state.contextId, categories,
+                        state.legacyLevels,
+                        token);
+                return categories;
+            }, token);
+        dbContext.ChangeTracker.Clear();
+        return categories is null ? null : (categories, legacyLevels.ToDictionary(x => x.Id, x => x.LevelNumber));
+    }
+
+    private async Task<Dictionary<LegacyCategoryId, Category>?> SyncContextCategoriesUnderLockAsync(
+        GuildId guildId, ContextId contextId, RankingCategory[] legacyCategories,
+        LegacyGuildSaberRequests.CategoryBinding[] categoryBindings, CancellationToken token)
+    {
+        dbContext.ChangeTracker.Clear();
+        var requestedCategoryIds = categoryBindings.Select(x => x.CategoryId).ToArray();
+        var local = await dbContext.Categories.AsTracking().Where(x => x.ContextId == contextId
+                                                                       && (x.LegacyCategoryId != null ||
+                                                                           ((IEnumerable<CategoryId>)
+                                                                               requestedCategoryIds).Contains(x.Id)))
+            .ToDictionaryAsync(x => x.Id, token);
+        var imported = local.Values.Where(x => x.LegacyCategoryId.HasValue)
+            .ToDictionary(x => x.LegacyCategoryId!.Value);
+        var sourceIds = legacyCategories.Select(x => x.Id).ToHashSet();
+        var suppliedSources = new HashSet<LegacyCategoryId>();
+        var suppliedCategories = new HashSet<CategoryId>();
+        foreach (var binding in categoryBindings)
+        {
+            if (!sourceIds.Contains(binding.LegacyCategoryId)
+                || !suppliedSources.Add(binding.LegacyCategoryId)
+                || !suppliedCategories.Add(binding.CategoryId)
+                || !local.TryGetValue(binding.CategoryId, out var category)
+                || category.LegacyCategoryId is { } id && id != binding.LegacyCategoryId
+                || imported.TryGetValue(binding.LegacyCategoryId, out var existing)
+                && existing.Id != category.Id)
+            {
+                logger.LogWarning("Invalid legacy category binding in context {ContextId}: {Binding}",
+                    contextId, binding);
+                return null;
+            }
+
+            category.LegacyCategoryId = binding.LegacyCategoryId;
+            imported[binding.LegacyCategoryId] = category;
+        }
+
+        if (sourceIds.Any(id => !imported.ContainsKey(id)))
+        {
+            var boundCategories = imported.Values.Select(x => x.Id).ToArray();
+            if (await dbContext.RankedMaps.Where(x => x.ContextId == contextId && x.Thread.IsLegacyImport)
+                    .SelectMany(x => x.Categories)
+                    .AnyAsync(x => x.LegacyCategoryId == null
+                                   && !((IEnumerable<CategoryId>)boundCategories).Contains(x.Id), token))
+            {
+                logger.LogWarning(
+                    "Legacy maps in context {ContextId} have categories without recorded bindings. Supply verified category bindings before importing.",
+                    contextId);
+                return null;
+            }
+        }
+
+        var previousImports = await dbContext.Achievements.OfType<DiffStarAchievement>()
+            .Where(x => x.ContextId == contextId && x.LegacyLevelId != null && x.LegacyCategoryId != null)
+            .Select(x => x.LegacyCategoryId!.Value).Distinct().ToHashSetAsync(token);
+        var synced = new Dictionary<LegacyCategoryId, Category>(legacyCategories.Length);
 
         foreach (var oldCategory in legacyCategories)
         {
-            var info = new CategoryInfo(Name_2_50.CreateUnsafe(oldCategory.Name).Value,
-                Description.CreateUnsafe(oldCategory.Description).Value);
+            // Legacy categories may use an empty description.
+            var description = oldCategory.Description is { } text && string.IsNullOrWhiteSpace(text)
+                ? Success(Description.CreateUnsafe(string.Empty).Value)
+                : Description.TryCreate(oldCategory.Description);
+            if (!(from name in Name_2_50.TryCreate(oldCategory.Name)
+                  from details in description
+                  select new CategoryInfo(name, details)).TryGetValue(out var info, out var error))
+            {
+                logger.LogWarning("Invalid legacy category {LegacyCategoryId} in context {ContextId}: {Error}",
+                    oldCategory.Id, contextId, error);
+                return null;
+            }
 
-            var category = categories.FirstOrDefault(x => x.Info.Name == info.Name);
+            var category = imported.GetValueOrDefault(oldCategory.Id);
             if (category is null)
             {
-                category = new Category { GuildId = guildId };
+                if (previousImports.Contains(oldCategory.Id))
+                {
+                    logger.LogWarning(
+                        "Cannot identify previously imported legacy category {LegacyCategoryId} ({Name}) in context {ContextId}",
+                        oldCategory.Id, oldCategory.Name, contextId);
+                    return null;
+                }
+
+                category = new Category
+                {
+                    ContextId = contextId, GuildId = guildId, LegacyCategoryId = oldCategory.Id
+                };
                 dbContext.Categories.Add(category);
-                categories.Add(category);
             }
 
             category.Info = info;
+            synced.Add(oldCategory.Id, category);
         }
 
-        await dbContext.SaveChangesAsync(token);
-        dbContext.ChangeTracker.Clear();
-
-        return legacyCategories
-            .Join(categories, o => o.Name, n => n.Info.Name, (o, n) => (Old: o, New: n))
-            .ToDictionary(x => x.Old.Id, x => x.New);
+        return synced;
     }
 
-    private async Task<Dictionary<LegacyAchievementKey, DiffStarAchievement>> SyncAchievementsWithLegacyAsync(
-        GuildId guildId, ContextId contextId, Dictionary<LegacyCategoryId, Category> categories,
+    private async Task SyncAchievementDefinitionsAsync(
+        ContextId contextId, Dictionary<LegacyCategoryId, Category> categories, RankingLevel[] legacyLevels,
         CancellationToken token)
     {
-        var achievements = await dbContext.Achievements
-            .AsTracking()
-            .Where(x => x.GuildId == guildId && x.ContextId == contextId)
-            .OfType<DiffStarAchievement>()
-            .ToListAsync(token);
-
-        if (!(await legacyGuildSaberApi.GetRankingLevelsAsync(guildId)).TryGetValue(out var legacyLevels))
-            return [];
-
+        var achievements = await dbContext.Achievements.OfType<DiffStarAchievement>().AsTracking().AsSplitQuery()
+            .Where(x => x.ContextId == contextId && x.LegacyLevelId != null)
+            .Include(x => x.PrerequisiteGroups.Where(group => group.IsLegacyImport)).ThenInclude(x => x.Prerequisites)
+            .ToDictionaryAsync(x => new LegacyAchievementKey(x.LegacyLevelId!.Value, x.LegacyCategoryId!.Value), token);
+        var lines = await dbContext.AchievementLines.AsTracking().Where(x => x.ContextId == contextId)
+            .Include(x => x.Checkpoints).Where(x => x.LegacyCategoryId != null)
+            .ToDictionaryAsync(x => x.LegacyCategoryId!.Value, token);
+        var importedProgressions = await dbContext.LegacyAchievementLineImports.Where(x => x.ContextId == contextId)
+            .Select(x => x.LegacyCategoryId).ToHashSetAsync(token);
+        var seedProfile = importedProgressions.Count == 0
+                          && !await dbContext.AchievementLines.AnyAsync(x => x.ContextId == contextId, token)
+                          && !await dbContext.ContextProfileItems.AnyAsync(x => x.ContextId == contextId, token);
         var result = new Dictionary<LegacyAchievementKey, DiffStarAchievement>();
-        foreach (var legacyLevel in legacyLevels)
+        var orderedLevels = legacyLevels.OrderBy(x => x.LevelNumber.Value).ThenBy(x => x.Id.Id).ToArray();
+        var checkpoints = new Dictionary<LegacyCategoryId, List<DiffStarAchievement>>();
+
+        foreach (var (legacyCategoryId, category) in categories.Select(x => (x.Key, (Category?)x.Value))
+                     .Prepend((new LegacyCategoryId(0), null)))
         {
-            var minStar = new RankedMapRating.DifficultyStar(legacyLevel.LevelNumber);
-            var maxStar = GetLegacyExclusiveMaxStar(legacyLevel.LevelNumber);
-            var progressionOrder = GetLegacyProgressionOrder(legacyLevel.LevelNumber);
-            var achievementName = $"Lvl {legacyLevel.LevelNumber:G}";
-            var achievement = achievements.FirstOrDefault(x =>
-                x.GuildId == guildId &&
-                x.ContextId == contextId &&
-                x.CategoryId == null &&
-                x.Info.Name == achievementName);
-            if (achievement is null)
+            var ordered = new List<DiffStarAchievement>();
+            foreach (var legacyLevel in orderedLevels)
             {
-                achievement = new DiffStarAchievement(
-                    id: default,
-                    guildId: guildId,
-                    contextId: contextId,
-                    categoryId: null,
-                    info: new AchievementInfo
-                    {
-                        Name = Name_2_50.CreateUnsafe(achievementName).Value,
-                        Color = Color.FromArgb(legacyLevel.Color)
-                    },
-                    discordBindings: new AchievementDiscordBindings(DiscordRoleId.TryCreate(legacyLevel.DiscordRoleId)
-                        .Match(roleId => (DiscordRoleId?)roleId, _ => null)),
-                    progressionOrder: progressionOrder,
-                    isLocking: progressionOrder is not null,
-                    unlockXp: Xp.TryCreate(0).GetValueOrDefault(),
-                    requiredPassCount: 1,
-                    minStar: minStar,
-                    maxStar: maxStar
-                );
-
-                dbContext.Achievements.Add(achievement);
-            }
-            else
-            {
-                achievement.Info = achievement.Info with { Color = Color.FromArgb(legacyLevel.Color) };
-                achievement.DiscordBindings = new AchievementDiscordBindings(DiscordRoleId
-                    .TryCreate(legacyLevel.DiscordRoleId)
+                var info = new AchievementInfo($"Lvl {legacyLevel.LevelNumber.Value:G}",
+                    Color.FromArgb(legacyLevel.Color));
+                var bindings = new AchievementDiscordBindings(DiscordRoleId.TryCreate(legacyLevel.DiscordRoleId)
                     .Match(roleId => (DiscordRoleId?)roleId, _ => null));
-            }
-
-            achievement.MinStar = minStar;
-            achievement.MaxStar = maxStar;
-            achievement.ProgressionOrder = progressionOrder;
-            achievement.IsLocking = progressionOrder is not null;
-
-            result[new LegacyAchievementKey(legacyLevel.Id, new LegacyCategoryId(0))] = achievement;
-
-            foreach (var (legacyCategoryId, category) in categories)
-            {
-                var categoryAchievement = achievements.FirstOrDefault(x =>
-                    x.GuildId == guildId &&
-                    x.ContextId == contextId &&
-                    x.CategoryId == category.Id &&
-                    x.Info.Name == achievementName);
-                if (categoryAchievement is null)
+                var minStar = legacyLevel.LevelNumber;
+                var maxStar = GetLegacyExclusiveMaxStar(legacyLevel.LevelNumber);
+                var key = new LegacyAchievementKey(legacyLevel.Id, legacyCategoryId);
+                if (!achievements.TryGetValue(key, out var achievement))
                 {
-                    categoryAchievement = new DiffStarAchievement(
-                        id: default,
-                        guildId: guildId,
-                        contextId: contextId,
-                        categoryId: category.Id,
-                        info: new AchievementInfo
-                        {
-                            Name = Name_2_50.CreateUnsafe(achievementName).Value,
-                            Color = Color.FromArgb(legacyLevel.Color)
-                        },
-                        discordBindings: new AchievementDiscordBindings(DiscordRoleId
-                            .TryCreate(legacyLevel.DiscordRoleId)
-                            .GetValueOrDefault()),
-                        progressionOrder: progressionOrder,
-                        isLocking: progressionOrder is not null,
-                        unlockXp: Xp.CreateUnsafe(0).Value,
-                        minStar: minStar,
-                        requiredPassCount: 1,
-                        maxStar: maxStar
-                    );
-
-                    dbContext.Achievements.Add(categoryAchievement);
-                }
-                else
-                {
-                    categoryAchievement.Info = categoryAchievement.Info with
+                    achievement = new DiffStarAchievement(default, contextId, info, bindings, default, minStar, 1,
+                        maxStar)
                     {
-                        Color = Color.FromArgb(legacyLevel.Color)
+                        LegacyLevelId = legacyLevel.Id,
+                        LegacyCategoryId = legacyCategoryId,
+                        SyncLegacyPrerequisite = true,
+                        SyncLegacyDefinition = true
                     };
-                    categoryAchievement.DiscordBindings = new AchievementDiscordBindings(DiscordRoleId
-                        .TryCreate(legacyLevel.DiscordRoleId)
-                        .GetValueOrDefault());
+                    if (category is not null)
+                    {
+                        achievement.CategoryMatch = MapPoolCategoryMatch.AnySelected;
+                        achievement.PoolCategories.Add(category);
+                    }
+
+                    dbContext.Achievements.Add(achievement);
                 }
 
-                categoryAchievement.MinStar = minStar;
-                categoryAchievement.MaxStar = maxStar;
-                categoryAchievement.ProgressionOrder = progressionOrder;
-                categoryAchievement.IsLocking = progressionOrder is not null;
+                else if (achievement.SyncLegacyDefinition)
+                {
+                    achievement.Info = info;
+                    achievement.DiscordBindings = bindings;
+                    achievement.MinStar = minStar;
+                    achievement.MaxStar = maxStar;
+                }
 
-                result[new LegacyAchievementKey(legacyLevel.Id, legacyCategoryId)] = categoryAchievement;
+                result.Add(key, achievement);
+                if (GetLegacyProgressionOrder(legacyLevel.LevelNumber) is not null)
+                    ordered.Add(achievement);
             }
+
+            if (ordered.Count == 0)
+                continue;
+
+            checkpoints.Add(legacyCategoryId, ordered);
+            if (!importedProgressions.Add(legacyCategoryId) || lines.ContainsKey(legacyCategoryId))
+                continue;
+
+            var line = new AchievementLine
+            {
+                ContextId = contextId,
+                Name = category is null ? "Main" : category.Info.Name,
+                LegacyCategoryId = legacyCategoryId,
+                SyncLegacyCheckpoints = true
+            };
+            lines.Add(legacyCategoryId, line);
+            dbContext.AchievementLines.Add(line);
+            dbContext.LegacyAchievementLineImports.Add(new LegacyAchievementLineImport
+                { ContextId = contextId, LegacyCategoryId = legacyCategoryId });
         }
 
         await dbContext.SaveChangesAsync(token);
-        dbContext.ChangeTracker.Clear();
 
-        return result;
+        var predecessors = new Dictionary<AchievementId, AchievementId>();
+        foreach (var ordered in checkpoints.Values)
+            for (var position = 1; position < ordered.Count; position++)
+                predecessors.Add(ordered[position].Id, ordered[position - 1].Id);
+
+        var profilePosition = 0;
+        foreach (var (legacyCategoryId, line) in lines)
+        {
+            var ordered = checkpoints.GetValueOrDefault(legacyCategoryId) ?? [];
+            if (line.SyncLegacyCheckpoints)
+            {
+                if (categories.TryGetValue(legacyCategoryId, out var category))
+                    line.Name = category.Info.Name;
+                AchievementLineService.SetCheckpoints(dbContext, line, [.. ordered.Select(x => x.Id)]);
+            }
+
+            if (!seedProfile)
+                continue;
+
+            if (legacyCategoryId == new LegacyCategoryId(0))
+                dbContext.ContextMainAchievementLines.Add(new ContextMainAchievementLine
+                    { ContextId = contextId, LineId = line.Id });
+            else
+                dbContext.ContextProfileItems.Add(new ContextProfileItem
+                {
+                    ContextId = contextId, Position = profilePosition++, LineId = line.Id
+                });
+        }
+
+        foreach (var achievement in achievements.Values.Concat(result.Values).Distinct()
+                     .Where(x => x.SyncLegacyPrerequisite))
+        {
+            var group = achievement.PrerequisiteGroups.SingleOrDefault(x => x.IsLegacyImport);
+            var hasPredecessor = predecessors.TryGetValue(achievement.Id, out var predecessor);
+            if (group is not null && hasPredecessor &&
+                group.Prerequisites.Single().RequiredAchievementId == predecessor)
+                continue;
+            if (group is not null)
+                dbContext.AchievementPrerequisiteGroups.Remove(group);
+            if (hasPredecessor)
+                achievement.PrerequisiteGroups.Add(new AchievementPrerequisiteGroup
+                {
+                    ContextId = contextId, AchievementId = achievement.Id, RequiredCount = 1, IsLegacyImport = true,
+                    Prerequisites =
+                        [new AchievementPrerequisite { ContextId = contextId, RequiredAchievementId = predecessor }]
+                });
+        }
+
+        await dbContext.SaveChangesAsync(token);
     }
 
-    internal static RankedMapRating.DifficultyStar GetLegacyExclusiveMaxStar(float minStar)
-        => new(MathF.Floor(minStar) + 1);
+    internal static DifficultyStar GetLegacyExclusiveMaxStar(float minStar)
+        => DifficultyStar.CreateUnsafe(MathF.Floor(minStar) + 1);
 
     internal static uint? GetLegacyProgressionOrder(float legacyLevelNumber)
         => legacyLevelNumber.Equals(100f) ? null : (uint)Math.Round(legacyLevelNumber);

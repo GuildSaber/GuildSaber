@@ -1,45 +1,12 @@
-using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
-using System.Runtime.InteropServices;
+using System.Data;
+using System.Runtime.CompilerServices;
+using GuildSaber.Api.Features.Guilds.Achievements;
 using GuildSaber.Api.Features.RankedScores;
 using GuildSaber.Database.Contexts.Server;
-using GuildSaber.Database.Models.Server.Guilds.Achievements;
+using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 using GuildSaber.Database.Models.Server.Guilds.Members;
-using GuildSaber.Database.Models.Server.Guilds.Points;
 using Microsoft.EntityFrameworkCore;
-using AccStarQueryFunc = System.Func<
-    GuildSaber.Database.Contexts.Server.ServerDbContext,
-    GuildSaber.Common.StrongTypes.GuildId,
-    GuildSaber.Common.StrongTypes.ContextId,
-    GuildSaber.Common.StrongTypes.PlayerId,
-    GuildSaber.Database.Models.Server.Guilds.Points.Point.PointId,
-    int?,
-    float?,
-    float?,
-    System.Threading.CancellationToken, System.Threading.Tasks.Task<int>
->;
-using DiffStarQueryFunc = System.Func<
-    GuildSaber.Database.Contexts.Server.ServerDbContext,
-    GuildSaber.Common.StrongTypes.GuildId,
-    GuildSaber.Common.StrongTypes.ContextId,
-    GuildSaber.Common.StrongTypes.PlayerId,
-    GuildSaber.Database.Models.Server.Guilds.Points.Point.PointId,
-    int?,
-    float?,
-    float?,
-    System.Threading.CancellationToken, System.Threading.Tasks.Task<int>
->;
-using RankedMapListPassCountQueryFunc = System.Func<
-    GuildSaber.Database.Contexts.Server.ServerDbContext,
-    GuildSaber.Common.StrongTypes.GuildId,
-    GuildSaber.Common.StrongTypes.ContextId,
-    GuildSaber.Common.StrongTypes.PlayerId,
-    GuildSaber.Database.Models.Server.Guilds.Points.Point.PointId,
-    GuildSaber.Database.Models.Server.Guilds.Achievements.Achievement.AchievementId,
-    int?,
-    System.Threading.CancellationToken, System.Threading.Tasks.Task<int>
->;
 
 namespace GuildSaber.Api.Features.Guilds.Members.Pipelines;
 
@@ -47,191 +14,199 @@ public sealed class MemberAchievementStatsPipeline(
     ServerDbContext dbContext,
     ILogger<MemberAchievementStatsPipeline> logger)
 {
-    private static readonly AccStarQueryFunc _getAccStarPassCountQuery = EF.CompileAsyncQuery((
-        ServerDbContext db, GuildId guildId, ContextId contextId, PlayerId playerId,
-        Point.PointId pointId, int? categoryId,
-        float? minStar, float? maxStar, CancellationToken token) => db.RankedScores
-        .Where(x =>
-            x.GuildId == guildId &&
-            x.ContextId == contextId &&
-            x.PlayerId == playerId &&
-            x.PointId == pointId)
-        .Where(RankedScoreExtensions.IsValidPassesExpression)
-        .Where(x => minStar == null || x.RankedMap.Rating.AccStar >= minStar.Value)
-        .Where(x => maxStar == null || x.RankedMap.Rating.AccStar < maxStar.Value)
-        .Count(x => categoryId == null || x.RankedMap.Categories.Any(c => c.Id == categoryId.Value)));
+    private const string _lockMemberSql = $$"""
+                                            SELECT 1 FROM "{{nameof(ServerDbContext.ContextMembers)}}"
+                                            WHERE "{{nameof(ContextMember.GuildId)}}" = {0}
+                                              AND "{{nameof(ContextMember.ContextId)}}" = {1}
+                                              AND "{{nameof(ContextMember.PlayerId)}}" = {2}
+                                            FOR UPDATE
+                                            """;
 
-    private static readonly DiffStarQueryFunc _getDiffStarPassCountQuery = EF.CompileAsyncQuery((
-        ServerDbContext db, GuildId guildId, ContextId contextId, PlayerId playerId,
-        Point.PointId pointId, int? categoryId,
-        float? minStar, float? maxStar, CancellationToken token) => db.RankedScores
-        .Where(x =>
-            x.GuildId == guildId &&
-            x.ContextId == contextId &&
-            x.PlayerId == playerId &&
-            x.PointId == pointId)
-        .Where(RankedScoreExtensions.IsValidPassesExpression)
-        .Where(x => minStar == null || x.RankedMap.Rating.DiffStar >= minStar.Value)
-        .Where(x => maxStar == null || x.RankedMap.Rating.DiffStar < maxStar.Value)
-        .Count(x => categoryId == null || x.RankedMap.Categories.Any(c => c.Id == categoryId.Value)));
+    private sealed record ProgressionRule(
+        AchievementId Id,
+        Xp CompletionXp,
+        CategoryId? CompletionXpCategoryId,
+        PrerequisiteGroup[] PrerequisiteGroups,
+        Xp? PerPassXp,
+        Xp? RequiredXp,
+        CategoryId? RequiredXpCategoryId,
+        uint? RequiredPassCount,
+        int PassCount);
 
-    private static readonly RankedMapListPassCountQueryFunc _getRankedMapListPassCountQuery = EF.CompileAsyncQuery((
-        ServerDbContext db, GuildId guildId, ContextId contextId, PlayerId playerId,
-        Point.PointId pointId, Achievement.AchievementId achievementId, int? categoryId,
-        CancellationToken token) => db.RankedScores
-        .Where(x =>
-            x.GuildId == guildId &&
-            x.ContextId == contextId &&
-            x.PlayerId == playerId &&
-            x.PointId == pointId)
-        .Where(RankedScoreExtensions.IsValidPassesExpression)
-        .Where(x => x.RankedMap.Achievements.Any(achievement => achievement.Id == achievementId))
-        .Count(x => categoryId == null || x.RankedMap.Categories.Any(c => c.Id == categoryId.Value)));
+    private sealed record PrerequisiteGroup(int RequiredCount, AchievementId[] AchievementIds);
 
-    /// <summary>
-    /// Recalculates achievement stats for a specific player in a specific context.
-    /// </summary>
-    /// <param name="playerId">The player to recalculate achievement stats for.</param>
-    /// <param name="guildId">The guild the context belongs to.</param>
-    /// <param name="contextId">The context to recalculate achievement stats for.</param>
-    /// <param name="pointId">
-    /// The point is simply used for more efficient querying (since the passes are the same on multiple context points.
-    /// </param>
-    /// <param name="token">The cancellation token for recalculating achievement stats.</param>
-    [SuppressMessage("ReSharper", "InvertIf")]
-    public async Task ExecuteAsync(
-        PlayerId playerId, GuildId guildId, ContextId contextId, Point.PointId pointId,
-        CancellationToken token = default)
+    public Task ExecuteAsync(
+        PlayerId playerId, GuildId guildId, ContextId contextId, CancellationToken token = default)
+        => dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
+            (pipeline: this, playerId, guildId, contextId),
+            static (state, token) => state.pipeline.RecalculateAsync(
+                state.playerId, state.guildId, state.contextId, token), token);
+
+    private async Task RecalculateAsync(PlayerId playerId, GuildId guildId, ContextId contextId,
+                                        CancellationToken token)
     {
-        if (logger.IsEnabled(LogLevel.Information))
-            logger.LogInformation("Recalculating member achievement stats for player {PlayerId} in context {ContextId}",
-                playerId, contextId);
+        logger.LogDebug("Recalculating progression for player {PlayerId} in context {ContextId}", playerId, contextId);
 
-        var (achievements, achievementStats) = (
-            await dbContext.Achievements
-                .Where(x => x.ContextId == contextId)
-                .ToArrayAsync(token),
-            await dbContext.MemberAchievementStats
-                .AsTracking()
-                .Where(x => x.PlayerId == playerId && x.ContextId == contextId)
-                .ToDictionaryAsync(x => x.AchievementId, token)
-        );
+        await using var transaction =
+            await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        dbContext.ChangeTracker.Clear();
+        await dbContext.Database.ExecuteSqlAsync(
+            FormattableStringFactory.Create(_lockMemberSql, guildId.Value, contextId.Value, playerId.Value), token);
+
+        var member = await dbContext.ContextMembers.AsTracking().Include(x => x.CategoryXp)
+            .SingleOrDefaultAsync(x => x.GuildId == guildId && x.ContextId == contextId && x.PlayerId == playerId,
+                token);
+        if (member is null)
+            return;
+
+        var contextAchievements = dbContext.Achievements.Where(x => x.ContextId == contextId);
+        var eligibleScores = dbContext.RankedScores.Where(RankedScoreExtensions.IsValidPassesExpression)
+            .Where(x => x.ContextId == contextId && x.PlayerId == playerId);
+        var passedMaps = dbContext.RankedMaps
+            .Where(map => map.ContextId == contextId && eligibleScores.Any(x => x.RankedMapId == map.Id));
+
+        // Prerequisites are nested within their groups, with no sibling collections to multiply the rows.
+        var achievements = await contextAchievements.AsSingleQuery()
+            .OrderBy(x => x.Id)
+            .Select(x => new ProgressionRule(x.Id, x.CompletionXp, x.CompletionXpCategoryId,
+                x.PrerequisiteGroups.Select(group => new PrerequisiteGroup(group.RequiredCount,
+                        group.Prerequisites.Select(prerequisite => prerequisite.RequiredAchievementId).ToArray()))
+                    .ToArray(),
+                x is PassAchievement ? ((PassAchievement)x).PerPassXp : null,
+                x is XpThresholdAchievement ? ((XpThresholdAchievement)x).RequiredXp : null,
+                x is XpThresholdAchievement ? ((XpThresholdAchievement)x).RequiredXpCategoryId : null,
+                x is PassAchievement ? ((PassAchievement)x).RequiredPassCount : null,
+                contextAchievements.OfType<PassAchievement>().Where(pass => pass.Id == x.Id)
+                    .Select(pass => passedMaps.Count(map => AchievementMapPool.Matches.Invoke(pass, map)))
+                    .FirstOrDefault()))
+            .ToArrayAsync(token);
+
+        var stats = await dbContext.MemberAchievementStats.AsTracking()
+            .Where(x => x.ContextId == contextId && x.PlayerId == playerId)
+            .ToDictionaryAsync(x => x.AchievementId, token);
+
+        var rewardedCategories =
+            achievements.Any(achievement => achievement.PerPassXp.HasValue && achievement.PassCount > 0)
+                ? await (
+                        from achievement in contextAchievements.OfType<PassAchievement>()
+                        where achievement.PerPassXp != null
+                        from map in passedMaps.Where(map => AchievementMapPool.Matches.Invoke(achievement, map))
+                        from category in map.Categories.Where(category =>
+                            AchievementMapPool.RewardsCategory.Invoke(achievement, category))
+                        group category by new { AchievementId = achievement.Id, CategoryId = category.Id }
+                        into passes
+                        select new { passes.Key.AchievementId, passes.Key.CategoryId, PassCount = passes.Count() })
+                    .ToArrayAsync(token)
+                : [];
+        var categoriesByAchievement = rewardedCategories.ToLookup(reward => reward.AchievementId);
+
+        var categoryXp = new Dictionary<CategoryId, double>();
+        var earned = new HashSet<AchievementId>();
+        double contextXp = 0;
+        var hasXp = achievements.Any(achievement =>
+            achievement.PerPassXp.HasValue || achievement.CompletionXp > default(Xp) ||
+            achievement.RequiredXp.HasValue);
 
         foreach (var achievement in achievements)
         {
-            ref var dictionaryValue = ref CollectionsMarshal.GetValueRefOrAddDefault(achievementStats, achievement.Id,
-                out var exists);
-            if (exists) continue;
+            if (achievement.RequiredXpCategoryId is { } categoryId)
+                categoryXp.TryAdd(categoryId, 0);
 
-            dictionaryValue = new MemberAchievementStat
-            {
-                GuildId = guildId,
-                ContextId = contextId,
-                PlayerId = playerId,
-                AchievementId = achievement.Id
-            };
+            if (achievement.PerPassXp is not { } perPassXp) continue;
 
-            dbContext.MemberAchievementStats.Add(dictionaryValue);
+            var amount = (double)(float)perPassXp;
+            contextXp += amount * achievement.PassCount;
+            foreach (var reward in categoriesByAchievement[achievement.Id])
+                categoryXp[reward.CategoryId] =
+                    categoryXp.GetValueOrDefault(reward.CategoryId) + amount * reward.PassCount;
         }
 
-        var isLocked = new Dictionary<CategoryId, bool>();
-        foreach (var achievement in achievements
-                     .GroupBy(x => x.CategoryId)
-                     .SelectMany(x => x
-                         .OrderBy(y => y.ProgressionOrder is null)
-                         .ThenBy(y => y.ProgressionOrder)))
+        // Start from pass rewards. A completion bonus can unlock further achievements, and each contributes once.
+        bool changed;
+        do
         {
-            var achievementStat = achievementStats[achievement.Id];
-            await RecalculateMemberAchievementStat(achievementStat, achievement, pointId, token);
-
-            if (achievement.ProgressionOrder is null)
-                continue;
-
-            if (isLocked.TryGetValue(achievement.CategoryId ?? default, out var blocked) && blocked)
-                achievementStat.IsLocked = true;
-
-            if (achievement.IsLocking && !achievementStat.IsCompleted)
+            token.ThrowIfCancellationRequested();
+            changed = false;
+            foreach (var achievement in achievements)
             {
-                achievementStat.IsLocked = true;
-                isLocked[achievement.CategoryId ?? default] = true;
+                if (earned.Contains(achievement.Id) || !MeetsRequirement(achievement)
+                                                    || !achievement.PrerequisiteGroups.All(group =>
+                                                        group.AchievementIds.Count(earned.Contains) >=
+                                                        group.RequiredCount))
+                    continue;
+
+                earned.Add(achievement.Id);
+                if (achievement.CompletionXp > default(Xp))
+                {
+                    contextXp += (float)achievement.CompletionXp;
+                    if (achievement.CompletionXpCategoryId is { } category)
+                        categoryXp[category] = categoryXp.GetValueOrDefault(category) + (float)achievement.CompletionXp;
+                }
+
+                changed = true;
             }
+        } while (changed);
+
+        foreach (var achievement in achievements)
+        {
+            var isEarned = earned.Contains(achievement.Id);
+            stats.TryGetValue(achievement.Id, out var stat);
+            if (!isEarned && achievement.PassCount == 0)
+            {
+                if (stat is not null)
+                    dbContext.MemberAchievementStats.Remove(stat);
+
+                continue;
+            }
+
+            if (stat is null)
+            {
+                stat = new MemberAchievementStat
+                {
+                    GuildId = guildId, ContextId = contextId, PlayerId = playerId, AchievementId = achievement.Id
+                };
+                dbContext.MemberAchievementStats.Add(stat);
+            }
+
+            stat.PassCount = achievement.PassCount > 0 ? achievement.PassCount : null;
+            stat.IsEarned = isEarned;
         }
 
-        await dbContext.SaveChangesAsync(token);
-        if (logger.IsEnabled(LogLevel.Information))
-            logger.LogInformation(
-                "Completed recalculating member achievement stats for player {PlayerId} in context {ContextId}",
-                playerId, contextId);
-    }
+        member.Xp = hasXp ? ToXp(contextXp) : null;
+        var existingBalances = member.CategoryXp.ToDictionary(balance => balance.CategoryId);
+        foreach (var balance in existingBalances.Values)
+            if (!categoryXp.ContainsKey(balance.CategoryId))
+                dbContext.MemberCategoryXp.Remove(balance);
 
-    public ValueTask RecalculateMemberAchievementStat(
-        MemberAchievementStat memberAchievementStat, Achievement achievement, Point.PointId pointId,
-        CancellationToken token = default)
-        => achievement switch
+        foreach (var (categoryId, total) in categoryXp)
+            if (existingBalances.TryGetValue(categoryId, out var balance))
+                balance.Xp = ToXp(total);
+            else
+                dbContext.MemberCategoryXp.Add(new MemberCategoryXp
+                {
+                    GuildId = guildId, ContextId = contextId, PlayerId = playerId, CategoryId = categoryId,
+                    Xp = ToXp(total)
+                });
+
+        if (dbContext.ChangeTracker.HasChanges())
         {
-            RankedMapListAchievement rankedMapListAchievement => RecalculateRankedMapListAchievementStat(
-                memberAchievementStat, rankedMapListAchievement, achievement.CategoryId, pointId, token),
-            DiffStarAchievement diffStarAchievement => RecalculateDiffStarAchievementStat(
-                memberAchievementStat, diffStarAchievement, achievement.CategoryId, pointId, token),
-            AccStarAchievement accStarAchievement => RecalculateAccStarAchievementStat(
-                memberAchievementStat, accStarAchievement, achievement.CategoryId, pointId, token),
-            _ => throw new UnreachableException($"Unknown achievement type: {achievement.GetType().FullName}")
+            // Give waiting refreshes a new row version to retry against, even when only child stats changed.
+            dbContext.Entry(member).Property(x => x.Xp).IsModified = true;
+            await dbContext.SaveChangesAsync(token);
+        }
+
+        await transaction.CommitAsync(token);
+        return;
+
+        bool MeetsRequirement(ProgressionRule achievement) => achievement switch
+        {
+            { RequiredXp: { } xp } => ToXp(achievement.RequiredXpCategoryId is { } category
+                ? categoryXp.GetValueOrDefault(category)
+                : contextXp) >= xp,
+            { RequiredPassCount: { } count } => achievement.PassCount >= count,
+            _ => true
         };
-
-    public async ValueTask RecalculateRankedMapListAchievementStat(
-        MemberAchievementStat memberAchievementStat, RankedMapListAchievement achievement,
-        CategoryId? categoryId,
-        Point.PointId pointId, CancellationToken token = default)
-    {
-        memberAchievementStat.IsLocked = false;
-        memberAchievementStat.PassCount = await _getRankedMapListPassCountQuery(
-            dbContext,
-            memberAchievementStat.GuildId,
-            memberAchievementStat.ContextId,
-            memberAchievementStat.PlayerId,
-            pointId,
-            memberAchievementStat.AchievementId,
-            categoryId,
-            token
-        );
-        memberAchievementStat.IsCompleted = memberAchievementStat.PassCount >= achievement.RequiredPassCount;
     }
 
-    public async ValueTask RecalculateDiffStarAchievementStat(
-        MemberAchievementStat memberAchievementStat, DiffStarAchievement achievement,
-        CategoryId? categoryId, Point.PointId pointId, CancellationToken token = default)
-    {
-        memberAchievementStat.IsLocked = false;
-        memberAchievementStat.PassCount = await _getDiffStarPassCountQuery(
-            dbContext,
-            memberAchievementStat.GuildId,
-            memberAchievementStat.ContextId,
-            memberAchievementStat.PlayerId,
-            pointId,
-            categoryId,
-            achievement.MinStar,
-            achievement.MaxStar?.Value,
-            token
-        );
-        memberAchievementStat.IsCompleted = memberAchievementStat.PassCount >= achievement.RequiredPassCount;
-    }
-
-    public async ValueTask RecalculateAccStarAchievementStat(
-        MemberAchievementStat memberAchievementStat, AccStarAchievement achievement,
-        CategoryId? categoryId, Point.PointId pointId, CancellationToken token = default)
-    {
-        memberAchievementStat.IsLocked = false;
-        memberAchievementStat.PassCount = await _getAccStarPassCountQuery(
-            dbContext,
-            memberAchievementStat.GuildId,
-            memberAchievementStat.ContextId,
-            memberAchievementStat.PlayerId,
-            pointId,
-            categoryId,
-            achievement.MinStar,
-            achievement.MaxStar?.Value,
-            token
-        );
-        memberAchievementStat.IsCompleted = memberAchievementStat.PassCount >= achievement.RequiredPassCount;
-    }
+    private static Xp ToXp(double amount) => Xp.CreateUnsafe((float)Math.Min(amount, Xp.MaxValue)).Value;
 }

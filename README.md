@@ -73,7 +73,7 @@ As you can see, there is a little timer at the bottom left of the player card. T
 spent playing during this whole day. (It does persist during restarts until the day ends, and you close the game.)
 
 There is a special feature you guys should be aware of. As you can see, the player card have a nice looking gradient
-background. This background capabilities is unlocked by **reaching level 30** on Challenge Saber.
+background. Custom colors unlock for GuildSaber managers, players with a **Tier 1 or higher** subscription, and players who earn **level 30 in Challenge Saber’s General context on the global line**.
 
 Here is a screenshot of one of our fellow tester that reached level 30 and unlocked it ^^
 ![Player card gradient](src/GuildSaber.Mod/docs/images/player-card-lvl30.png)

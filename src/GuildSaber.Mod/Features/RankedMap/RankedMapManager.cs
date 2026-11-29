@@ -8,6 +8,7 @@ using GuildSaber.CSharpClient;
 using GuildSaber.Mod.Features.GuildSaber.Caching;
 using GuildSaber.Mod.Features.GuildSaber.Runtime;
 using GuildSaber.Mod.Helpers;
+using SongCore;
 using SongCore.Utilities;
 using Zenject;
 using static GuildSaber.Api.Features.RankedMaps.Http.RankedMapResponses;
@@ -23,8 +24,13 @@ public sealed class RankedMapManager(
     Logger logger) : IInitializable, IDisposable
 {
     private static readonly TimeSpan _rankedMapsCacheDuration = TimeSpan.FromMinutes(15);
+
+    private static readonly Func<string, string>? _getLoadedLevelHash = typeof(Collections)
+        .GetMethod("GetCustomLevelHash", [typeof(string)])?.ToDelegate<Func<string, string>>();
+
     private RankedMapEventData? _currentMapSelection;
 
+    private (BeatmapLevel Level, SongHash Hash)? _lastSongHash;
     private int _selectionVersion;
     private GuildSaberSnapshot? _snapshot;
 
@@ -55,6 +61,9 @@ public sealed class RankedMapManager(
     public void Dispose()
     {
         _selectionVersion++;
+        _lastSongHash = null;
+        _currentMapSelection = null;
+        _snapshot = null;
         guildSaberManager.StateChanged -= OnRuntimeStateChanged;
         levelDetailViewController.didChangeDifficultyBeatmapEvent -= OnDifficultyChanged;
         levelDetailViewController.didChangeContentEvent -= OnContentChanged;
@@ -71,8 +80,7 @@ public sealed class RankedMapManager(
 
             logger.Debug("Refreshing ranked map data after level completion...");
 
-            await Task.Delay(5000);
-            await RefreshAfterCurrentRankedMapPassAsync();
+            await RefreshAfterCurrentRankedMapPassAsync(TimeSpan.FromSeconds(5));
         }
         catch (Exception exception)
         {
@@ -81,7 +89,10 @@ public sealed class RankedMapManager(
     }
 
     public void RemoveCachedRankedMaps(ContextId contextId, SongHash hash)
-        => cacheStore.Remove(GetRankedMapsCacheKey(getClient(), contextId, hash));
+    {
+        if (_snapshot is { } snapshot)
+            cacheStore.Remove(GetRankedMapsCacheKey(getClient(), contextId, snapshot.PlayerId, hash));
+    }
 
     private void OnDifficultyChanged(StandardLevelDetailViewController controller)
         => _ = UpdateSelection(controller.beatmapKey, controller.beatmapLevel);
@@ -114,9 +125,7 @@ public sealed class RankedMapManager(
     private async Task UpdateSelection(BeatmapKey beatmapKey, BeatmapLevel? beatmap, int version)
     {
         var snapshot = _snapshot;
-        if (snapshot is null || beatmap == null || !SongHash
-                .TryCreate(GetCustomHashMethodVersionAgnostic.Invoke(beatmap))
-                .TryGetValue(out var songHash))
+        if (snapshot is null || beatmap == null || GetSongHash(beatmap) is not { } songHash)
         {
             if (version == _selectionVersion)
                 PublishMapSelected(new RankedMapEventData(
@@ -144,40 +153,48 @@ public sealed class RankedMapManager(
             rankedMapWithScores = null;
         }
 
-        if (version != _selectionVersion || !ReferenceEquals(snapshot, _snapshot)) return;
-        PublishMapSelected(new RankedMapEventData(beatmapKey, songHash, rankedMapWithScores, snapshot));
+        if (version != _selectionVersion || _snapshot is null) return;
+        PublishMapSelected(new RankedMapEventData(beatmapKey, songHash, rankedMapWithScores, _snapshot));
     }
 
     /// <summary>Refreshes the cached map score data and member stats after the current map may have changed them.</summary>
-    public async Task RefreshAfterCurrentRankedMapPassAsync()
+    public Task RefreshAfterCurrentRankedMapPassAsync() => RefreshAfterCurrentRankedMapPassAsync(TimeSpan.Zero);
+
+    private async Task RefreshAfterCurrentRankedMapPassAsync(TimeSpan delay)
     {
-        if (levelDetailViewController == null) return;
+        if (_snapshot is not { } snapshot || levelDetailViewController == null ||
+            _currentMapSelection is not { RankedMapWithScores: not null, SongHash: { } songHash } selection)
+            return;
 
         var beatmap = levelDetailViewController.beatmapLevel;
-        if (beatmap == null) return;
-
-        var beatmapKey = levelDetailViewController.beatmapKey;
-        if (!SongHash.TryCreate(GetCustomHashMethodVersionAgnostic.Invoke(beatmap)).TryGetValue(out var songHash))
-        {
-            logger.Warn("Failed to create song hash for current map, cannot refresh after map pass.");
-            return;
-        }
-
-        if (!IsCurrentSelectedRankedMap(beatmapKey, songHash))
+        if (beatmap == null || !selection.BeatmapKey.Equals(levelDetailViewController.beatmapKey) ||
+            GetSongHash(beatmap) != songHash)
             return;
 
-        if (_snapshot is not { } snapshot) return;
+        var version = _selectionVersion;
+        var client = getClient();
+        await Task.Delay(delay);
+        if (_snapshot is null || _snapshot.PlayerId != snapshot.PlayerId ||
+            _snapshot.CurrentContextId != snapshot.CurrentContextId || !ReferenceEquals(client, getClient()))
+            return;
+
         RemoveCachedRankedMaps(snapshot.CurrentContextId, songHash);
-
         await guildSaberManager.RefreshCurrentMemberStatsAsync();
-        await UpdateSelection(beatmapKey, beatmap);
+        if (version == _selectionVersion && beatmap != null)
+            await UpdateSelection(selection.BeatmapKey, beatmap);
     }
 
-    private bool IsCurrentSelectedRankedMap(BeatmapKey beatmapKey, SongHash songHash)
-        => _currentMapSelection is { RankedMapWithScores: not null } selection
-           && selection.BeatmapKey.Equals(beatmapKey)
-           && selection.SongHash is { } selectedSongHash
-           && selectedSongHash.Equals(songHash);
+    private SongHash? GetSongHash(BeatmapLevel beatmap)
+    {
+        if (_lastSongHash is { } cached && ReferenceEquals(cached.Level, beatmap)) return cached.Hash;
+        // SongCore already indexed loaded custom levels. Older versions and unindexed levels use the hash fallback.
+        if (!SongHash.TryParse(_getLoadedLevelHash?.Invoke(beatmap.levelID), out var hash) &&
+            !SongHash.TryParse(GetCustomHashMethodVersionAgnostic(beatmap), out hash))
+            return null;
+
+        _lastSongHash = (beatmap, hash);
+        return hash;
+    }
 
     private void PublishMapSelected(RankedMapEventData eventData)
     {
@@ -193,7 +210,7 @@ public sealed class RankedMapManager(
 
     private Task<RankedMapWithScores[]> FetchRankedMaps(ContextId contextId, PlayerId playerId, SongHash hash)
         => cacheStore.GetOrCreateAsync(
-            GetRankedMapsCacheKey(getClient(), contextId, hash), async () => (await getClient()
+            GetRankedMapsCacheKey(getClient(), contextId, playerId, hash), async () => (await getClient()
                     .RankedMaps
                     .GetWithScoresAsync(
                         contextId,
@@ -204,6 +221,7 @@ public sealed class RankedMapManager(
                     ? mapList.Data
                     : [], _rankedMapsCacheDuration);
 
-    private static string GetRankedMapsCacheKey(GuildSaberClient client, ContextId contextId, SongHash hash)
-        => $"ranked-maps:{client.HttpClient.BaseAddress}:{contextId.Value}:{hash}";
+    private static string GetRankedMapsCacheKey(GuildSaberClient client, ContextId contextId, PlayerId playerId,
+                                                SongHash hash)
+        => $"ranked-maps:{client.HttpClient.BaseAddress}:{contextId.Value}:{playerId}:{hash}";
 }

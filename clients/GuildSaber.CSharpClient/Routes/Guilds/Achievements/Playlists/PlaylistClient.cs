@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
@@ -13,12 +14,13 @@ namespace GuildSaber.CSharpClient.Routes.Guilds.Achievements.Playlists;
 /// </summary>
 public sealed class PlaylistClient(
     HttpClient httpClient,
+    AuthenticationHeaderValue? authenticationHeader,
     JsonSerializerOptions jsonOptions)
 {
     public JsonSerializerOptions JsonOptions => jsonOptions;
 
     public readonly record struct AchievementWithPlaylist(
-        AchievementResponses.Achievement Achievement,
+        AchievementResponses.AchievementView Achievement,
         Playlist? Playlist
     );
 
@@ -31,27 +33,28 @@ public sealed class PlaylistClient(
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A result containing the playlist if found, or null if not found.</returns>
     public async Task<Result<Playlist?>> GetByAchievementIdAsync(
-        int achievementId, PlaylistFilter filter, PlayerId? playerId, CancellationToken cancellationToken = default)
-        => await httpClient
-                .GetAsync(
-                    $"achievements/{achievementId}/playlist?filter={filter}{(playerId is null ? "" : $"&playerId={playerId}")}",
-                    cancellationToken)
-                .ConfigureAwait(false) switch
-            {
-                { StatusCode: HttpStatusCode.NotFound } => Success<Playlist?>(null),
-                { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                    => Failure<Playlist?>(
-                        $"Failed to retrieve playlist for achievement with ID {achievementId}, status code: {(int)statusCode} ({reasonPhrase})"),
-                var response => await TryAsync(() => response.Content
-                            .ReadFromJsonAsync<Playlist?>(jsonOptions, cancellationToken: cancellationToken),
-                        cancellationToken)
-                    .ConfigureAwait(false)
-            };
+        AchievementId achievementId, PlaylistFilter filter, PlayerId? playerId,
+        CancellationToken cancellationToken = default)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Get,
+            $"achievements/{achievementId}/playlist?filter={filter}{(playerId is null ? "" : $"&playerId={playerId}")}");
+        message.Headers.Authorization = authenticationHeader;
+        using var response = await httpClient.SendAsync(message, cancellationToken).ConfigureAwait(false);
+        return response.StatusCode switch
+        {
+            HttpStatusCode.NotFound => Success<Playlist?>(null),
+            _ when response.IsSuccessStatusCode => await TryAsync(() => response.Content
+                    .ReadFromJsonAsync<Playlist?>(jsonOptions, cancellationToken), cancellationToken)
+                .ConfigureAwait(false),
+            _ => Failure<Playlist?>(
+                $"Failed to retrieve playlist for achievement {achievementId}: {(int)response.StatusCode} ({response.ReasonPhrase})")
+        };
+    }
 
     public async Task<Result<IEnumerable<AchievementWithPlaylist>>> GetAsync(
-        AchievementResponses.Achievement[] achievements, PlaylistFilter filter, PlayerId? playerId,
+        AchievementResponses.AchievementView[] achievements, PlaylistFilter filter, PlayerId? playerId,
         CancellationToken cancellationToken = default)
-        => (await Task.WhenAll(achievements.Select(async achievement =>
+        => (await Task.WhenAll(achievements.Where(PlaylistUtilities.HasPlaylist).Select(async achievement =>
                     await GetByAchievementIdAsync(achievement.Id, filter, playerId, cancellationToken)
                         .Map(static (playlist, achievement) => new AchievementWithPlaylist(achievement, playlist),
                             achievement)))

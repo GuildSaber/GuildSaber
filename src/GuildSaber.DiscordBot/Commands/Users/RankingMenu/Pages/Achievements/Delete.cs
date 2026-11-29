@@ -1,7 +1,9 @@
+using System.Text;
 using Discord;
 using Discord.Interactions;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Common.Helpers;
+using GuildSaber.CSharpClient.Routes.Guilds;
 using GuildSaber.DiscordBot.Core.Handlers;
 using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementResponses;
 
@@ -17,7 +19,7 @@ public partial class UserModuleSlash
     {
         if (!(await (
                 DeferRankingInteractionAsync(),
-                Client.Value.Achievements.GetByIdAsync(achievementId)
+                Client.Value.Achievements.GetForEditAsync(contextId, new AchievementId(achievementId))
             ).WhenAll()).TryGetValue(out var achievement, out var error))
         {
             await FollowupAsync(error, ephemeral: true, allowedMentions: AllowedMentions.None);
@@ -50,10 +52,10 @@ public partial class UserModuleSlash
     {
         if (!(await (
                 DeferRankingInteractionAsync(),
-                Client.Value.Achievements.DeleteAsync(contextId, achievementId)
+                Client.Value.Achievements.DeleteWithConflictAsync(contextId, new AchievementId(achievementId))
             ).WhenAll()).TryGetValue(out var deleted, out var error))
         {
-            await FollowupAsync(error, ephemeral: true, allowedMentions: AllowedMentions.None);
+            await ShowAchievementDeletionErrorAsync(error);
             return;
         }
 
@@ -63,11 +65,38 @@ public partial class UserModuleSlash
                 : "This achievement has already been deleted.",
             ephemeral: true);
     }
+
+    private async Task ShowAchievementDeletionErrorAsync(AchievementDeletionError error)
+    {
+        if (error.Conflict is not { } conflict)
+        {
+            await FollowupAsync(error.Message, ephemeral: true, allowedMentions: AllowedMentions.None);
+            return;
+        }
+
+        var references = string.Join("\n", conflict.References.Select(reference =>
+                $"- **{Format.Sanitize(reference.Name)}** (#{reference.AchievementId}) lists " +
+                string.Join(", ", reference.PrerequisiteIds.Select(id => $"#{id}")))
+            .Concat(conflict.MapPoolReferences.Select(reference =>
+                $"- **{Format.Sanitize(reference.Name)}** (#{reference.AchievementId}) uses " +
+                $"category #{reference.CategoryId} in its map pool.")));
+        var message = $"{conflict.Detail}\n\n{references}";
+        if (message.Length <= 2_000)
+        {
+            await FollowupAsync(message, ephemeral: true, allowedMentions: AllowedMentions.None);
+            return;
+        }
+
+        await using var file = new MemoryStream(Encoding.UTF8.GetBytes(references));
+        await FollowupWithFileAsync(file, "achievement-references.txt", conflict.Detail,
+            ephemeral: true, allowedMentions: AllowedMentions.None);
+    }
 }
 
 file static class RankingAchievementDeletionView
 {
-    public static ComponentBuilderV2 BuildComponent(Achievement achievement, RankingAchievementNavigation navigation)
+    public static ComponentBuilderV2 BuildComponent(AchievementEdit achievement,
+                                                    RankingAchievementNavigation navigation)
     {
         var args = navigation.Arguments(achievement.ContextId, achievement.Id);
         return new ComponentBuilderV2().WithContainer(container => container.WithAccentColor(Color.Red)

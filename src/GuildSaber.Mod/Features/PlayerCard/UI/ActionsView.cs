@@ -17,6 +17,7 @@ internal sealed class PlayerCardActionsView : XUIVLayout
     private XUIDropdown _contextDropdown = null!;
     private GuildSelector _guildSelector = null!;
     private bool _rendering;
+    private XUIText _selectionLabel = null!;
 
     private PlayerCardActionsView(
         PlayerCardResources resources,
@@ -33,8 +34,11 @@ internal sealed class PlayerCardActionsView : XUIVLayout
             _guildSelector.PickerRequested += OpenGuildPicker;
 
             XUIVLayout.Make(
-                    XUIText.Make("Select a guild or context").SetColor(Color.yellow),
+                    XUIText.Make(string.Empty).Bind(ref _selectionLabel).SetColor(Color.yellow),
                     _guildSelector,
+                    XUIDropdown.Make()
+                        .Bind(ref _contextDropdown)
+                        .OnValueChanged(OnContextSelected),
                     XUIHLayout.Make(
                         XUISecondaryButton.Make("Card settings")
                             .SetWidth(24).SetHeight(5)
@@ -42,14 +46,18 @@ internal sealed class PlayerCardActionsView : XUIVLayout
                         XUISecondaryButton.Make("Playlists")
                             .SetWidth(20).SetHeight(5)
                             .OnClick(() => _send(new PlayerCardActionMessage.OpenPlaylists()))),
-                    XUIDropdown.Make()
-                        .Bind(ref _contextDropdown)
-                        .OnValueChanged(OnContextSelected))
+                    XUIHLayout.Make(
+                        XUISecondaryButton.Make("Back")
+                            .SetWidth(24).SetHeight(5)
+                            .OnClick(() => _send(new PlayerCardActionMessage.CloseActions())),
+                        XUISecondaryButton.Make("Refresh")
+                            .SetWidth(20).SetHeight(5)
+                            .OnClick(() => _send(new PlayerCardActionMessage.Refresh()))))
                 .BuildUI(layout.transform);
         });
     }
 
-    public static Vector2 Size => new(55, 42);
+    public static Vector2 Size => new(55, 50);
 
     public static PlayerCardActionsView Make(
         PlayerCardResources resources, PlayerCardGuildPicker guildPicker, Action<PlayerCardActionMessage> send)
@@ -58,6 +66,7 @@ internal sealed class PlayerCardActionsView : XUIVLayout
     public void Render(PlayerCardActionData actionData)
     {
         _actionData = actionData;
+        _selectionLabel.SetText(actionData.GuildContextName);
         _guildSelector.Render(actionData.Guilds);
         var contexts = actionData.Contexts.Select(x => x.Name).ToList();
 
@@ -164,7 +173,7 @@ internal sealed class GuildIconButton : XUIIconButton
             _sprite = Sprite.Create(
                 texture,
                 new Rect(0, 0, texture.width, texture.height),
-                Vector2.zero);
+                Vector2.zero, 100, 0, SpriteMeshType.FullRect);
         }
 
         SetSprite(_sprite);

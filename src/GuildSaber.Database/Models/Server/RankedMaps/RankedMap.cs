@@ -1,7 +1,7 @@
 ﻿using GuildSaber.Database.Extensions;
 using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
-using GuildSaber.Database.Models.Server.Guilds.Categories;
+using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.MapRequests;
 using GuildSaber.Database.Models.Server.RankedMaps.MapVersions;
 using GuildSaber.Database.Models.Server.RankedScores;
@@ -32,6 +32,15 @@ public class RankedMap
 
 public class RankedMapConfiguration : IEntityTypeConfiguration<RankedMap>
 {
+    public const string CategoryJoinTableName = "RankedMapCategories";
+
+    private sealed class RankedMapCategory
+    {
+        public ContextId ContextId { get; init; }
+        public RankedMapId RankedMapId { get; init; }
+        public CategoryId CategoryId { get; init; }
+    }
+
     public void Configure(EntityTypeBuilder<RankedMap> builder)
     {
         builder.HasKey(x => x.Id);
@@ -58,7 +67,17 @@ public class RankedMapConfiguration : IEntityTypeConfiguration<RankedMap>
             .IsRequired()
             .OnDelete(DeleteBehavior.NoAction);
 
-        builder.HasMany(x => x.Categories).WithMany();
+        builder.HasMany(x => x.Categories)
+            .WithMany()
+            .UsingEntity<RankedMapCategory>(
+                CategoryJoinTableName,
+                join => join.HasOne<Category>().WithMany()
+                    .HasForeignKey(x => new { x.ContextId, x.CategoryId })
+                    .HasPrincipalKey(x => new { x.ContextId, x.Id }),
+                join => join.HasOne<RankedMap>().WithMany()
+                    .HasForeignKey(x => new { x.ContextId, x.RankedMapId })
+                    .HasPrincipalKey(x => new { x.ContextId, x.Id }),
+                join => join.HasKey(x => new { x.ContextId, x.RankedMapId, x.CategoryId }));
         builder.HasMany(x => x.MapVersions).WithOne()
             .HasForeignKey(x => x.RankedMapId)
             .OnDelete(DeleteBehavior.Cascade);
@@ -66,8 +85,5 @@ public class RankedMapConfiguration : IEntityTypeConfiguration<RankedMap>
         builder.HasMany(x => x.RankedScores).WithOne()
             .HasForeignKey(x => x.RankedMapId)
             .OnDelete(DeleteBehavior.Cascade);
-
-        builder.HasMany(x => x.Achievements)
-            .WithMany(x => x.RankedMaps);
     }
 }

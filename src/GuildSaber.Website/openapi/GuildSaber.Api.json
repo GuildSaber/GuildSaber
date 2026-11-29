@@ -263,7 +263,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       }
     },
     "/contexts/{contextId}/ranked-scores/scores/{scoreId}/set-confirmed": {
@@ -1044,7 +1053,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       }
     },
     "/players/@me/contexts/{contextId}/ranked-scores-with-ranked-map": {
@@ -1266,7 +1284,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       }
     },
     "/ranked-maps/{rankedMapId}/with-scores/{playerId}": {
@@ -1323,7 +1350,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       }
     },
     "/ranked-maps/{rankedMapId}/with-scores/@me": {
@@ -1870,7 +1906,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       }
     },
     "/contexts/{contextId}/ranked-maps/with-scores/@me": {
@@ -3906,6 +3951,78 @@
           {
             "SessionCookie": [ ],
             "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/contexts/{contextId}/map-requests/{threadId}/proposals/{proposalId}/definition": {
+      "get": {
+        "tags": [
+          "Context.MapRequests"
+        ],
+        "summary": "Get a proposal with its full achievement snapshots for editing.",
+        "operationId": "GetMapProposalDefinition",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "proposalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/map-requests/{threadId}/proposals/{proposalId}/definition",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
           },
           {
             "Basic": [ ]
@@ -6005,14 +6122,225 @@
         ]
       }
     },
-    "/contexts/{contextId}/members/{playerId}/achievement-stats": {
+    "/contexts/{contextId}/members/{playerId}/achievement-progress": {
       "get": {
         "tags": [
-          "Context.Members.AchievementStats"
+          "Context.Members.AchievementProgress"
         ],
-        "summary": "Get achievement stats for a guild member.",
-        "description": "Get achievement statistics for a specific player within a context.",
-        "operationId": "GetMemberAchievementStats",
+        "summary": "Get a member's main line and achievement profile progress.",
+        "description": "Each displayed line contains the current and next checkpoints. Hidden details are based on the viewer's earned achievements.",
+        "operationId": "GetMemberAchievementProgress",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "playerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberAchievementProgress"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/members/{playerId}/achievement-progress",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/contexts/{contextId}/members/{playerId}/achievement-progress/lines/{lineId}": {
+      "get": {
+        "tags": [
+          "Context.Members.AchievementProgress"
+        ],
+        "summary": "Get every checkpoint in an achievement line with the member's progress.",
+        "operationId": "GetMemberAchievementLineProgress",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "playerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineProgressDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/members/{playerId}/achievement-progress/lines/{lineId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/contexts/{contextId}/members/{playerId}/achievement-progress/achievements/{achievementId}": {
+      "get": {
+        "tags": [
+          "Context.Members.AchievementProgress"
+        ],
+        "summary": "Get the member's progress for a visible achievement.",
+        "operationId": "GetMemberSingleAchievementProgress",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "playerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "achievementId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Visible"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/members/{playerId}/achievement-progress/achievements/{achievementId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/contexts/{contextId}/members/{playerId}/achievement-progress/achievements": {
+      "get": {
+        "tags": [
+          "Context.Members.AchievementProgress"
+        ],
+        "summary": "Get the member's progress across visible achievements in a context.",
+        "operationId": "GetMemberAchievementsProgress",
         "parameters": [
           {
             "name": "contextId",
@@ -6039,23 +6367,48 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/MemberAchievementStat"
+                    "$ref": "#/components/schemas/Visible"
                   }
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/members/{playerId}/achievement-progress/achievements",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
           }
-        }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       }
     },
-    "/contexts/{contextId}/members/@me/achievement-stats": {
+    "/contexts/{contextId}/members/@me/achievement-progress": {
       "get": {
         "tags": [
-          "Context.Members.AchievementStats"
+          "Context.Members.AchievementProgress"
         ],
-        "summary": "Get achievement stats for the current authenticated member.",
-        "description": "Get achievement statistics for the current authenticated player within a context.",
-        "operationId": "GetCurrentMemberAchievementStats",
+        "summary": "Get your current and next achievement checkpoints.",
+        "operationId": "GetCurrentMemberAchievementProgress",
         "parameters": [
           {
             "name": "contextId",
@@ -6072,10 +6425,24 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/MemberAchievementStat"
-                  }
+                  "$ref": "#/components/schemas/MemberAchievementProgress"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/members/@me/achievement-progress",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
               }
             }
@@ -6085,6 +6452,60 @@
           {
             "SessionCookie": [ ]
           },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/contexts/{contextId}/members/@me/achievement-progress/discord": {
+      "get": {
+        "tags": [
+          "Context.Members.AchievementProgress"
+        ],
+        "summary": "Get earned checkpoints and Discord role eligibility for the bot.",
+        "description": "Requires the bot API key. Includes earned hidden achievements and all role bindings in the context.",
+        "operationId": "GetCurrentMemberDiscordAchievementProgress",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordAchievementProgress"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/members/@me/achievement-progress/discord",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
           {
             "Basic": [ ]
           }
@@ -6340,19 +6761,6 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/HttpValidationProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-                  "title": "One or more validation errors occurred.",
-                  "status": 400,
-                  "detail": null,
-                  "instance": "PATCH guilds/{guildId}",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
-                  "errors": {
-                    "propertyName": [
-                      "Error message"
-                    ]
-                  }
                 }
               },
               "application/json": {
@@ -6965,17 +7373,50 @@
             }
           }
         }
+      }
+    },
+    "/contexts/{contextId}/categories": {
+      "get": {
+        "tags": [
+          "Context.Categories"
+        ],
+        "summary": "Get all categories in a context.",
+        "operationId": "GetContextCategories",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Category"
+                  }
+                }
+              }
+            }
+          }
+        }
       },
       "post": {
         "tags": [
-          "Guilds.Categories"
+          "Context.Categories"
         ],
-        "summary": "Create a category for a guild.",
-        "description": "Create a category for a guild by its Id.",
+        "summary": "Create a category in a context.",
         "operationId": "CreateCategory",
         "parameters": [
           {
-            "name": "guildId",
+            "name": "contextId",
             "in": "path",
             "required": true,
             "schema": {
@@ -7009,14 +7450,36 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 },
                 "example": {
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-                  "title": "Bad Request",
+                  "title": "One or more validation errors occurred.",
                   "status": 400,
                   "detail": null,
-                  "instance": "POST guilds/{guildId}/categories/",
+                  "instance": "POST contexts/{contextId}/categories/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "POST contexts/{contextId}/categories/",
                   "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
               }
@@ -7034,17 +7497,16 @@
         ]
       }
     },
-    "/guilds/{guildId}/categories/{categoryId}": {
+    "/contexts/{contextId}/categories/{categoryId}": {
       "put": {
         "tags": [
-          "Guilds.Categories"
+          "Context.Categories"
         ],
-        "summary": "Update a category of a guild.",
-        "description": "Update a category of a guild by its Id.",
+        "summary": "Update a category in a context.",
         "operationId": "UpdateCategory",
         "parameters": [
           {
-            "name": "guildId",
+            "name": "contextId",
             "in": "path",
             "required": true,
             "schema": {
@@ -7086,15 +7548,20 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 },
                 "example": {
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-                  "title": "Bad Request",
+                  "title": "One or more validation errors occurred.",
                   "status": 400,
                   "detail": null,
-                  "instance": "PUT guilds/{guildId}/categories/{categoryId}",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                  "instance": "PUT contexts/{contextId}/categories/{categoryId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
                 }
               }
             }
@@ -7110,7 +7577,7 @@
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
                   "title": "Not Found",
                   "status": 404,
-                  "instance": "PUT guilds/{guildId}/categories/{categoryId}",
+                  "instance": "PUT contexts/{contextId}/categories/{categoryId}",
                   "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
               }
@@ -7129,14 +7596,14 @@
       },
       "delete": {
         "tags": [
-          "Guilds.Categories"
+          "Context.Categories"
         ],
-        "summary": "Delete a category of a guild.",
-        "description": "Delete a category and its achievements across the guild's contexts. Ranked-map category associations and category-specific member stats are removed. Proposal history retains its category and achievement snapshots.",
+        "summary": "Delete a category in a context.",
+        "description": "Delete a category in the context. Deletion returns a conflict if an achievement uses the category in a map pool, XP threshold, or completion reward. Ranked-map category associations and category-specific member stats are removed. Proposal history retains its category and achievement snapshots.",
         "operationId": "DeleteCategory",
         "parameters": [
           {
-            "name": "guildId",
+            "name": "contextId",
             "in": "path",
             "required": true,
             "schema": {
@@ -7167,8 +7634,18 @@
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
                   "title": "Not Found",
                   "status": 404,
-                  "instance": "DELETE guilds/{guildId}/categories/{categoryId}",
+                  "instance": "DELETE contexts/{contextId}/categories/{categoryId}",
                   "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementDeletionConflict"
                 }
               }
             }
@@ -7185,17 +7662,17 @@
         ]
       }
     },
-    "/guilds/{guildId}/categories/{categoryId}/logo": {
+    "/contexts/{contextId}/categories/{categoryId}/logo": {
       "put": {
         "tags": [
-          "Guilds.Categories"
+          "Context.Categories"
         ],
         "summary": "Upload a category logo.",
         "description": "Replace the category logo using the form field `file`. Upload a square static PNG up to 2 MiB and 1024 pixels per side.",
         "operationId": "UploadCategoryLogo",
         "parameters": [
           {
-            "name": "guildId",
+            "name": "contextId",
             "in": "path",
             "required": true,
             "schema": {
@@ -7245,7 +7722,7 @@
                   "title": "Bad Request",
                   "status": 400,
                   "detail": null,
-                  "instance": "PUT guilds/{guildId}/categories/{categoryId}/logo",
+                  "instance": "PUT contexts/{contextId}/categories/{categoryId}/logo",
                   "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
               }
@@ -7262,7 +7739,7 @@
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
                   "title": "Not Found",
                   "status": 404,
-                  "instance": "PUT guilds/{guildId}/categories/{categoryId}/logo",
+                  "instance": "PUT contexts/{contextId}/categories/{categoryId}/logo",
                   "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
               }
@@ -7280,7 +7757,393 @@
                   "title": "Bad Gateway",
                   "status": 502,
                   "detail": null,
-                  "instance": "PUT guilds/{guildId}/categories/{categoryId}/logo",
+                  "instance": "PUT contexts/{contextId}/categories/{categoryId}/logo",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/contexts/{contextId}/achievement-configuration": {
+      "get": {
+        "tags": [
+          "Context.AchievementProfiles"
+        ],
+        "summary": "Get the complete achievement configuration for editing.",
+        "operationId": "GetAchievementConfiguration",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Configuration"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/achievement-configuration",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/contexts/{contextId}/achievement-profile": {
+      "get": {
+        "tags": [
+          "Context.AchievementProfiles"
+        ],
+        "summary": "Get the main line and default profile items.",
+        "operationId": "GetAchievementProfileDefaults",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Defaults"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/achievement-profile",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Context.AchievementProfiles"
+        ],
+        "summary": "Replace the main line and default profile items.",
+        "operationId": "UpdateAchievementProfileDefaults",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Defaults"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Defaults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT contexts/{contextId}/achievement-profile",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT contexts/{contextId}/achievement-profile",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/contexts/{contextId}/members/@me/achievement-profile": {
+      "get": {
+        "tags": [
+          "Context.AchievementProfiles"
+        ],
+        "summary": "Get your effective achievement profile and whether it inherits the defaults.",
+        "operationId": "GetCurrentMemberAchievementProfile",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberProfile"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/members/@me/achievement-profile/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Context.AchievementProfiles"
+        ],
+        "summary": "Replace your ordered achievement profile.",
+        "description": "An empty list hides all optional items.",
+        "operationId": "UpdateCurrentMemberAchievementProfile",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT contexts/{contextId}/members/@me/achievement-profile/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT contexts/{contextId}/members/@me/achievement-profile/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Context.AchievementProfiles"
+        ],
+        "summary": "Restore the context default achievement profile.",
+        "operationId": "ResetCurrentMemberAchievementProfile",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "DELETE contexts/{contextId}/members/@me/achievement-profile/",
                   "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
               }
@@ -7304,7 +8167,7 @@
           "Achievements.Playlists"
         ],
         "summary": "Get the playlist for an achievement.",
-        "description": "Get the playlist associated with an achievement by its Id.",
+        "description": "Get the playlist for a map-based achievement. Other achievement types return 404.",
         "operationId": "GetAchievementPlaylist",
         "parameters": [
           {
@@ -7312,12 +8175,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
+              "type": "string"
             }
           },
           {
@@ -7364,29 +8222,42 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       }
     },
-    "/achievements/{achievementId}": {
+    "/contexts/{contextId}/achievement-lines": {
       "get": {
         "tags": [
-          "Achievements"
+          "Context.AchievementLines"
         ],
-        "summary": "Get an achievement.",
-        "description": "Get an achievement by its ID.",
-        "operationId": "GetAchievement",
+        "summary": "List the achievement lines and main line.",
+        "description": "Set includeCheckpoints to include public checkpoint IDs in line order.",
+        "operationId": "GetAchievementLines",
         "parameters": [
           {
-            "name": "achievementId",
+            "name": "contextId",
             "in": "path",
             "required": true,
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeCheckpoints",
+            "in": "query",
+            "description": "Include ordered public checkpoint IDs. Defaults to false, which omits checkpoint IDs.",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           }
         ],
@@ -7396,7 +8267,550 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Achievement"
+                  "$ref": "#/components/schemas/LineCatalog"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/achievement-lines/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Context.AchievementLines"
+        ],
+        "summary": "Create an achievement line.",
+        "operationId": "CreateAchievementLine",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AchievementLineDefinition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementLineDefinitionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "POST contexts/{contextId}/achievement-lines/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "POST contexts/{contextId}/achievement-lines/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/contexts/{contextId}/achievement-lines/{lineId}": {
+      "get": {
+        "tags": [
+          "Context.AchievementLines"
+        ],
+        "summary": "Get an achievement line with its ordered checkpoints.",
+        "description": "Visible checkpoints include their achievement definition. Hidden checkpoints preserve position.",
+        "operationId": "GetAchievementLine",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Line"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/achievement-lines/{lineId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Context.AchievementLines"
+        ],
+        "summary": "Replace an achievement line's name and checkpoint order.",
+        "operationId": "UpdateAchievementLine",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AchievementLineDefinition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementLineDefinitionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT contexts/{contextId}/achievement-lines/{lineId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT contexts/{contextId}/achievement-lines/{lineId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Context.AchievementLines"
+        ],
+        "summary": "Delete an achievement line.",
+        "description": "Default profile items block deletion. Successful deletion also clears the main line selection and personal pins to the line.",
+        "operationId": "DeleteAchievementLine",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "DELETE contexts/{contextId}/achievement-lines/{lineId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementDeletionConflict"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/contexts/{contextId}/achievement-lines/{lineId}/definition": {
+      "get": {
+        "tags": [
+          "Context.AchievementLines"
+        ],
+        "summary": "Get the ordered checkpoint IDs for editing.",
+        "operationId": "GetAchievementLineDefinition",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementLineDefinitionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/achievement-lines/{lineId}/definition",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/contexts/{contextId}/achievement-lines/{lineId}/cover": {
+      "put": {
+        "tags": [
+          "Context.AchievementLines"
+        ],
+        "summary": "Upload an achievement line cover.",
+        "description": "Replace the cover with a square static PNG in the form field `file`.",
+        "operationId": "UploadAchievementLineCover",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "$ref": "#/components/schemas/IFormFile"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT contexts/{contextId}/achievement-lines/{lineId}/cover",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT contexts/{contextId}/achievement-lines/{lineId}/cover",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.6.3",
+                  "title": "Bad Gateway",
+                  "status": 502,
+                  "detail": null,
+                  "instance": "PUT contexts/{contextId}/achievement-lines/{lineId}/cover",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/achievements/{achievementId}": {
+      "get": {
+        "tags": [
+          "Achievements"
+        ],
+        "summary": "Get an achievement.",
+        "description": "Returns 404 until the viewer earns a hidden achievement.",
+        "operationId": "GetAchievement",
+        "parameters": [
+          {
+            "name": "achievementId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementView"
                 }
               }
             }
@@ -7418,7 +8832,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       }
     },
     "/contexts/{contextId}/achievements": {
@@ -7426,8 +8849,7 @@
         "tags": [
           "Context.Achievements"
         ],
-        "summary": "Get all achievements in a context, optionally filtered by category.",
-        "description": "- No parameters: Returns all achievements.\n- hasCategory=false: Only return achievements with no category.\n- categoryId=5: Returns achievements with category 5.",
+        "summary": "List achievements visible to the viewer.",
         "operationId": "GetAchievements",
         "parameters": [
           {
@@ -7436,21 +8858,6 @@
             "required": true,
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "categoryId",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "hasCategory",
-            "in": "query",
-            "schema": {
-              "type": "boolean",
-              "default": true
             }
           }
         ],
@@ -7462,20 +8869,46 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Achievement"
+                    "$ref": "#/components/schemas/AchievementView"
                   }
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/achievements/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
           }
-        }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       },
       "post": {
         "tags": [
           "Context.Achievements"
         ],
         "summary": "Create an achievement.",
-        "description": "Create a difficulty-star, accuracy-star or map-list achievement in this context. Creation queues a member-stat refresh. Map-list associations are added through ranked-map proposals. Star upper bounds are exclusive. An omitted upper bound is unbounded.",
+        "description": "Saves the definition and queues a background progress refresh after commit.",
         "operationId": "CreateAchievement",
         "parameters": [
           {
@@ -7491,7 +8924,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Definition"
+                "$ref": "#/components/schemas/SaveAchievement"
               }
             }
           },
@@ -7503,7 +8936,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Achievement"
+                  "$ref": "#/components/schemas/AchievementEdit"
                 }
               }
             }
@@ -7560,13 +8993,190 @@
         ]
       }
     },
+    "/contexts/{contextId}/achievements/{achievementId}/cover": {
+      "put": {
+        "tags": [
+          "Context.Achievements"
+        ],
+        "summary": "Upload an achievement cover.",
+        "description": "Replace the cover with a square static PNG in the form field `file`.",
+        "operationId": "UploadAchievementCover",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "achievementId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "$ref": "#/components/schemas/IFormFile"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT contexts/{contextId}/achievements/{achievementId}/cover",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT contexts/{contextId}/achievements/{achievementId}/cover",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.6.3",
+                  "title": "Bad Gateway",
+                  "status": 502,
+                  "detail": null,
+                  "instance": "PUT contexts/{contextId}/achievements/{achievementId}/cover",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/contexts/{contextId}/achievements/{achievementId}/definition": {
+      "get": {
+        "tags": [
+          "Context.Achievements"
+        ],
+        "summary": "Get an achievement for editing.",
+        "operationId": "GetAchievementForEdit",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "achievementId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementEdit"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/achievements/{achievementId}/definition",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
     "/contexts/{contextId}/achievements/{achievementId}": {
       "put": {
         "tags": [
           "Context.Achievements"
         ],
-        "summary": "Update an achievement.",
-        "description": "Update an achievement in its current context. Rule and progression changes queue a member-stat refresh. The completion rule must match the existing achievement type. Star upper bounds are exclusive. An omitted upper bound is unbounded.",
+        "summary": "Replace an achievement definition.",
+        "description": "Retains the requirement type. Changes to qualification or rewards queue a background progress refresh.",
         "operationId": "UpdateAchievement",
         "parameters": [
           {
@@ -7582,12 +9192,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
+              "type": "string"
             }
           }
         ],
@@ -7595,7 +9200,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Definition"
+                "$ref": "#/components/schemas/SaveAchievement"
               }
             }
           },
@@ -7607,7 +9212,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Achievement"
+                  "$ref": "#/components/schemas/AchievementEdit"
                 }
               }
             }
@@ -7668,7 +9273,7 @@
           "Context.Achievements"
         ],
         "summary": "Delete an achievement.",
-        "description": "Delete an achievement and its stored member progress and ranked-map associations. Remaining level progression refreshes in the background. Proposal history retains its achievement snapshots.",
+        "description": "Returns the references that block deletion. Successful deletion clears personal pins and queues a progress refresh.",
         "operationId": "DeleteAchievement",
         "parameters": [
           {
@@ -7684,12 +9289,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
+              "type": "string"
             }
           }
         ],
@@ -7713,121 +9313,13 @@
                 }
               }
             }
-          }
-        },
-        "security": [
-          {
-            "SessionCookie": [ ],
-            "X-GuildSaber-Request": [ ]
           },
-          {
-            "Basic": [ ]
-          }
-        ]
-      }
-    },
-    "/contexts/{contextId}/achievements/{achievementId}/cover": {
-      "put": {
-        "tags": [
-          "Context.Achievements"
-        ],
-        "summary": "Upload an achievement cover.",
-        "description": "Replace the achievement cover using the form field `file`. Upload a square static PNG up to 2 MiB and 1024 pixels per side.",
-        "operationId": "UploadAchievementCover",
-        "parameters": [
-          {
-            "name": "contextId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "achievementId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "required": [
-                  "file"
-                ],
-                "type": "object",
-                "properties": {
-                  "file": {
-                    "$ref": "#/components/schemas/IFormFile"
-                  }
-                }
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "description": "Bad Request",
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-                  "title": "Bad Request",
-                  "status": 400,
-                  "detail": null,
-                  "instance": "PUT contexts/{contextId}/achievements/{achievementId}/cover",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
-                  "title": "Not Found",
-                  "status": 404,
-                  "instance": "PUT contexts/{contextId}/achievements/{achievementId}/cover",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "Bad Gateway",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.6.3",
-                  "title": "Bad Gateway",
-                  "status": 502,
-                  "detail": null,
-                  "instance": "PUT contexts/{contextId}/achievements/{achievementId}/cover",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                  "$ref": "#/components/schemas/AchievementDeletionConflict"
                 }
               }
             }
@@ -7850,7 +9342,7 @@
           "Debug"
         ],
         "summary": "Import ranked maps from old GuildSaber",
-        "description": "Import ranked maps from old GuildSaber for a specific guild.",
+        "description": "Import ranked maps into the guild's default context. Supply verified category bindings to reconnect existing categories that predate recorded legacy IDs. A 202 response confirms that the import was queued. The background job stops when a binding is invalid or is needed to identify a newly encountered legacy category.",
         "operationId": "ImportOldGuildSaberMapsBackground",
         "parameters": [
           {
@@ -7862,6 +9354,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MapImport"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Accepted",
@@ -7879,14 +9387,6 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": null,
-                  "instance": "POST debug/import-old-gs-maps/{guildId}",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
               },
               "application/json": {
@@ -9091,14 +10591,11 @@
             "format": "date-time"
           },
           "acceptedById": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PlayerId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "id": {
             "description": "Proposal identity, retained throughout its lifecycle.",
@@ -9109,15 +10606,12 @@
             "$ref": "#/components/schemas/MapRequestThreadId"
           },
           "authorId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Proposal author. Absent for imports or when the player was deleted.",
-                "$ref": "#/components/schemas/PlayerId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Proposal author. Absent for imports or when the player was deleted.",
+            "format": "int32"
           },
           "author": {
             "oneOf": [
@@ -9155,6 +10649,12 @@
           }
         },
         "description": "Historical change applied at 'acceptedAt'. Rank applies its definition and Unrank removes its target.\nOrder accepted proposals by 'acceptedAt' to reconstruct revisions and removals.\nThe 'acceptedById' field is absent for imports or a deleted reviewer. Accepted proposals cannot be applied again."
+      },
+      "AccuracyStar": {
+        "maximum": 3.4028235E+38,
+        "minimum": 0,
+        "type": "number",
+        "format": "float"
       },
       "AccuracyTracker": {
         "required": [
@@ -9271,180 +10771,141 @@
           }
         }
       },
-      "Achievement": {
+      "AchievementDeletionConflict": {
         "required": [
-          "type"
-        ],
-        "type": "object",
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/AchievementRankedMapListAchievement"
-          },
-          {
-            "$ref": "#/components/schemas/AchievementDiffStarAchievement"
-          },
-          {
-            "$ref": "#/components/schemas/AchievementAccStarAchievement"
-          }
-        ],
-        "discriminator": {
-          "propertyName": "type",
-          "mapping": {
-            "RankedMapList": "#/components/schemas/AchievementRankedMapListAchievement",
-            "DiffStar": "#/components/schemas/AchievementDiffStarAchievement",
-            "AccStar": "#/components/schemas/AchievementAccStarAchievement"
-          }
-        }
-      },
-      "AchievementAccStarAchievement": {
-        "required": [
-          "minStar",
-          "requiredPassCount",
-          "totalCount",
-          "id",
-          "guildId",
-          "contextId",
-          "categoryId",
-          "info",
-          "discordBindings",
-          "progression",
-          "unlockXp"
+          "status",
+          "title",
+          "detail",
+          "code",
+          "references",
+          "mapPoolReferences",
+          "dependencies"
         ],
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "AccStar"
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
             ],
+            "format": "int32"
+          },
+          "title": {
             "type": "string"
           },
-          "minStar": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "float"
+          "detail": {
+            "type": "string"
           },
-          "requiredPassCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "uint32"
+          "code": {
+            "type": "string"
           },
-          "totalCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementPrerequisiteReference"
+            }
           },
-          "maxStar": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+          "mapPoolReferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementMapPoolCategoryReference"
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeletionReference"
+            }
+          },
+          "type": {
             "type": [
               "null",
-              "number",
               "string"
-            ],
-            "format": "float"
+            ]
           },
-          "id": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "instance": {
             "type": [
-              "integer",
+              "null",
               "string"
-            ],
-            "format": "int32"
+            ]
           },
-          "guildId": {
-            "$ref": "#/components/schemas/GuildId"
+          "traceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AchievementEdit": {
+        "required": [
+          "id",
+          "contextId",
+          "info",
+          "requirement",
+          "discordBindings",
+          "hideUntilEarned",
+          "completionReward",
+          "prerequisiteGroups"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AchievementId"
           },
           "contextId": {
             "$ref": "#/components/schemas/ContextId"
           },
-          "categoryId": {
+          "info": {
+            "$ref": "#/components/schemas/AchievementInfo"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/Requirement"
+          },
+          "discordBindings": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/CategoryId"
+                "$ref": "#/components/schemas/DiscordBindings"
               }
             ]
           },
-          "info": {
-            "$ref": "#/components/schemas/AchievementInfo"
+          "hideUntilEarned": {
+            "type": "boolean"
           },
-          "discordBindings": {
-            "$ref": "#/components/schemas/AchievementDiscordBindings"
+          "completionReward": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CompletionXpReward"
+              }
+            ]
           },
-          "progression": {
-            "$ref": "#/components/schemas/AchievementProgression"
-          },
-          "unlockXp": {
-            "$ref": "#/components/schemas/Xp"
+          "prerequisiteGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementEditPrerequisiteGroup"
+            }
           }
         }
       },
-      "AchievementDiffStarAchievement": {
+      "AchievementEditPrerequisiteGroup": {
         "required": [
-          "minStar",
-          "requiredPassCount",
-          "totalCount",
           "id",
-          "guildId",
-          "contextId",
-          "categoryId",
-          "info",
-          "discordBindings",
-          "progression",
-          "unlockXp"
+          "requiredCount",
+          "achievementIds"
         ],
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "DiffStar"
-            ],
-            "type": "string"
-          },
-          "minStar": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "float"
-          },
-          "requiredPassCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "uint32"
-          },
-          "totalCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "maxStar": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "format": "float"
-          },
           "id": {
+            "$ref": "#/components/schemas/AchievementPrerequisiteGroupId"
+          },
+          "requiredCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",
@@ -9452,53 +10913,18 @@
             ],
             "format": "int32"
           },
-          "guildId": {
-            "$ref": "#/components/schemas/GuildId"
-          },
-          "contextId": {
-            "$ref": "#/components/schemas/ContextId"
-          },
-          "categoryId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CategoryId"
-              }
-            ]
-          },
-          "info": {
-            "$ref": "#/components/schemas/AchievementInfo"
-          },
-          "discordBindings": {
-            "$ref": "#/components/schemas/AchievementDiscordBindings"
-          },
-          "progression": {
-            "$ref": "#/components/schemas/AchievementProgression"
-          },
-          "unlockXp": {
-            "$ref": "#/components/schemas/Xp"
+          "achievementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         }
       },
-      "AchievementDiscordBindings": {
-        "required": [
-          "roleId"
-        ],
-        "type": "object",
-        "properties": {
-          "roleId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/DiscordRoleId"
-              }
-            ]
-          }
-        }
+      "AchievementId": {
+        "type": "integer",
+        "format": "int32"
       },
       "AchievementInfo": {
         "required": [
@@ -9508,7 +10934,10 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string",
+            "description": "Display name, between 1 and 32 characters."
           },
           "color": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -9516,140 +10945,190 @@
               "integer",
               "string"
             ],
+            "description": "Display color as a signed ARGB integer.",
             "format": "int32"
           }
         }
       },
-      "AchievementProgression": {
+      "AchievementLineDefinition": {
+        "required": [
+          "name",
+          "achievementIds"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string",
+            "description": "Display name, between 1 and 64 characters."
+          },
+          "achievementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Distinct context achievement IDs in checkpoint order. An empty array clears the line."
+          }
+        }
+      },
+      "AchievementLineDefinitionResponse": {
+        "required": [
+          "id",
+          "name",
+          "achievementIds"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AchievementLineId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "achievementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "AchievementLineId": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "AchievementMapPoolCategoryReference": {
+        "required": [
+          "achievementId",
+          "name",
+          "categoryId"
+        ],
+        "type": "object",
+        "properties": {
+          "achievementId": {
+            "$ref": "#/components/schemas/AchievementId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "categoryId": {
+            "$ref": "#/components/schemas/CategoryId"
+          }
+        }
+      },
+      "AchievementPrerequisiteGroup": {
+        "required": [
+          "requiredCount",
+          "achievementIds"
+        ],
+        "type": "object",
+        "properties": {
+          "requiredCount": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Minimum number of the listed achievements to earn.",
+            "format": "int32"
+          },
+          "achievementIds": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Distinct IDs of other achievements in this context."
+          }
+        }
+      },
+      "AchievementPrerequisiteGroupId": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "AchievementPrerequisiteReference": {
+        "required": [
+          "achievementId",
+          "name",
+          "prerequisiteIds"
+        ],
+        "type": "object",
+        "properties": {
+          "achievementId": {
+            "$ref": "#/components/schemas/AchievementId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prerequisiteIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "AchievementReference": {
         "required": [
           "type"
         ],
         "type": "object",
         "anyOf": [
           {
-            "$ref": "#/components/schemas/AchievementProgressionOrdered"
+            "$ref": "#/components/schemas/AchievementReferenceVisible"
           },
           {
-            "$ref": "#/components/schemas/AchievementProgressionUnordered"
+            "$ref": "#/components/schemas/AchievementReferenceHidden"
           }
         ],
         "discriminator": {
           "propertyName": "type",
           "mapping": {
-            "Ordered": "#/components/schemas/AchievementProgressionOrdered",
-            "Unordered": "#/components/schemas/AchievementProgressionUnordered"
+            "Visible": "#/components/schemas/AchievementReferenceVisible",
+            "Hidden": "#/components/schemas/AchievementReferenceHidden"
           }
         }
       },
-      "AchievementProgressionOrdered": {
+      "AchievementReferenceHidden": {
         "required": [
-          "order",
-          "isLocking"
+          "type"
         ],
         "type": "object",
         "properties": {
           "type": {
             "enum": [
-              "Ordered"
-            ],
-            "type": "string"
-          },
-          "order": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "uint32"
-          },
-          "isLocking": {
-            "type": "boolean"
-          }
-        }
-      },
-      "AchievementProgressionUnordered": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "Unordered"
+              "Hidden"
             ],
             "type": "string"
           }
         }
       },
-      "AchievementRankedMapListAchievement": {
+      "AchievementReferenceVisible": {
         "required": [
-          "requiredPassCount",
-          "totalCount",
-          "id",
-          "guildId",
-          "contextId",
-          "categoryId",
-          "info",
-          "discordBindings",
-          "progression",
-          "unlockXp"
+          "achievementId",
+          "name",
+          "type"
         ],
         "type": "object",
         "properties": {
           "type": {
             "enum": [
-              "RankedMapList"
+              "Visible"
             ],
             "type": "string"
           },
-          "requiredPassCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "uint32"
+          "achievementId": {
+            "$ref": "#/components/schemas/AchievementId"
           },
-          "totalCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "id": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "guildId": {
-            "$ref": "#/components/schemas/GuildId"
-          },
-          "contextId": {
-            "$ref": "#/components/schemas/ContextId"
-          },
-          "categoryId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CategoryId"
-              }
-            ]
-          },
-          "info": {
-            "$ref": "#/components/schemas/AchievementInfo"
-          },
-          "discordBindings": {
-            "$ref": "#/components/schemas/AchievementDiscordBindings"
-          },
-          "progression": {
-            "$ref": "#/components/schemas/AchievementProgression"
-          },
-          "unlockXp": {
-            "$ref": "#/components/schemas/Xp"
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -9661,13 +11140,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
             "description": "Original achievement ID. Does not guarantee that the achievement still exists.",
-            "format": "int32"
+            "$ref": "#/components/schemas/AchievementId"
           },
           "name": {
             "type": "string",
@@ -9675,6 +11149,77 @@
           }
         },
         "description": "Historical ranked-map-list association, retained even if the live achievement is renamed or deleted."
+      },
+      "AchievementSummary": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AchievementId"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "AchievementView": {
+        "required": [
+          "id",
+          "contextId",
+          "info",
+          "requirement",
+          "discordBindings",
+          "hideUntilEarned",
+          "completionReward",
+          "prerequisiteGroups"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AchievementId"
+          },
+          "contextId": {
+            "$ref": "#/components/schemas/ContextId"
+          },
+          "info": {
+            "$ref": "#/components/schemas/AchievementInfo"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/Requirement"
+          },
+          "discordBindings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DiscordBindings"
+              }
+            ]
+          },
+          "hideUntilEarned": {
+            "type": "boolean"
+          },
+          "completionReward": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CompletionXpReward"
+              }
+            ]
+          },
+          "prerequisiteGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrerequisiteGroup"
+            }
+          }
+        }
       },
       "Allowance": {
         "required": [
@@ -9779,57 +11324,11 @@
         },
         "description": "Your per-context proposal usage and the current configurable rules. Counts are proposals, not threads."
       },
-      "AverageHeadPosition": {
-        "type": "object",
-        "properties": {
-          "x": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "float"
-          },
-          "y": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "float"
-          },
-          "z": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "float"
-          }
-        }
-      },
-      "BeatLeaderScoreId": {
-        "type": "integer",
-        "format": "int32"
-      },
       "BeatSaverKey": {
         "examples": [
           "a3c3"
         ],
         "type": "string"
-      },
-      "BLLeaderboardId": {
-        "examples": [
-          "a3c391"
-        ],
-        "type": "string"
-      },
-      "BLNativeId": {
-        "examples": [
-          "123456789"
-        ],
-        "type": "string",
-        "format": "int64"
       },
       "BoostAllocation": {
         "required": [
@@ -9881,11 +11380,152 @@
           "id": {
             "$ref": "#/components/schemas/CategoryId"
           },
+          "contextId": {
+            "$ref": "#/components/schemas/ContextId"
+          },
           "guildId": {
             "$ref": "#/components/schemas/GuildId"
           },
           "info": {
             "$ref": "#/components/schemas/CategoryInfo"
+          }
+        }
+      },
+      "CategoryBinding": {
+        "required": [
+          "legacyCategoryId",
+          "categoryId"
+        ],
+        "type": "object",
+        "properties": {
+          "legacyCategoryId": {
+            "description": "Category ID in old GuildSaber.",
+            "$ref": "#/components/schemas/LegacyCategoryId"
+          },
+          "categoryId": {
+            "description": "Existing category ID in the guild's default context.",
+            "$ref": "#/components/schemas/CategoryId"
+          }
+        }
+      },
+      "CategoryFilter": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CategoryFilterAllMaps"
+          },
+          {
+            "$ref": "#/components/schemas/CategoryFilterUncategorized"
+          },
+          {
+            "$ref": "#/components/schemas/CategoryFilterAnyTagged"
+          },
+          {
+            "$ref": "#/components/schemas/CategoryFilterAnySelected"
+          },
+          {
+            "$ref": "#/components/schemas/CategoryFilterAllSelected"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "AllMaps": "#/components/schemas/CategoryFilterAllMaps",
+            "Uncategorized": "#/components/schemas/CategoryFilterUncategorized",
+            "AnyTagged": "#/components/schemas/CategoryFilterAnyTagged",
+            "AnySelected": "#/components/schemas/CategoryFilterAnySelected",
+            "AllSelected": "#/components/schemas/CategoryFilterAllSelected"
+          }
+        }
+      },
+      "CategoryFilterAllMaps": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "AllMaps"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "CategoryFilterAllSelected": {
+        "required": [
+          "categoryIds",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "AllSelected"
+            ],
+            "type": "string"
+          },
+          "categoryIds": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "CategoryFilterAnySelected": {
+        "required": [
+          "categoryIds",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "AnySelected"
+            ],
+            "type": "string"
+          },
+          "categoryIds": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "CategoryFilterAnyTagged": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "AnyTagged"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "CategoryFilterUncategorized": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Uncategorized"
+            ],
+            "type": "string"
           }
         }
       },
@@ -9922,6 +11562,153 @@
         },
         "description": "Historical category association, retained even if the live category is renamed or deleted."
       },
+      "CategoryXpBalance": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "$ref": "#/components/schemas/CategoryId"
+          },
+          "xp": {
+            "$ref": "#/components/schemas/Xp"
+          }
+        }
+      },
+      "Checkpoint": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CheckpointVisible"
+          },
+          {
+            "$ref": "#/components/schemas/CheckpointHidden"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "Visible": "#/components/schemas/CheckpointVisible",
+            "Hidden": "#/components/schemas/CheckpointHidden"
+          }
+        }
+      },
+      "CheckpointAchievement": {
+        "required": [
+          "id",
+          "info"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AchievementId"
+          },
+          "info": {
+            "$ref": "#/components/schemas/AchievementInfo"
+          }
+        }
+      },
+      "CheckpointHidden": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Hidden"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "CheckpointProgress": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CheckpointProgressVisible"
+          },
+          {
+            "$ref": "#/components/schemas/CheckpointProgressHidden"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "Visible": "#/components/schemas/CheckpointProgressVisible",
+            "Hidden": "#/components/schemas/CheckpointProgressHidden"
+          }
+        }
+      },
+      "CheckpointProgressHidden": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Hidden"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "CheckpointProgressVisible": {
+        "required": [
+          "achievement",
+          "isEarned",
+          "requirement",
+          "unsatisfiedPrerequisiteGroups",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Visible"
+            ],
+            "type": "string"
+          },
+          "achievement": {
+            "$ref": "#/components/schemas/CheckpointAchievement"
+          },
+          "isEarned": {
+            "type": "boolean"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/RequirementProgress"
+          },
+          "unsatisfiedPrerequisiteGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrerequisiteProgress"
+            }
+          }
+        }
+      },
+      "CheckpointVisible": {
+        "required": [
+          "achievement",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Visible"
+            ],
+            "type": "string"
+          },
+          "achievement": {
+            "$ref": "#/components/schemas/AchievementView"
+          }
+        }
+      },
       "Close": {
         "required": [
           "reason"
@@ -9952,6 +11739,51 @@
         "additionalProperties": false,
         "description": "A community vote on a submitted proposal. Does not count towards the ranking-team votes required for acceptance."
       },
+      "CompletionXpReward": {
+        "required": [
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "amount": {
+            "description": "XP credited to the context balance while the achievement is earned.",
+            "$ref": "#/components/schemas/Xp"
+          },
+          "categoryId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Optional category balance to credit in addition to the context balance.",
+            "format": "int32"
+          }
+        }
+      },
+      "Configuration": {
+        "required": [
+          "achievements",
+          "lines",
+          "profile"
+        ],
+        "type": "object",
+        "properties": {
+          "achievements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementEdit"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementLineDefinitionResponse"
+            }
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Defaults"
+          }
+        }
+      },
       "ContextId": {
         "type": "integer",
         "format": "int32"
@@ -9976,6 +11808,10 @@
         "format": "int16"
       },
       "CreateCategory": {
+        "required": [
+          "name",
+          "description"
+        ],
         "type": "object",
         "properties": {
           "name": {
@@ -9987,7 +11823,7 @@
             "description": "Description, between 1 and 256 characters after trimming."
           }
         },
-        "description": "Create a category shared by the guild's contexts."
+        "description": "Create a category in a context."
       },
       "CreateDraft": {
         "required": [
@@ -10044,16 +11880,16 @@
           },
           "categoryIds": {
             "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
             "description": "Distinct category IDs from the thread's guild. Required even when empty. An empty array proposes no categories."
           },
           "achievementIds": {
             "type": "array",
             "items": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": "integer",
               "format": "int32"
             },
             "description": "Distinct ranked-map-list achievement IDs from the thread's context. Required even when empty.\nStar-based achievements are matched dynamically and must not be supplied here."
@@ -10146,6 +11982,29 @@
           }
         }
       },
+      "Defaults": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "description": "Ordered default profile items. An empty list clears the defaults."
+          },
+          "mainLineId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Context line used for the headline checkpoint. Omit to clear the main line.",
+            "format": "int32"
+          }
+        }
+      },
       "Definition": {
         "required": [
           "requirements",
@@ -10187,6 +12046,200 @@
           }
         },
         "description": "Complete proposed definition retained independently of the current ranked map."
+      },
+      "DeletionReference": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DeletionReferencePrerequisite"
+          },
+          {
+            "$ref": "#/components/schemas/DeletionReferenceLineCheckpoint"
+          },
+          {
+            "$ref": "#/components/schemas/DeletionReferenceDefaultProfileItem"
+          },
+          {
+            "$ref": "#/components/schemas/DeletionReferenceMapPoolCategory"
+          },
+          {
+            "$ref": "#/components/schemas/DeletionReferenceRequiredXpCategory"
+          },
+          {
+            "$ref": "#/components/schemas/DeletionReferenceCompletionXpCategory"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "Prerequisite": "#/components/schemas/DeletionReferencePrerequisite",
+            "LineCheckpoint": "#/components/schemas/DeletionReferenceLineCheckpoint",
+            "DefaultProfileItem": "#/components/schemas/DeletionReferenceDefaultProfileItem",
+            "MapPoolCategory": "#/components/schemas/DeletionReferenceMapPoolCategory",
+            "RequiredXpCategory": "#/components/schemas/DeletionReferenceRequiredXpCategory",
+            "CompletionXpCategory": "#/components/schemas/DeletionReferenceCompletionXpCategory"
+          }
+        }
+      },
+      "DeletionReferenceCompletionXpCategory": {
+        "required": [
+          "achievementId",
+          "name",
+          "categoryId",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "CompletionXpCategory"
+            ],
+            "type": "string"
+          },
+          "achievementId": {
+            "$ref": "#/components/schemas/AchievementId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "categoryId": {
+            "$ref": "#/components/schemas/CategoryId"
+          }
+        }
+      },
+      "DeletionReferenceDefaultProfileItem": {
+        "required": [
+          "position",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "DefaultProfileItem"
+            ],
+            "type": "string"
+          },
+          "position": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "DeletionReferenceLineCheckpoint": {
+        "required": [
+          "lineId",
+          "name",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "LineCheckpoint"
+            ],
+            "type": "string"
+          },
+          "lineId": {
+            "$ref": "#/components/schemas/AchievementLineId"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DeletionReferenceMapPoolCategory": {
+        "required": [
+          "achievementId",
+          "name",
+          "categoryId",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "MapPoolCategory"
+            ],
+            "type": "string"
+          },
+          "achievementId": {
+            "$ref": "#/components/schemas/AchievementId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "categoryId": {
+            "$ref": "#/components/schemas/CategoryId"
+          }
+        }
+      },
+      "DeletionReferencePrerequisite": {
+        "required": [
+          "achievementId",
+          "name",
+          "groupId",
+          "prerequisiteIds",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Prerequisite"
+            ],
+            "type": "string"
+          },
+          "achievementId": {
+            "$ref": "#/components/schemas/AchievementId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "groupId": {
+            "$ref": "#/components/schemas/AchievementPrerequisiteGroupId"
+          },
+          "prerequisiteIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "DeletionReferenceRequiredXpCategory": {
+        "required": [
+          "achievementId",
+          "name",
+          "categoryId",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "RequiredXpCategory"
+            ],
+            "type": "string"
+          },
+          "achievementId": {
+            "$ref": "#/components/schemas/AchievementId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "categoryId": {
+            "$ref": "#/components/schemas/CategoryId"
+          }
+        }
       },
       "Devices": {
         "required": [
@@ -10248,24 +12301,71 @@
         },
         "description": "A playable difficulty offered when choosing a new ranking request's map."
       },
-      "DiscordChannelId": {
-        "examples": [
-          "987654321098765432"
-        ],
-        "type": "string"
+      "DifficultyStar": {
+        "maximum": 3.4028235E+38,
+        "minimum": 0,
+        "type": "number",
+        "format": "float"
       },
-      "DiscordGuildId": {
-        "examples": [
-          "987654321098765432"
+      "DiscordAchievementProgress": {
+        "required": [
+          "mainCheckpointId",
+          "achievements"
         ],
-        "type": "string"
+        "type": "object",
+        "properties": {
+          "mainCheckpointId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "achievements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscordAchievementState"
+            }
+          }
+        }
       },
-      "DiscordId": {
-        "examples": [
-          "123456789012345678"
+      "DiscordAchievementState": {
+        "required": [
+          "achievementId",
+          "discordRoleId",
+          "isEarned"
         ],
-        "type": "string",
-        "format": "int64"
+        "type": "object",
+        "properties": {
+          "achievementId": {
+            "$ref": "#/components/schemas/AchievementId"
+          },
+          "discordRoleId": {
+            "examples": [
+              "987654321098765432"
+            ],
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isEarned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DiscordBindings": {
+        "required": [
+          "roleId"
+        ],
+        "type": "object",
+        "properties": {
+          "roleId": {
+            "description": "ID of the Discord role to award on completion.",
+            "$ref": "#/components/schemas/DiscordRoleId"
+          }
+        },
+        "description": "Discord integration settings for an achievement."
       },
       "DiscordRoleId": {
         "examples": [
@@ -10491,13 +12591,12 @@
         "type": "object",
         "properties": {
           "mainDiscordGuildId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/DiscordGuildId"
-              }
+            "examples": [
+              "987654321098765432"
+            ],
+            "type": [
+              "null",
+              "string"
             ]
           },
           "inviteCode": {
@@ -10507,23 +12606,21 @@
             ]
           },
           "confirmedScoreFeedChannelId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/DiscordChannelId"
-              }
+            "examples": [
+              "987654321098765432"
+            ],
+            "type": [
+              "null",
+              "string"
             ]
           },
           "refusedScoreFeedChannelId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/DiscordChannelId"
-              }
+            "examples": [
+              "987654321098765432"
+            ],
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -10862,6 +12959,63 @@
       "IResult": {
         "type": "object"
       },
+      "Item": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ItemAchievement"
+          },
+          {
+            "$ref": "#/components/schemas/ItemLine"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "Achievement": "#/components/schemas/ItemAchievement",
+            "Line": "#/components/schemas/ItemLine"
+          }
+        }
+      },
+      "ItemAchievement": {
+        "required": [
+          "achievementId",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Achievement"
+            ],
+            "type": "string"
+          },
+          "achievementId": {
+            "$ref": "#/components/schemas/AchievementId"
+          }
+        }
+      },
+      "ItemLine": {
+        "required": [
+          "lineId",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Line"
+            ],
+            "type": "string"
+          },
+          "lineId": {
+            "$ref": "#/components/schemas/AchievementLineId"
+          }
+        }
+      },
       "JsonPatchDocument": {
         "type": "array",
         "items": {
@@ -10935,6 +13089,144 @@
           ]
         }
       },
+      "LegacyCategoryId": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "Line": {
+        "required": [
+          "id",
+          "name",
+          "checkpoints"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AchievementLineId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "checkpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Checkpoint"
+            }
+          }
+        }
+      },
+      "LineCatalog": {
+        "required": [
+          "mainLineId",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "mainLineId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineSummary"
+            }
+          }
+        }
+      },
+      "LineProgress": {
+        "required": [
+          "id",
+          "name",
+          "current",
+          "next"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AchievementLineId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "current": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CheckpointProgress"
+              }
+            ]
+          },
+          "next": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CheckpointProgress"
+              }
+            ]
+          },
+          "nextXpStart": {
+            "maximum": 3.4028235E+38,
+            "minimum": 0,
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "float"
+          }
+        }
+      },
+      "LineProgressDetail": {
+        "required": [
+          "id",
+          "name",
+          "checkpoints"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AchievementLineId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "checkpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckpointProgress"
+            }
+          }
+        }
+      },
+      "LineSummary": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AchievementLineId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "checkpointIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
       "ManualRating": {
         "type": "object",
         "properties": {
@@ -10960,6 +13252,21 @@
           }
         },
         "description": "Optional manual star ratings. Missing values are resolved before a proposal can be submitted."
+      },
+      "MapImport": {
+        "required": [
+          "categoryBindings"
+        ],
+        "type": "object",
+        "properties": {
+          "categoryBindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryBinding"
+            },
+            "description": "Verified category associations for an upgrade that predates recorded legacy IDs."
+          }
+        }
       },
       "MapPreview": {
         "required": [
@@ -11125,32 +13432,32 @@
           }
         }
       },
-      "MemberAchievementStat": {
+      "MemberAchievementProgress": {
         "required": [
-          "achievement",
-          "isCompleted",
-          "isLocked",
-          "passCount"
+          "mainLine",
+          "profileItems",
+          "trophies"
         ],
         "type": "object",
         "properties": {
-          "achievement": {
-            "$ref": "#/components/schemas/Achievement"
+          "mainLine": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LineProgress"
+              }
+            ]
           },
-          "isCompleted": {
-            "type": "boolean"
+          "profileItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileItemProgress"
+            }
           },
-          "isLocked": {
-            "type": "boolean"
-          },
-          "passCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+          "trophies": {
+            "$ref": "#/components/schemas/TrophiesData"
           }
         }
       },
@@ -11167,6 +13474,24 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PassCountWithRank"
+            }
+          },
+          "contextXp": {
+            "maximum": 3.4028235E+38,
+            "minimum": 0,
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "float"
+          },
+          "categoryXp": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CategoryXpBalance"
             }
           }
         }
@@ -11195,12 +13520,23 @@
           }
         }
       },
-      "MetaPCId": {
-        "examples": [
-          "1234567890123456"
+      "MemberProfile": {
+        "required": [
+          "usesDefaults",
+          "items"
         ],
-        "type": "string",
-        "format": "int64"
+        "type": "object",
+        "properties": {
+          "usesDefaults": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          }
+        }
       },
       "MoveBoost": {
         "required": [
@@ -11856,14 +14192,11 @@
         "type": "object",
         "properties": {
           "categoryId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CategoryId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "passCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -11994,54 +14327,54 @@
         "type": "object",
         "properties": {
           "steamId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SteamId"
-              }
-            ]
+            "examples": [
+              "12345678901234567"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "int64"
           },
           "metaPCId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/MetaPCId"
-              }
-            ]
+            "examples": [
+              "1234567890123456"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "int64"
           },
           "blNativeId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BLNativeId"
-              }
-            ]
+            "examples": [
+              "123456789"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "int64"
           },
           "scoreSaberId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/ScoreSaberId"
-              }
-            ]
+            "examples": [
+              "12345678901234567"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "int64"
           },
           "discordId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/DiscordId"
-              }
-            ]
+            "examples": [
+              "123456789012345678"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -12066,14 +14399,18 @@
             "type": "string"
           },
           "customData": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PlaylistCustomData"
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "syncURL": {
+                "type": [
+                  "null",
+                  "string"
+                ]
               }
-            ]
+            }
           },
           "songs": {
             "type": "array",
@@ -12082,17 +14419,6 @@
             }
           },
           "image": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "PlaylistCustomData": {
-        "type": "object",
-        "properties": {
-          "syncURL": {
             "type": [
               "null",
               "string"
@@ -12228,6 +14554,61 @@
           }
         }
       },
+      "PrerequisiteGroup": {
+        "required": [
+          "requiredCount",
+          "achievements"
+        ],
+        "type": "object",
+        "properties": {
+          "requiredCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "achievements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementReference"
+            }
+          }
+        }
+      },
+      "PrerequisiteProgress": {
+        "required": [
+          "earnedCount",
+          "requiredCount",
+          "achievements"
+        ],
+        "type": "object",
+        "properties": {
+          "earnedCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "requiredCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "achievements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementReference"
+            }
+          }
+        }
+      },
       "Preview": {
         "required": [
           "curve",
@@ -12348,6 +14729,63 @@
           }
         }
       },
+      "ProfileItemProgress": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ProfileItemProgressAchievement"
+          },
+          {
+            "$ref": "#/components/schemas/ProfileItemProgressLine"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "Achievement": "#/components/schemas/ProfileItemProgressAchievement",
+            "Line": "#/components/schemas/ProfileItemProgressLine"
+          }
+        }
+      },
+      "ProfileItemProgressAchievement": {
+        "required": [
+          "checkpoint",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Achievement"
+            ],
+            "type": "string"
+          },
+          "checkpoint": {
+            "$ref": "#/components/schemas/CheckpointProgress"
+          }
+        }
+      },
+      "ProfileItemProgressLine": {
+        "required": [
+          "progress",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Line"
+            ],
+            "type": "string"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/LineProgress"
+          }
+        }
+      },
       "Proposal": {
         "required": [
           "type"
@@ -12409,14 +14847,11 @@
             "format": "date-time"
           },
           "acceptedById": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PlayerId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "id": {
             "description": "Proposal identity, retained throughout its lifecycle.",
@@ -12427,15 +14862,12 @@
             "$ref": "#/components/schemas/MapRequestThreadId"
           },
           "authorId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Proposal author. Absent for imports or when the player was deleted.",
-                "$ref": "#/components/schemas/PlayerId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Proposal author. Absent for imports or when the player was deleted.",
+            "format": "int32"
           },
           "author": {
             "oneOf": [
@@ -12578,14 +15010,11 @@
             "format": "date-time"
           },
           "closedById": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PlayerId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "reason": {
             "type": [
@@ -12602,15 +15031,12 @@
             "$ref": "#/components/schemas/MapRequestThreadId"
           },
           "authorId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Proposal author. Absent for imports or when the player was deleted.",
-                "$ref": "#/components/schemas/PlayerId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Proposal author. Absent for imports or when the player was deleted.",
+            "format": "int32"
           },
           "author": {
             "oneOf": [
@@ -12677,15 +15103,12 @@
             "$ref": "#/components/schemas/MapRequestThreadId"
           },
           "authorId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Proposal author. Absent for imports or when the player was deleted.",
-                "$ref": "#/components/schemas/PlayerId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Proposal author. Absent for imports or when the player was deleted.",
+            "format": "int32"
           },
           "author": {
             "oneOf": [
@@ -12885,15 +15308,12 @@
             "$ref": "#/components/schemas/MapRequestThreadId"
           },
           "authorId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Proposal author. Absent for imports or when the player was deleted.",
-                "$ref": "#/components/schemas/PlayerId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Proposal author. Absent for imports or when the player was deleted.",
+            "format": "int32"
           },
           "author": {
             "oneOf": [
@@ -13007,7 +15427,7 @@
           "achievements": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Achievement"
+              "$ref": "#/components/schemas/AchievementSummary"
             }
           }
         }
@@ -13754,6 +16174,356 @@
           }
         }
       },
+      "Requirement": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/RequirementRankedMapList"
+          },
+          {
+            "$ref": "#/components/schemas/RequirementDiffStar"
+          },
+          {
+            "$ref": "#/components/schemas/RequirementAccStar"
+          },
+          {
+            "$ref": "#/components/schemas/RequirementXpThreshold"
+          },
+          {
+            "$ref": "#/components/schemas/RequirementMilestone"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "RankedMapList": "#/components/schemas/RequirementRankedMapList",
+            "DiffStar": "#/components/schemas/RequirementDiffStar",
+            "AccStar": "#/components/schemas/RequirementAccStar",
+            "XpThreshold": "#/components/schemas/RequirementXpThreshold",
+            "Milestone": "#/components/schemas/RequirementMilestone"
+          }
+        }
+      },
+      "RequirementAccStar": {
+        "required": [
+          "minStar",
+          "requiredPassCount",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "AccStar"
+            ],
+            "type": "string"
+          },
+          "minStar": {
+            "description": "Inclusive accuracy-star lower bound.",
+            "$ref": "#/components/schemas/AccuracyStar"
+          },
+          "maxStar": {
+            "maximum": 3.4028235E+38,
+            "minimum": 0,
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Exclusive upper bound. Omit for an unbounded range.",
+            "format": "float"
+          },
+          "requiredPassCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Number of qualifying ranked maps to pass.",
+            "format": "uint32"
+          },
+          "categoryFilter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Optional category filter. Defaults to all maps in the pool.",
+                "$ref": "#/components/schemas/CategoryFilter"
+              }
+            ]
+          },
+          "perPassXp": {
+            "maximum": 3.4028235E+38,
+            "minimum": 0,
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Optional XP per qualifying map pass, including while prerequisites are unmet.",
+            "format": "float"
+          }
+        }
+      },
+      "RequirementDiffStar": {
+        "required": [
+          "minStar",
+          "requiredPassCount",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "DiffStar"
+            ],
+            "type": "string"
+          },
+          "minStar": {
+            "description": "Inclusive difficulty-star lower bound.",
+            "$ref": "#/components/schemas/DifficultyStar"
+          },
+          "maxStar": {
+            "maximum": 3.4028235E+38,
+            "minimum": 0,
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Exclusive upper bound. Omit for an unbounded range.",
+            "format": "float"
+          },
+          "requiredPassCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Number of qualifying ranked maps to pass.",
+            "format": "uint32"
+          },
+          "categoryFilter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Optional category filter. Defaults to all maps in the pool.",
+                "$ref": "#/components/schemas/CategoryFilter"
+              }
+            ]
+          },
+          "perPassXp": {
+            "maximum": 3.4028235E+38,
+            "minimum": 0,
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Optional XP per qualifying map pass, including while prerequisites are unmet.",
+            "format": "float"
+          }
+        }
+      },
+      "RequirementMilestone": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Milestone"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "An achievement earned by satisfying its prerequisite groups."
+      },
+      "RequirementProgress": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/RequirementProgressPass"
+          },
+          {
+            "$ref": "#/components/schemas/RequirementProgressXpThreshold"
+          },
+          {
+            "$ref": "#/components/schemas/RequirementProgressMilestone"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "Pass": "#/components/schemas/RequirementProgressPass",
+            "XpThreshold": "#/components/schemas/RequirementProgressXpThreshold",
+            "Milestone": "#/components/schemas/RequirementProgressMilestone"
+          }
+        }
+      },
+      "RequirementProgressMilestone": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Milestone"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "RequirementProgressPass": {
+        "required": [
+          "passCount",
+          "requiredPassCount",
+          "totalMapCount",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Pass"
+            ],
+            "type": "string"
+          },
+          "passCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "requiredPassCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "uint32"
+          },
+          "totalMapCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RequirementProgressXpThreshold": {
+        "required": [
+          "currentXp",
+          "requiredXp",
+          "requiredXpCategoryId",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "XpThreshold"
+            ],
+            "type": "string"
+          },
+          "currentXp": {
+            "$ref": "#/components/schemas/Xp"
+          },
+          "requiredXp": {
+            "$ref": "#/components/schemas/Xp"
+          },
+          "requiredXpCategoryId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RequirementRankedMapList": {
+        "required": [
+          "requiredPassCount",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "RankedMapList"
+            ],
+            "type": "string"
+          },
+          "requiredPassCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Number of qualifying ranked maps to pass.",
+            "format": "uint32"
+          },
+          "categoryFilter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Optional category filter. Defaults to all maps in the pool.",
+                "$ref": "#/components/schemas/CategoryFilter"
+              }
+            ]
+          },
+          "perPassXp": {
+            "maximum": 3.4028235E+38,
+            "minimum": 0,
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Optional XP per qualifying map pass, including while prerequisites are unmet.",
+            "format": "float"
+          }
+        }
+      },
+      "RequirementXpThreshold": {
+        "required": [
+          "requiredXp",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "XpThreshold"
+            ],
+            "type": "string"
+          },
+          "requiredXp": {
+            "description": "XP needed to earn the achievement.",
+            "$ref": "#/components/schemas/Xp"
+          },
+          "requiredXpCategoryId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Category balance to check. Omit to check the context balance.",
+            "format": "int32"
+          }
+        }
+      },
       "Sample": {
         "required": [
           "x",
@@ -13776,6 +16546,60 @@
               "string"
             ],
             "format": "double"
+          }
+        }
+      },
+      "SaveAchievement": {
+        "required": [
+          "info",
+          "requirement"
+        ],
+        "type": "object",
+        "properties": {
+          "info": {
+            "description": "Display name and color.",
+            "$ref": "#/components/schemas/AchievementInfo"
+          },
+          "requirement": {
+            "description": "Completion requirement. Update requests retain the existing requirement type.",
+            "$ref": "#/components/schemas/Requirement"
+          },
+          "discordBindings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Optional Discord integration settings. Omit or set to null to clear the bindings.",
+                "$ref": "#/components/schemas/DiscordBindings"
+              }
+            ]
+          },
+          "hideUntilEarned": {
+            "type": "boolean",
+            "description": "Reveal this achievement to a player after they earn it. Defaults to false.",
+            "default": false
+          },
+          "completionReward": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Optional XP reward while the achievement is earned.",
+                "$ref": "#/components/schemas/CompletionXpReward"
+              }
+            ]
+          },
+          "prerequisiteGroups": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AchievementPrerequisiteGroup"
+            },
+            "description": "Every group must be satisfied. Omit for an achievement with no prerequisites."
           }
         }
       },
@@ -13825,14 +16649,11 @@
             "type": "string"
           },
           "beatLeaderScoreId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BeatLeaderScoreId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "id": {
             "$ref": "#/components/schemas/ScoreId"
@@ -13928,13 +16749,6 @@
       "ScoreId": {
         "type": "integer",
         "format": "int32"
-      },
-      "ScoreSaberId": {
-        "examples": [
-          "12345678901234567"
-        ],
-        "type": "string",
-        "format": "int64"
       },
       "ScoreSaberScoreId": {
         "type": "integer",
@@ -14062,6 +16876,21 @@
           }
         }
       },
+      "Selection": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "description": "Ordered profile items. An empty list hides all optional items."
+          }
+        }
+      },
       "Settings": {
         "required": [
           "difficultyCurve",
@@ -14108,14 +16937,11 @@
             "format": "int32"
           },
           "categoryId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CategoryId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "points": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
@@ -14161,13 +16987,12 @@
             "$ref": "#/components/schemas/SongHash"
           },
           "key": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BeatSaverKey"
-              }
+            "examples": [
+              "a3c3"
+            ],
+            "type": [
+              "null",
+              "string"
             ]
           },
           "uploadedAt": {
@@ -14202,24 +17027,20 @@
             "format": "int64"
           },
           "blLeaderboardId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BLLeaderboardId"
-              }
+            "examples": [
+              "a3c391"
+            ],
+            "type": [
+              "null",
+              "string"
             ]
           },
           "ssLeaderboardId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SSLeaderboardId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "difficulty": {
             "$ref": "#/components/schemas/EDifficulty"
@@ -14477,17 +17298,6 @@
           }
         }
       },
-      "SSLeaderboardId": {
-        "type": "integer",
-        "format": "int32"
-      },
-      "SteamId": {
-        "examples": [
-          "12345678901234567"
-        ],
-        "type": "string",
-        "format": "int64"
-      },
       "Thread": {
         "required": [
           "id",
@@ -14511,15 +17321,12 @@
             "$ref": "#/components/schemas/ContextId"
           },
           "authorId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Original thread creator. Absent for imports or when the player was deleted.",
-                "$ref": "#/components/schemas/PlayerId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Original thread creator. Absent for imports or when the player was deleted.",
+            "format": "int32"
           },
           "createdAt": {
             "type": "string",
@@ -14527,15 +17334,14 @@
             "format": "date-time"
           },
           "rankedMapId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Current ranked map, absent before acceptance or after that map is deleted.",
-                "$ref": "#/components/schemas/RankedMapId"
-              }
-            ]
+            "examples": [
+              "123456789"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Current ranked map, absent before acceptance or after that map is deleted."
           },
           "boostCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -14715,15 +17521,12 @@
             "$ref": "#/components/schemas/ContextId"
           },
           "authorId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Original thread creator. Absent for imports or when the player was deleted.",
-                "$ref": "#/components/schemas/PlayerId"
-              }
-            ]
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Original thread creator. Absent for imports or when the player was deleted.",
+            "format": "int32"
           },
           "createdAt": {
             "type": "string",
@@ -14731,15 +17534,14 @@
             "format": "date-time"
           },
           "rankedMapId": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Current ranked map. Absent for a new ranking or when the ranked map was deleted.",
-                "$ref": "#/components/schemas/RankedMapId"
-              }
-            ]
+            "examples": [
+              "123456789"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Current ranked map. Absent for a new ranking or when the ranked map was deleted."
           },
           "boostCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -14809,7 +17611,56 @@
         },
         "description": "A queued thread with map previews, submitted proposal metadata and vote counts.\nFull definitions and individual votes are omitted."
       },
+      "TrophiesData": {
+        "type": "object",
+        "properties": {
+          "plastic": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "silver": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "gold": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "diamond": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "ruby": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "UpdateCategory": {
+        "required": [
+          "name",
+          "description"
+        ],
         "type": "object",
         "properties": {
           "name": {
@@ -14854,6 +17705,32 @@
           },
           "policy": {
             "$ref": "#/components/schemas/Policy"
+          }
+        }
+      },
+      "Visible": {
+        "required": [
+          "achievement",
+          "isEarned",
+          "requirement",
+          "unsatisfiedPrerequisiteGroups"
+        ],
+        "type": "object",
+        "properties": {
+          "achievement": {
+            "$ref": "#/components/schemas/CheckpointAchievement"
+          },
+          "isEarned": {
+            "type": "boolean"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/RequirementProgress"
+          },
+          "unsatisfiedPrerequisiteGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrerequisiteProgress"
+            }
           }
         }
       },
@@ -15038,14 +17915,36 @@
             "format": "int32"
           },
           "averageHeadPosition": {
-            "oneOf": [
-              {
-                "type": "null"
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "x": {
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+                "type": [
+                  "number",
+                  "string"
+                ],
+                "format": "float"
               },
-              {
-                "$ref": "#/components/schemas/AverageHeadPosition"
+              "y": {
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+                "type": [
+                  "number",
+                  "string"
+                ],
+                "format": "float"
+              },
+              "z": {
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+                "type": [
+                  "number",
+                  "string"
+                ],
+                "format": "float"
               }
-            ]
+            }
           }
         }
       },
@@ -15079,7 +17978,7 @@
   "tags": [
     {
       "name": "Achievements",
-      "description": "Endpoints for accessing achievements."
+      "description": "Achievements visible to the viewer."
     },
     {
       "name": "Achievements.Playlists",
@@ -15094,16 +17993,28 @@
       "description": "Endpoints for accessing categories in the server."
     },
     {
+      "name": "Context.AchievementLines",
+      "description": "Ordered checkpoints for displaying achievement progress."
+    },
+    {
+      "name": "Context.AchievementProfiles",
+      "description": "Main lines and personal achievement displays."
+    },
+    {
       "name": "Context.Achievements",
-      "description": "Endpoints for managing achievements within a context."
+      "description": "Achievements within a context."
+    },
+    {
+      "name": "Context.Categories",
+      "description": "Endpoints for managing categories in a context."
     },
     {
       "name": "Context.MapRequests",
       "description": "Thread-based ranking and unranking requests, immutable proposals, votes and boosts."
     },
     {
-      "name": "Context.Members.AchievementStats",
-      "description": "Endpoints for accessing context member achievement statistics"
+      "name": "Context.Members.AchievementProgress",
+      "description": "Member progress through achievement lines."
     },
     {
       "name": "Context.Members.ContextStats",
@@ -15127,7 +18038,7 @@
     },
     {
       "name": "Guilds.Categories",
-      "description": "Endpoints for managing guild categories by guild id."
+      "description": "Endpoints for listing categories across a guild."
     },
     {
       "name": "Guilds.Members",

@@ -14,7 +14,14 @@ public static class AuthorizationExtensions
     extension(RouteHandlerBuilder builder)
     {
         public RouteHandlerBuilder WithOptionalAuthentication() => builder
-            .RequireAuthorization(AuthConstants.OptionalAuthenticationPolicy);
+            .RequireAuthorization(AuthConstants.OptionalAuthenticationPolicy)
+            .WithNoStore();
+
+        public RouteHandlerBuilder WithNoStore() => builder.AddEndpointFilter(static (context, next) =>
+        {
+            context.HttpContext.Response.Headers.CacheControl = "private, no-store";
+            return next(context);
+        });
 
         public RouteHandlerBuilder RequireSession() => builder
             .RequireAuthorization(AuthConstants.SessionPolicy);

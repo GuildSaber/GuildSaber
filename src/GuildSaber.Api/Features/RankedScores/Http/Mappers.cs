@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using GuildSaber.Api.Features.Players.Http;
 using GuildSaber.Api.Features.RankedMaps.Http;
 using GuildSaber.Api.Features.Scores.Http;
+using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.RankedScores;
 
 namespace GuildSaber.Api.Features.RankedScores.Http;
@@ -17,10 +18,11 @@ public static class RankedScoreMappers
     );
 
     public static Expression<Func<RankedScore, RankedScoreResponses.RankedScoreWithRankedMap>>
-        MapRankedScoreWithRankedMapExpression => rankedScore => new RankedScoreResponses.RankedScoreWithRankedMap(
-        rankedScore.Map(),
-        rankedScore.RankedMap.Map()
-    );
+        MapRankedScoreWithRankedMapExpression(Expression<Func<Achievement, bool>> visible) => rankedScore
+        => new RankedScoreResponses.RankedScoreWithRankedMap(
+            rankedScore.Map(),
+            RankedMapMappers.MapVisibleRankedMapExpression(visible).Invoke(rankedScore.RankedMap)
+        );
 
     [Expandable(nameof(MapRankedScoreExpression))]
     public static RankedScoreResponses.RankedScore Map(this RankedScore self)

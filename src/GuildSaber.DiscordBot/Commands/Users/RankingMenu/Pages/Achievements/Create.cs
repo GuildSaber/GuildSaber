@@ -30,18 +30,27 @@ public partial class UserModuleSlash
     public async Task StartRankingAchievementAsync(
         ContextId contextId, int categoryFilter, int page, int categoryPage, string[] values)
     {
-        if (ChangeRankingAchievementType(values[0], new Requirement.DiffStar(0, 1)) is not { } rule)
+        if (ChangeRankingAchievementType(values[0], new Requirement.DiffStar(default, 1)) is not { } rule)
         {
             await RespondAsync("Choose an available achievement type.", ephemeral: true);
             return;
         }
 
+        if (categoryFilter > 0)
+            rule = rule switch
+            {
+                Requirement.Pass pass => pass with
+                {
+                    CategoryFilter = new CategoryFilter.AnySelected([new CategoryId(categoryFilter)])
+                },
+                Requirement.XpThreshold xp => xp with { RequiredXpCategoryId = new CategoryId(categoryFilter) },
+                _ => rule
+            };
+
         var sessionId = Guid.NewGuid().ToString("N");
         await StoreRankingAchievementEditorAsync(sessionId, new RankingAchievementEditor(
             Context.User.DiscordId, contextId, null,
-            new Definition(Name: "", Color: unchecked((int)0xFFFFFFFF),
-                CategoryId: categoryFilter > 0 ? new CategoryId(categoryFilter) : null, RoleId: null,
-                ProgressionOrder: null, IsLocking: false, UnlockXp: default, Requirement: rule),
+            new SaveAchievement(new AchievementInfo("", unchecked((int)0xFFFFFFFF)), rule),
             new RankingAchievementNavigation(categoryFilter, page, categoryPage)));
         await ShowRankingAchievementAppearanceAsync(contextId, sessionId);
     }
@@ -61,24 +70,46 @@ public partial class UserModuleSlash
 
         await UpdateRankingAchievementEditorAsync(contextId, sessionId, request =>
             ChangeRankingAchievementType(values[0], request.Requirement) is { } rule
-                ? request with { Requirement = rule }
-                : Failure<Definition>("Choose an available achievement type."));
+                ? request with
+                {
+                    Requirement = (rule, request.Requirement) switch
+                    {
+                        (Requirement.Pass next, Requirement.Pass previous) => next with
+                        {
+                            CategoryFilter = previous.CategoryFilter, PerPassXp = previous.PerPassXp
+                        },
+                        _ => rule
+                    }
+                }
+                : Failure<SaveAchievement>("Choose an available achievement type."));
     }
 
     private static Requirement? ChangeRankingAchievementType(string kind, Requirement current) => kind switch
     {
-        "RankedMapList" => new Requirement.RankedMapList(current.RequiredPassCount),
+        "RankedMapList" => new Requirement.RankedMapList(current switch
+        {
+            Requirement.DiffStar difficulty => difficulty.RequiredPassCount,
+            Requirement.AccStar accuracy => accuracy.RequiredPassCount,
+            Requirement.RankedMapList list => list.RequiredPassCount,
+            _ => 1
+        }),
+        "XpThreshold" => current is Requirement.XpThreshold ? current : new Requirement.XpThreshold(default),
+        "Milestone" => new Requirement.Milestone(),
         "DiffStar" => current switch
         {
             Requirement.DiffStar => current,
-            Requirement.AccStar acc => new Requirement.DiffStar(acc.MinStar, acc.RequiredPassCount, acc.MaxStar),
-            Requirement.RankedMapList list => new Requirement.DiffStar(0, list.RequiredPassCount)
+            Requirement.AccStar acc => new Requirement.DiffStar(DifficultyStar.CreateUnsafe(acc.MinStar),
+                acc.RequiredPassCount, acc.MaxStar is { } max ? DifficultyStar.CreateUnsafe(max) : null),
+            Requirement.RankedMapList list => new Requirement.DiffStar(default, list.RequiredPassCount),
+            _ => new Requirement.DiffStar(default, 1)
         },
         "AccStar" => current switch
         {
             Requirement.AccStar => current,
-            Requirement.DiffStar diff => new Requirement.AccStar(diff.MinStar, diff.RequiredPassCount, diff.MaxStar),
-            Requirement.RankedMapList list => new Requirement.AccStar(0, list.RequiredPassCount)
+            Requirement.DiffStar diff => new Requirement.AccStar(AccuracyStar.CreateUnsafe(diff.MinStar),
+                diff.RequiredPassCount, diff.MaxStar is { } max ? AccuracyStar.CreateUnsafe(max) : null),
+            Requirement.RankedMapList list => new Requirement.AccStar(default, list.RequiredPassCount),
+            _ => new Requirement.AccStar(default, 1)
         },
         _ => null
     };
@@ -104,6 +135,10 @@ internal static class RankingAchievementCreationView
         new("Accuracy stars", "AccStar", "Pass ranked maps within an accuracy-star range.",
             isDefault: selected is Requirement.AccStar),
         new("Map list", "RankedMapList", "Pass maps associated through ranked-map proposals.",
-            isDefault: selected is Requirement.RankedMapList)
+            isDefault: selected is Requirement.RankedMapList),
+        new("XP threshold", "XpThreshold", "Reach a context or category XP threshold.",
+            isDefault: selected is Requirement.XpThreshold),
+        new("Milestone", "Milestone", "Earn the required achievements.",
+            isDefault: selected is Requirement.Milestone)
     ];
 }

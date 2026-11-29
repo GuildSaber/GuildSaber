@@ -2,10 +2,12 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
-using CP_SDK_BS.UI;
 using CP_SDK.UI.Components;
 using CP_SDK.XUI;
+using CP_SDK_BS.UI;
+using GuildSaber.CSharpClient.Routes.Guilds.Achievements.Playlists;
 using GuildSaber.Mod.Features.GuildSaber.Runtime;
 using GuildSaber.Mod.Features.PlaylistDownloader.UI.Components;
 using GuildSaber.Mod.Helpers;
@@ -14,27 +16,29 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using Zenject;
-using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementResponses;
+using static GuildSaber.Api.Features.Guilds.Achievements.Lines.Http.AchievementLineResponses;
 using static GuildSaber.Api.Features.Guilds.Achievements.Playlists.Http.PlaylistRequests;
 
 namespace GuildSaber.Mod.Features.PlaylistDownloader.UI;
 
 public class PlaylistDownloaderViewController : ViewController<PlaylistDownloaderViewController>
 {
-    private readonly List<CategoryView> _categoryViews = [];
     [Inject] private readonly GuildSaberManager _guildSaberManager = null!;
+    private readonly List<LineView> _lineViews = [];
     [Inject] private readonly PlaylistDownloader _playlistDownloader = null!;
-
-    private XUIVLayout _categoriesListLayout = null!;
     private XUISecondaryButton _deleteAllButton = null!;
     private XUISecondaryButton _downloadAllButton = null!;
     private XUIText _guildNameText = null!;
+    private CancellationTokenSource? _lineLoad;
+    private Line[] _lines = [];
+
+    private XUIVLayout _linesListLayout = null!;
+    private ContextId? _loadedContextId;
     private XUITextSegmentedControl _playlistType = null!;
     private XUISlider _rangeDownloadMaxSlider = null!;
     private XUISlider _rangeDownloadMinSlider = null!;
     private XUIToggle _rangeDownloadToggle = null!;
     private XUIText _uniquePlaylistDownloadedText = null!;
-
 
     private PlaylistFilter SelectedPlaylistFilter => _playlistType.Element.GetActiveText() switch
     {
@@ -55,10 +59,10 @@ public class PlaylistDownloaderViewController : ViewController<PlaylistDownloade
                             .Bind(ref _deleteAllButton)
                             .SetWidth(20)
                             .SetHeight(6)
-                            .OnClick(DeleteGuildsPlaylists)
+                            .OnClick(DeleteContextPlaylists)
                     ).SetBackground(true, Color.black.WithAlpha(0.80f)),
                     XUIVLayout.Make(
-                            XUIText.Make("Download or update [Insert guild name] playlists:")
+                            XUIText.Make(string.Empty)
                                 .Bind(ref _guildNameText),
                             XUIHLayout.Make(
                                 XUIText.Make("Range download:"),
@@ -67,7 +71,7 @@ public class PlaylistDownloaderViewController : ViewController<PlaylistDownloade
                                     .Bind(ref _rangeDownloadToggle)
                             ),
                             XUIHLayout.Make(
-                                XUIText.Make("Minimum level:"),
+                                XUIText.Make("First checkpoint:"),
                                 XUISlider.Make()
                                     .OnValueChanged(RangeDownloadValueChanged)
                                     .SetInteger(true)
@@ -76,7 +80,7 @@ public class PlaylistDownloaderViewController : ViewController<PlaylistDownloade
                                     .Bind(ref _rangeDownloadMinSlider)
                             ),
                             XUIHLayout.Make(
-                                XUIText.Make("Maximum level:"),
+                                XUIText.Make("Last checkpoint:"),
                                 XUISlider.Make()
                                     .OnValueChanged(RangeDownloadValueChanged)
                                     .SetInteger(true)
@@ -119,7 +123,7 @@ public class PlaylistDownloaderViewController : ViewController<PlaylistDownloade
                     XUIVLayout.Make()
                         .SetWidth(48)
                         .SetBackground(true, Color.black.WithAlpha(0.8f))
-                        .Bind(ref _categoriesListLayout)
+                        .Bind(ref _linesListLayout)
                         .OnReady(x => x.CSizeFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained)
                 ).SetPadding(0))
             .SetSpacing(2)
@@ -130,57 +134,67 @@ public class PlaylistDownloaderViewController : ViewController<PlaylistDownloade
         _playlistDownloader.EventPlaylistsDownloadCompleted += DownloadFinished;
     }
 
-    protected override void OnViewActivation()
+    protected override async void OnViewActivation()
     {
+        _lineLoad?.Cancel();
+        _loadedContextId = null;
+        _lineViews.ForEach(x => x.SetActive(false));
+        SetDownloadControls(false);
         if (_guildSaberManager.State is not GuildSaberRuntimeState.Ready(var snapshot)) return;
 
-        var currentGuild = snapshot.CurrentGuildExtended;
-        var guildName = currentGuild.Guild.Info.Name;
-        var achievements = snapshot.AchievementStats;
-        var categories = currentGuild.Categories;
+        using var load = new CancellationTokenSource();
+        _lineLoad = load;
+        var contextId = snapshot.CurrentContextId;
+        _guildNameText.SetText($"Download or update {snapshot.GuildContextName} playlists");
 
-        _guildNameText.SetText($"Download or update {guildName} playlists:");
-
-        var orderedProgressions = achievements
-            .Select(x => x.Achievement.Progression)
-            .OfType<AchievementProgression.Ordered>()
-            .ToArray();
-
-        float minAchievementOrder = orderedProgressions.Length == 0
-            ? 0
-            : orderedProgressions.Min(x => x.Order);
-        float maxAchievementOrder = orderedProgressions.Length == 0
-            ? 0
-            : orderedProgressions.Max(x => x.Order);
-
-        _rangeDownloadMinSlider
-            .SetMinValue(minAchievementOrder)
-            .SetMaxValue(maxAchievementOrder)
-            .SetValue(minAchievementOrder);
-
-        _rangeDownloadMaxSlider
-            .SetMinValue(minAchievementOrder)
-            .SetMaxValue(maxAchievementOrder)
-            .SetValue(maxAchievementOrder);
-
-        _categoryViews.ForEach(x => x.SetActive(false));
-
-        for (var i = 0; i < categories.Length; i++)
+        try
         {
-            if (i >= _categoryViews.Count)
+            var lines = await _playlistDownloader.GetLinesAsync(contextId, load.Token);
+            if (load.IsCancellationRequested || _guildSaberManager.State is not
+                                                 GuildSaberRuntimeState.Ready(var current)
+                                             || current.CurrentContextId != contextId) return;
+
+            _lines = lines;
+            var downloadable = lines.Where(line => line.Checkpoints.OfType<Checkpoint.Visible>()
+                .Any(x => PlaylistUtilities.HasPlaylist(x.Achievement))).ToArray();
+            var lastCheckpoint = downloadable.Select(x => x.Checkpoints.Length).DefaultIfEmpty(1).Max();
+            _rangeDownloadMaxSlider.SetMaxValue(lastCheckpoint).SetMinValue(1).SetValue(lastCheckpoint, false);
+            _rangeDownloadMinSlider.SetMaxValue(lastCheckpoint).SetMinValue(1).SetValue(1, false);
+
+            for (var i = 0; i < downloadable.Length; i++)
             {
-                var categoryView = CategoryView.Make(DownloadCategoryClicked);
-                categoryView.BuildUI(_categoriesListLayout.Element.transform);
-                _categoryViews.Add(categoryView);
+                if (i >= _lineViews.Count)
+                {
+                    var lineView = LineView.Make(lineId => DownloadClicked(lineId));
+                    lineView.BuildUI(_linesListLayout.Element.transform);
+                    _lineViews.Add(lineView);
+                }
+
+                var line = downloadable[i];
+                _lineViews[i].SetData(line.Id, line.Name);
+                _lineViews[i].SetActive(true);
             }
 
-            var category = categories[i];
-            _categoryViews[i].SetData(category.Info.Name, category.Id);
-            _categoryViews[i].SetActive(true);
+            _loadedContextId = contextId;
+            SetDownloadControls(!_playlistDownloader.IsDownloading);
+        }
+        catch (OperationCanceledException) when (load.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            if (!load.IsCancellationRequested)
+            {
+                _deleteAllButton.SetInteractable(true);
+                ShowMessageModal($"Failed to load achievement lines:\n{exception.Message}");
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_lineLoad, load))
+                _lineLoad = null;
         }
     }
 
-    private void DeleteGuildsPlaylists()
+    private void DeleteContextPlaylists()
     {
         if (_guildSaberManager.State is not GuildSaberRuntimeState.Ready(var snapshot))
         {
@@ -188,8 +202,9 @@ public class PlaylistDownloaderViewController : ViewController<PlaylistDownloade
             return;
         }
 
-        var guildPlaylistsPath = _playlistDownloader.GetGuildPlaylistsPath(snapshot.CurrentGuildExtended.Guild);
-        if (!Directory.Exists(guildPlaylistsPath))
+        var contextPlaylistsPath = _playlistDownloader.GetContextPlaylistsPath(snapshot.CurrentGuildExtended.Guild,
+            snapshot.CurrentContext);
+        if (!Directory.Exists(contextPlaylistsPath))
         {
             ShowMessageModal("Nothing to delete");
             return;
@@ -197,7 +212,7 @@ public class PlaylistDownloaderViewController : ViewController<PlaylistDownloade
 
         try
         {
-            Directory.Delete(guildPlaylistsPath, true);
+            Directory.Delete(contextPlaylistsPath, true);
         }
         catch (Exception ex)
         {
@@ -225,10 +240,10 @@ public class PlaylistDownloaderViewController : ViewController<PlaylistDownloade
         _rangeDownloadMaxSlider.SetValue(minValue, false);
     }
 
-    private void UniquePlaylistsDownloadFinished(string category, string achievementName, bool success)
+    private void UniquePlaylistsDownloadFinished(string groupName, string achievementName, bool success)
         => _uniquePlaylistDownloadedText.SetText(success
-            ? $"{category}: {achievementName} successfully downloaded"
-            : $"{category}: {achievementName} failed");
+            ? $"{groupName}: {achievementName} successfully downloaded"
+            : $"{groupName}: {achievementName} failed");
 
     private void DownloadFinished(int successCount, int failCount)
     {
@@ -241,33 +256,21 @@ public class PlaylistDownloaderViewController : ViewController<PlaylistDownloade
                  $"Failed to download {failCount} playlist{(failCount == 1 ? "" : "s")}"
         };
 
-        _downloadAllButton.SetInteractable(true);
-        _categoryViews.ForEach(x => x.SetInteractable(true));
-        _deleteAllButton.SetInteractable(true);
+        SetDownloadControls(_loadedContextId is not null);
 
         ShowMessageModal(message, TaskFinished);
     }
 
-    private void DownloadAllClicked()
-    {
-        if (_rangeDownloadToggle.Element.GetValue())
-            Download(_playlistDownloader.DownloadPlaylistsAsync(
-                (int)_rangeDownloadMinSlider.Element.GetValue(),
-                (int)_rangeDownloadMaxSlider.Element.GetValue(),
-                null, SelectedPlaylistFilter));
-        else
-            Download(_playlistDownloader.DownloadPlaylistsAsync(SelectedPlaylistFilter));
-    }
+    private void DownloadAllClicked() => DownloadClicked(null);
 
-    private void DownloadCategoryClicked(CategoryId categoryId)
+    private void DownloadClicked(AchievementLineId? lineId)
     {
-        if (_rangeDownloadToggle.Element.GetValue())
-            Download(_playlistDownloader.DownloadPlaylistsAsync(
-                (int)_rangeDownloadMinSlider.Element.GetValue(),
-                (int)_rangeDownloadMaxSlider.Element.GetValue(),
-                categoryId, SelectedPlaylistFilter));
-        else
-            Download(_playlistDownloader.DownloadPlaylistsAsync(categoryId, SelectedPlaylistFilter));
+        if (_loadedContextId is not { } contextId) return;
+
+        var useRange = _rangeDownloadToggle.Element.GetValue();
+        Download(_playlistDownloader.DownloadPlaylistsAsync(contextId, _lines, SelectedPlaylistFilter, lineId,
+            useRange ? (int)_rangeDownloadMinSlider.Element.GetValue() : 1,
+            useRange ? (int)_rangeDownloadMaxSlider.Element.GetValue() : null));
     }
 
     private async void Download(Task task)
@@ -287,7 +290,7 @@ public class PlaylistDownloaderViewController : ViewController<PlaylistDownloade
     private void SetDownloadControls(bool interactable)
     {
         _downloadAllButton.SetInteractable(interactable);
-        _categoryViews.ForEach(x => x.SetInteractable(interactable));
+        _lineViews.ForEach(x => x.SetInteractable(interactable));
         _deleteAllButton.SetInteractable(interactable);
     }
 

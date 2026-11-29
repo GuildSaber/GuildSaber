@@ -47,7 +47,7 @@ public sealed class MapPointCurvePipeline(
             && await db.ContextMembers.AnyAsync(x => x.ContextId == context.Id && x.PlayerId == playerId, token))
         {
             // Cascading deletion may have removed the previous selected pass before recalculation could compare it.
-            await achievements.ExecuteAsync(playerId, context.GuildId, context.Id, pointId, token);
+            await achievements.ExecuteAsync(playerId, context.GuildId, context.Id, token);
             db.ChangeTracker.Clear();
         }
 
@@ -107,7 +107,7 @@ public sealed class MapPointCurvePipeline(
                         continue;
 
                     // Point-wide settings jobs refresh achievements once in their final member pass.
-                    await achievements.ExecuteAsync(player, context.GuildId, context.Id, pointId, token);
+                    await achievements.ExecuteAsync(player, context.GuildId, context.Id, token);
                     db.ChangeTracker.Clear();
                 }
 

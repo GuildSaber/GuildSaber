@@ -4,34 +4,41 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 
-public class RankedMapListAchievement(
-    Achievement.AchievementId id,
-    GuildId guildId,
+public sealed class RankedMapListAchievement(
+    AchievementId id,
     ContextId contextId,
-    CategoryId? categoryId,
     AchievementInfo info,
     AchievementDiscordBindings discordBindings,
-    uint? progressionOrder,
-    bool isLocking,
-    Xp unlockXp,
+    Xp completionXp,
     uint requiredPassCount
-) : Achievement(id, guildId, contextId, categoryId, info, discordBindings, progressionOrder, isLocking, unlockXp)
+) : PassAchievement(id, contextId, info, discordBindings, completionXp, requiredPassCount)
 {
     // Required by EFCore.
     private RankedMapListAchievement()
-        : this(default, default, default, null, default, default, 0, false, default, 0) { }
+        : this(default, default, default, default, default, 0) { }
 
-    public uint RequiredPassCount { get; set; } = requiredPassCount;
     public IList<RankedMap> RankedMaps { get; set; } = [];
 }
 
 public class RankedMapListAchievementConfiguration : IEntityTypeConfiguration<RankedMapListAchievement>
 {
-    public void Configure(EntityTypeBuilder<RankedMapListAchievement> builder)
+    private sealed class AchievementRankedMap
     {
-        builder.HasBaseType<Achievement>();
-
-        builder.HasMany(x => x.RankedMaps)
-            .WithMany(x => x.Achievements);
+        public ContextId ContextId { get; init; }
+        public AchievementId AchievementId { get; init; }
+        public RankedMapId RankedMapId { get; init; }
     }
+
+    public void Configure(EntityTypeBuilder<RankedMapListAchievement> builder)
+        => builder.HasMany(x => x.RankedMaps)
+            .WithMany(x => x.Achievements)
+            .UsingEntity<AchievementRankedMap>(
+                "AchievementRankedMaps",
+                join => join.HasOne<RankedMap>().WithMany()
+                    .HasForeignKey(x => new { x.ContextId, x.RankedMapId })
+                    .HasPrincipalKey(x => new { x.ContextId, x.Id }),
+                join => join.HasOne<RankedMapListAchievement>().WithMany()
+                    .HasForeignKey(x => new { x.ContextId, x.AchievementId })
+                    .HasPrincipalKey(x => new { x.ContextId, x.Id }),
+                join => join.HasKey(x => new { x.ContextId, x.AchievementId, x.RankedMapId }));
 }

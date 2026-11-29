@@ -1,20 +1,22 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
+using System.Threading.RateLimiting;
 using CSharpFunctionalExtensions;
 using Discord;
 using Discord.Interactions;
 using Discord.Net;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
-using GuildSaber.Api.Features.Guilds.Categories.Http;
-using GuildSaber.Api.Features.Guilds.Members.AchievementStats.Http;
+using GuildSaber.Api.Features.Guilds.Achievements.Lines.Http;
+using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Api.Features.Guilds.Members.ContextStats.Http;
 using GuildSaber.Api.Features.Players.Http;
 using GuildSaber.Api.Features.RankedMaps.Http;
 using GuildSaber.Api.Shared;
 using GuildSaber.Common.Helpers;
 using GuildSaber.Common.Result;
+using GuildSaber.CSharpClient;
 using GuildSaber.Database.Models.DiscordBot.FlexHistories;
-using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.StrongTypes;
 using GuildSaber.DiscordBot.Core.AutocompleteHandlers;
@@ -31,46 +33,78 @@ namespace GuildSaber.DiscordBot.Commands.Users;
 
 public partial class UserModuleSlash
 {
+    private static readonly PartitionedRateLimiter<(PlayerId PlayerId, ContextId ContextId)> _flexLimiter =
+        PartitionedRateLimiter
+            .Create<(PlayerId PlayerId, ContextId ContextId), (PlayerId PlayerId, ContextId ContextId)>(static key
+                => RateLimitPartition.GetConcurrencyLimiter(key, static _ => new ConcurrencyLimiterOptions
+                {
+                    PermitLimit = 1,
+                    QueueLimit = 0
+                }));
+
     [SlashCommand("flex", "Show off your progress and claim roles!")]
     public async Task Flex([Autocomplete<ContextAutocompleteHandler>] ContextId contextId)
     {
         var client = Client.Value;
 
-        var (player, guildId) = await (
+        var (player, guild) = await (
                 DeferAsync(),
                 GetPlayerAsync().AsTask(),
-                GetGuildIdAsync().AsTask())
+                GetGuildExtendedAsync().AsTask())
             .WhenAll();
+        if (!guild.Contexts.Any(x => x.Id == contextId))
+        {
+            await FollowupAsync("That context is unavailable in this server.");
+            return;
+        }
 
-        var (achievementStats, categories, contextStats) = await (
-                client.AchievementStats.GetByPlayerIdAsync(player.Id, contextId).Unwrap(),
-                client.Categories.GetAllByGuildIdAsync(guildId).Unwrap(),
+        using var lease = _flexLimiter.AttemptAcquire((player.Id, contextId));
+        if (!lease.IsAcquired)
+        {
+            await FollowupAsync("You already have a flex running in this context.", ephemeral: true);
+            return;
+        }
+
+        using var publicClient = GuildSaberClient.GetNonAuthenticatedClient(Services);
+        var guildId = guild.Guild.Id;
+        var (lineCatalog, discordProgress, definitions, categories, contextStats) = await (
+                client.Achievements.GetLinesWithCheckpointsAsync(contextId).Unwrap(),
+                client.AchievementStats.GetDiscordProgressAtMeAsync(contextId).Unwrap(),
+                publicClient.Achievements.GetByContextIdAsync(contextId).Unwrap(),
+                client.Categories.GetAllByContextIdAsync(contextId).Unwrap(),
                 client.ContextStats.GetByPlayerIdAsync(player.Id, contextId).Unwrap())
             .WhenAll();
+        if (discordProgress is null || contextStats is null)
+            throw new InteractionHandler.CurrentPlayerDidNotJoinGuildContextException();
 
         var previousFlexHistory = await DbContext.FlexHistories
             .Include(x => x.PointStats)
-            .Include(x => x.AchievementStats)
             .Where(x => x.PlayerId == player.Id && x.GuildId == guildId && x.ContextId == contextId)
             .OrderByDescending(x => x.Timestamp)
             .FirstOrDefaultAsync();
 
+        var earnedIds = discordProgress.Achievements.Where(x => x.IsEarned).Select(x => x.AchievementId).ToArray();
+        var mainLine = lineCatalog?.Lines.FirstOrDefault(x => x.Id == lineCatalog.MainLineId);
+        var mainCheckpoints = mainLine?.CheckpointIds ?? [];
         var flexHistory = FlexCommand.MakeNewFlexHistory(
             player.Id, guildId, contextId,
             DateTimeOffset.UtcNow,
-            achievementStats,
-            contextStats ?? throw new InteractionHandler.CurrentPlayerDidNotJoinGuildContextException()
+            discordProgress.MainCheckpointId,
+            earnedIds,
+            contextStats.Value
         );
 
-        DbContext.FlexHistories.Add(flexHistory);
-        await DbContext.SaveChangesAsync();
-
-        // Cleanup old flex histories, keeping only the 20 most recent ones per player/guild/context to prevent unbounded growth of the table.
-        await DbContext.FlexHistories
-            .Where(x => x.PlayerId == player.Id && x.GuildId == guildId && x.ContextId == contextId)
-            .OrderByDescending(x => x.Timestamp)
-            .Skip(20)
-            .ExecuteDeleteAsync();
+        var publicAchievements = (definitions ?? []).Where(x => !x.HideUntilEarned).ToDictionary(x => x.Id);
+        var unlockedIds = previousFlexHistory?.EarnedAchievementIds is { } previousEarnedIds
+            ? earnedIds.Except(previousEarnedIds).Where(publicAchievements.ContainsKey).ToHashSet()
+            : [];
+        var coverIds = mainCheckpoints.Where(unlockedIds.Contains).ToHashSet();
+        if (flexHistory.GlobalAchievementId is { } current && current != previousFlexHistory?.GlobalAchievementId &&
+            publicAchievements.ContainsKey(current))
+            coverIds.Add(current);
+        var covers = (await Task.WhenAll(coverIds.Select(async id =>
+                (Id: id, Uri: await FindProgressCoverAsync(client.Achievements.GetCoverUrl(id))))))
+            .ToDictionary(x => x.Id, x => x.Uri);
 
         var requestOptions = new PaginatedRequestOptions<RankedMapRequests.ERankedMapSorter>
         {
@@ -89,52 +123,54 @@ public partial class UserModuleSlash
             if (rankedMapWithScore.RankedScores.All(x => x.EditedAt < previousFlexHistory?.Timestamp))
                 break;
 
-            rankedMapsWithScores.Add(rankedMapWithScore);
+            var rankedMap = rankedMapWithScore.RankedMap;
+            rankedMapsWithScores.Add(rankedMapWithScore with
+            {
+                RankedMap = rankedMap with
+                {
+                    Achievements = rankedMap.Achievements.Where(x => publicAchievements.ContainsKey(x.Id)).ToArray()
+                }
+            });
         }
 
-        var flexComponent = FlexCommand.BuildFlexComponents(player, flexHistory, previousFlexHistory,
-            rankedMapsWithScores,
-            achievementStats.Select(x => x.Achievement).ToDictionary(x => x.Id),
+        var flexMessages = FlexCommand.BuildFlexComponents(player, flexHistory, previousFlexHistory,
+            mainLine, mainCheckpoints, unlockedIds, rankedMapsWithScores, publicAchievements,
             categories,
             contextStats.Value.SimplePointsWithRank
                 .Where(x => x.CategoryId == null)
                 .ToDictionary(x => x.PointId, x => x.Name), EmojiSettings.Value,
-            achievementId => Client.Value.Achievements.GetCoverUrl(achievementId)
+            id => covers.GetValueOrDefault(id)
         );
 
-        try
-        {
-            await FollowupAsync(components: flexComponent);
-        }
-        catch (HttpException httpException)
-            when (httpException.DiscordCode == DiscordErrorCode.InvalidFormBody)
-        {
-            // Component is too big, split it into multiple messages.
-            foreach (var component in flexComponent.Components)
-                await FollowupAsync(components: new ComponentBuilderV2([component]).Build());
-        }
+        foreach (var message in flexMessages)
+            try
+            {
+                await FollowupAsync(components: message, allowedMentions: AllowedMentions.None);
+            }
+            catch (HttpException httpException)
+                when (httpException.DiscordCode == DiscordErrorCode.InvalidFormBody)
+            {
+                foreach (var component in message.Components)
+                    await FollowupAsync(components: new ComponentBuilderV2([component]).Build(),
+                        allowedMentions: AllowedMentions.None);
+            }
 
-        var (achievementRoleIdsToAssign, achievementRoleIdsToRemove) = (
-            achievementStats
-                .Where(x => x.Achievement.CategoryId is null
-                            && x is
-                            {
-                                IsLocked: false, IsCompleted: true,
-                                Achievement.DiscordBindings.RoleId: not null
-                            })
-                .Select(x => (ulong)x.Achievement.DiscordBindings.RoleId!.Value)
-                .Distinct()
-                .ToArray(),
-            achievementStats.Where(x => x.Achievement.CategoryId is null
-                                        && x is
-                                        {
-                                            IsCompleted: false,
-                                            Achievement.DiscordBindings.RoleId: not null
-                                        })
-                .Select(x => (ulong)x.Achievement.DiscordBindings.RoleId!.Value)
-                .Distinct()
-                .ToArray()
-        );
+        DbContext.FlexHistories.Add(flexHistory);
+        await DbContext.SaveChangesAsync();
+
+        // Keep the 20 most recent flexes per player, guild and context.
+        await DbContext.FlexHistories
+            .Where(x => x.PlayerId == player.Id && x.GuildId == guildId && x.ContextId == contextId)
+            .OrderByDescending(x => x.Timestamp)
+            .Skip(20)
+            .ExecuteDeleteAsync();
+
+        var roleAchievements = discordProgress.Achievements.Where(x => x.DiscordRoleId is not null).ToArray();
+        var achievementRoleIdsToAssign = roleAchievements.Where(x => x.IsEarned)
+            .Select(x => (ulong)x.DiscordRoleId!.Value).Distinct().ToArray();
+        var achievementRoleIdsToRemove = roleAchievements
+            .Select(x => (ulong)x.DiscordRoleId!.Value)
+            .Except(achievementRoleIdsToAssign).ToArray();
 
         var user = await ((IGuild)Context.Guild).GetUserAsync(Context.User.Id);
         var currentRoleIds = user.RoleIds.ToHashSet();
@@ -156,7 +192,7 @@ public partial class UserModuleSlash
             await FollowupAsync(
                 $"Failed to update your roles.. {EmojiSettings.Value.Sad}\n" +
                 $"Maybe they deleted a role without updating the level role bindings? Ask the Ranking Team.\n" +
-                $":x: {exception.Message}");
+                $":x: {exception.Message}", ephemeral: true);
             return;
         }
 
@@ -166,24 +202,25 @@ public partial class UserModuleSlash
 
 file static class FlexCommand
 {
-    public static MessageComponent BuildFlexComponents(
-        PlayerResponses.Player player, FlexHistory flexHistory,
-        FlexHistory? previousFlexHistory,
-        List<RankedMapWithScores> rankedMapsWithScores,
-        Dictionary<int, AchievementResponses.Achievement> achievementsById,
-        CategoryResponses.Category[] categories,
-        Dictionary<int, string> pointNamesById,
-        EmojiSettings emojiSettings,
-        Func<Achievement.AchievementId, Uri> getAchievementThumbnailUri)
+    public static IEnumerable<MessageComponent> BuildFlexComponents(
+        PlayerResponses.Player player, FlexHistory flexHistory, FlexHistory? previousFlexHistory,
+        AchievementLineResponses.LineSummary? mainLine, AchievementId[] mainCheckpoints,
+        HashSet<AchievementId> unlockedIds, List<RankedMapWithScores> rankedMapsWithScores,
+        Dictionary<AchievementId, AchievementResponses.AchievementView> achievementsById,
+        CategoryResponses.Category[] categories, Dictionary<int, string> pointNamesById,
+        EmojiSettings emojiSettings, Func<AchievementId, Uri?> getAchievementThumbnailUri)
     {
         var builder = new ComponentBuilderV2();
-        var prevColor = previousFlexHistory is not null
-            ? Color.FromArgb(
-                achievementsById[previousFlexHistory.GlobalAchievementId?.Value ?? 0].Info.Color)
-            : Color.Default;
-        var newColor = flexHistory.GlobalAchievementId is { } globalAchievementId
-            ? Color.FromArgb(achievementsById[globalAchievementId.Value].Info.Color)
-            : Color.Default;
+        var previousId = previousFlexHistory?.GlobalAchievementId;
+        var currentId = flexHistory.GlobalAchievementId;
+        var oldAchievement = previousId is { } oldId
+            ? achievementsById.GetValueOrDefault(oldId)
+            : null;
+        var newAchievement = currentId is { } newId
+            ? achievementsById.GetValueOrDefault(newId)
+            : null;
+        var prevColor = oldAchievement is not null ? Color.FromArgb(oldAchievement.Info.Color) : Color.Default;
+        var newColor = newAchievement is not null ? Color.FromArgb(newAchievement.Info.Color) : Color.Default;
 
         var passedMapContainers = ToRankedScoreContainer(
             rankedMapsWithScores, categories, pointNamesById, emojiSettings);
@@ -213,9 +250,9 @@ file static class FlexCommand
                 var rankColor = rankDiff <= 0 ? "[32m" : "[31m";
 
                 stringBuilder.AppendLine("```ansi")
-                    .Append(' ').Append(pointStat.Points.ToString("0.##")).Append(' ')
+                    .Append(' ').Append(pointStat.Points.ToString("0.##", CultureInfo.CurrentCulture)).Append(' ')
                     .Append(pointNamesById[pointStat.PointId]).Append(" ").Append(pointsColor)
-                    .Append(pointsDiff.ToString("+0.##;-0.##;0")).AppendLine("[0m")
+                    .Append(pointsDiff.ToString("+0.##;-0.##;0", CultureInfo.CurrentCulture)).AppendLine("[0m")
                     .Append(" #").Append(pointStat.Rank).Append(" ").Append(rankColor)
                     .Append((-rankDiff).ToString("+#;-#;0")).AppendLine("[0m")
                     .AppendLine("```");
@@ -229,8 +266,7 @@ file static class FlexCommand
                 .Append(" Congratulations <@").Append(player.PlayerLinkedAccounts.DiscordId).Append("> for those ")
                 .Append(rankedMapsWithScores.Count).Append(" maps!");
         else
-            stringBuilder.Append("> ").Append(emojiSettings.Sad)
-                .Append(" No new maps found since your last flex. Time to grind! ").Append(emojiSettings.KeepItUp);
+            stringBuilder.Append("> No new maps since your last flex.");
 
         builder.WithContainer(content => content
             .WithSection(section => section
@@ -238,57 +274,86 @@ file static class FlexCommand
                 .WithAccessory(new ThumbnailBuilder().WithMedia(player.PlayerInfo.AvatarUrl)))
             .WithAccentColor(prevColor));
 
-        if (flexHistory.GlobalAchievementId == previousFlexHistory?.GlobalAchievementId)
-            return builder.Build();
-
-        var oldAchievement = previousFlexHistory?.GlobalAchievementId is { } oldAchievementId
-            ? achievementsById[oldAchievementId.Value]
-            : null;
-        var newAchievement = flexHistory.GlobalAchievementId is { } newAchievementId
-            ? achievementsById[newAchievementId.Value]
-            : null;
-
-        builder.WithContainer(content => content
-            .WithSection(section =>
+        if (mainLine is { } line)
+        {
+            var unlocked = (line.CheckpointIds ?? []).Where(unlockedIds.Contains).Select(id => achievementsById[id]);
+            foreach (var batch in unlocked.Chunk(4))
             {
-                if (newAchievement is not null)
-                    section.WithAccessory(new ThumbnailBuilder()
-                        .WithMedia(getAchievementThumbnailUri(
-                            new Achievement.AchievementId(newAchievement.Id)).ToString()));
-
-                section.WithTextDisplay((oldAchievement, newAchievement) switch
+                builder.WithContainer(content =>
                 {
-                    (null, null) =>
-                        $"## No levels yet!\n\u200B\nIt seems like you don't have any levels yet. Time to grind! {emojiSettings.KeepItUp}",
-                    ({ } previousAchievement, null) =>
-                        $"## How unfortunate..\n\u200B\nIt seems like you lost **all your levels** since your last flex," +
-                        $" from **{previousAchievement.Info.Name}** to nothing. Don't be sad {emojiSettings.Sad}," +
-                        $" it's just time to grind back up! {emojiSettings.KeepItUp}\n" +
-                        "(To avoid level loss, try to play more maps for each level.)",
-                    (null, { } achievement) =>
-                        $"## Your first level!\n\u200B\nGG on reaching **{achievement.Info.Name}**!",
-                    ({
-                            Progression: AchievementResponses.AchievementProgression.Ordered previousProgression
-                        } previousAchievement,
-                        { Progression: AchievementResponses.AchievementProgression.Ordered progression } achievement)
-                        when previousProgression.Order < progression.Order =>
-                        $"## Level up!\n\u200B\nYou moved from **{previousAchievement.Info.Name}** to **{achievement.Info.Name}**!",
-                    ({
-                            Progression: AchievementResponses.AchievementProgression.Ordered previousProgression
-                        } previousAchievement,
-                        { Progression: AchievementResponses.AchievementProgression.Ordered progression } achievement)
-                        when previousProgression.Order > progression.Order =>
-                        $"## Level down..\n\u200B\nIt seems like you lost some levels since your last flex," +
-                        $" from **{previousAchievement.Info.Name}** to **{achievement.Info.Name}**.\n" +
-                        $"Don't be sad {emojiSettings.Sad}, you can do it!\n" +
-                        "(To avoid level loss, try to play more maps for each level.)",
-                    ({ } previousAchievement, { } achievement) =>
-                        $"## New level!\n\u200B\nIt seems like your level changed from **{previousAchievement.Info.Name}**" +
-                        $" to **{achievement.Info.Name}** since your last flex."
+                    var heading = batch.Length == 1 ? "New achievement unlocked!" : "New achievements unlocked!";
+                    content.WithTextDisplay($"## {heading}\n-# {Format.Sanitize(line.Name.ReplaceLineEndings(" "))}");
+                    if (batch is [var achievement])
+                        content.WithAccentColor(Color.FromArgb(achievement.Info.Color));
+                    foreach (var unlockedAchievement in batch)
+                        AddAchievement(content, unlockedAchievement.Id, unlockedAchievement.DescribeUnlock(categories));
                 });
-            }).WithAccentColor(newColor));
+            }
+        }
 
-        return builder.Build();
+        if (currentId == previousId ||
+            previousId is not null && oldAchievement is null ||
+            currentId is not null && newAchievement is null)
+            return BuildMessages();
+
+        var levelSummary = (oldAchievement, newAchievement) switch
+        {
+            (_, { } achievement) when previousFlexHistory?.EarnedAchievementIds is null =>
+                $"## Current achievement\n**{Format.Sanitize(achievement.Info.Name)}**",
+            ({ } previousAchievement, null) when previousFlexHistory?.EarnedAchievementIds is not null &&
+                                                 mainCheckpoints.Contains(previousAchievement.Id) =>
+                $"## Main line checkpoint lost\n**{Format.Sanitize(previousAchievement.Info.Name)}** is no longer earned.",
+            ({ } previousAchievement, { } achievement) when
+                Array.IndexOf(mainCheckpoints, achievement.Id) is >= 0 and var newPosition &&
+                Array.IndexOf(mainCheckpoints, previousAchievement.Id) > newPosition =>
+                $"## Level down\nYou moved from **{Format.Sanitize(previousAchievement.Info.Name)}**" +
+                $" to **{Format.Sanitize(achievement.Info.Name)}**.",
+            _ => null
+        };
+
+        if (levelSummary is null)
+            return BuildMessages();
+
+        builder.WithContainer(content =>
+        {
+            content.WithAccentColor(newColor);
+            if (newAchievement is null)
+                content.WithTextDisplay(levelSummary);
+            else
+                AddAchievement(content, newAchievement.Id, levelSummary);
+        });
+
+        return BuildMessages();
+
+        IEnumerable<MessageComponent> BuildMessages()
+        {
+            var message = new ComponentBuilderV2();
+            var count = 0;
+            foreach (var container in builder.Components.Cast<ContainerBuilder>())
+            {
+                var containerCount = 1 + container.ComponentCount();
+                if (count + containerCount > ComponentBuilderV2.MaxChildCount)
+                {
+                    yield return message.Build();
+                    message = new ComponentBuilderV2();
+                    count = 0;
+                }
+
+                message.AddComponent(container);
+                count += containerCount;
+            }
+
+            yield return message.Build();
+        }
+
+        void AddAchievement(ContainerBuilder container, AchievementId id, string text)
+        {
+            if (getAchievementThumbnailUri(id) is { } cover)
+                container.WithSection(section => section.WithTextDisplay(text)
+                    .WithAccessory(new ThumbnailBuilder().WithMedia(cover.AbsoluteUri)));
+            else
+                container.WithTextDisplay(text);
+        }
     }
 
     private static List<ContainerBuilder> ToRankedScoreContainer(
@@ -399,7 +464,7 @@ file static class FlexCommand
         stringBuilder.Append(Accuracy.From(
                 BaseScore.CreateUnsafe(score.BaseScore).Value,
                 MaxScore.CreateUnsafe(version.Difficulty.Stats.MaxScore).Value)
-            .Match(accuracy => ((double)accuracy).ToString("N1"), _ => "N/A")).Append("% ");
+            .Match(accuracy => ((double)accuracy).ToString("N1", CultureInfo.CurrentCulture), _ => "N/A")).Append("% ");
 
         if (rankedScore.PrevScore is { } prevScore)
         {
@@ -418,11 +483,10 @@ file static class FlexCommand
         stringBuilder.Append(" - ")
             .Append(version.Song.Info.Name.Replace("`", @"\`").Replace('*', ' ')).Append("`*** ");
 
-        var globalAchievements = rankedMap.Achievements.Where(x => x.CategoryId is null).ToArray();
-        if (globalAchievements.Length != 0)
+        if (rankedMap.Achievements.Length != 0)
         {
             stringBuilder.Append(" in **");
-            foreach (var achievement in globalAchievements) stringBuilder.Append(achievement.Info.Name).Append(", ");
+            foreach (var achievement in rankedMap.Achievements) stringBuilder.Append(achievement.Name).Append(", ");
 
             stringBuilder.Remove(stringBuilder.Length - 2, 2).Append("** ");
         }
@@ -450,7 +514,8 @@ file static class FlexCommand
 
         if (pointGivingRawPoints is { } rawPoints)
             stringBuilder.Append('(')
-                .Append(rawPoints.ToString("0.##")).Append(' ').Append(pointNamesById[rankedScore.PointId])
+                .Append(rawPoints.ToString("0.##", CultureInfo.CurrentCulture)).Append(' ')
+                .Append(pointNamesById[rankedScore.PointId])
                 .Append(") ");
 
         stringBuilder.AppendLine(score is Score.BeatLeaderScore { BeatLeaderScoreId: { } blScoreId }
@@ -460,32 +525,15 @@ file static class FlexCommand
 
     public static FlexHistory MakeNewFlexHistory(
         PlayerId playerId, GuildId guildId, ContextId contextId, DateTimeOffset dateTimeOffset,
-        AchievementStatResponses.MemberAchievementStat[] achievementStats,
+        AchievementId? mainCheckpointId, AchievementId[] earnedAchievementIds,
         ContextStatResponses.MemberContextStat contextStats) => new()
     {
         GuildId = guildId,
         PlayerId = playerId,
         ContextId = contextId,
         Timestamp = dateTimeOffset,
-        GlobalAchievementId = achievementStats
-            .Where(x => x.Achievement.CategoryId is null &&
-                        x.Achievement.Progression is AchievementResponses.AchievementProgression.Ordered &&
-                        !x.IsLocked)
-            .LastOrDefault(x => x.IsCompleted)?.Achievement.Id is { } globalAchievementId
-            ? new Achievement.AchievementId(globalAchievementId)
-            : null,
-        AchievementStats = achievementStats
-            .Where(x => x.Achievement.CategoryId is not null &&
-                        x.Achievement.Progression is AchievementResponses.AchievementProgression.Ordered &&
-                        !x.IsLocked)
-            .GroupBy(x => x.Achievement.CategoryId!.Value)
-            .Select(x => new FlexHistoryAchievementStat
-            {
-                CategoryId = new CategoryId(x.Key),
-                AchievementId = x.LastOrDefault(stat => stat.IsCompleted)?.Achievement.Id is { } achievementId
-                    ? new Achievement.AchievementId(achievementId)
-                    : null
-            }).ToArray(),
+        GlobalAchievementId = mainCheckpointId,
+        EarnedAchievementIds = earnedAchievementIds,
         PointStats = contextStats.SimplePointsWithRank.Where(x => x.CategoryId is null)
             .Select(x => new FlexHistoryPointStat
             {

@@ -4,8 +4,12 @@ public static class ContextStatResponses
 {
     public readonly record struct MemberContextStat(
         SimplePointWithRank[] SimplePointsWithRank,
-        PassCountWithRank[] PassCountsWithRank
+        PassCountWithRank[] PassCountsWithRank,
+        Xp? ContextXp = null,
+        CategoryXpBalance[]? CategoryXp = null
     );
+
+    public readonly record struct CategoryXpBalance(CategoryId CategoryId, Xp Xp);
 
     public readonly record struct PassCountWithRank(
         CategoryId? CategoryId,

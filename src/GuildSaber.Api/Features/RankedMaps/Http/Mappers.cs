@@ -1,7 +1,9 @@
 using System.Linq.Expressions;
 using CSharpFunctionalExtensions;
+using GuildSaber.Api.Features.Guilds.Achievements;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.RankedScores.Http;
+using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 using GuildSaber.Database.Models.Server.RankedMaps;
 using GuildSaber.Database.Models.Server.RankedMaps.MapVersions;
@@ -43,6 +45,10 @@ public static class RankedMapMappers
 
     /// <warning>.AsExpandable() must be called with this expression</warning>
     public static Expression<Func<RankedMap, RankedMapResponses.RankedMap>> MapRankedMapExpression()
+        => MapVisibleRankedMapExpression(achievement => !achievement.HideUntilEarned);
+
+    public static Expression<Func<RankedMap, RankedMapResponses.RankedMap>> MapVisibleRankedMapExpression(
+        Expression<Func<Achievement, bool>> visible)
         => self => new RankedMapResponses.RankedMap(
             self.Id,
             self.ThreadId,
@@ -53,35 +59,24 @@ public static class RankedMapMappers
             self.Rating.Map(),
             self.MapVersions.Select(x => x.Map()).ToArray(),
             self.Categories.Select(x => (int)x.Id).ToArray(),
-            self.Context.Achievements
-                .Where(achievement =>
-                    achievement is RankedMapListAchievement &&
-                    self.Achievements.Any(candidate => candidate.Id == achievement.Id) ||
-                    (achievement.CategoryId == null ||
-                     self.Categories.Any(category => category.Id == achievement.CategoryId.Value)) &&
-                    (achievement is DiffStarAchievement &&
-                     self.Rating.DiffStar >= ((DiffStarAchievement)achievement).MinStar &&
-                     (((DiffStarAchievement)achievement).MaxStar == null ||
-                      self.Rating.DiffStar < ((DiffStarAchievement)achievement).MaxStar!.Value) ||
-                     achievement is AccStarAchievement &&
-                     self.Rating.AccStar >= ((AccStarAchievement)achievement).MinStar &&
-                     (((AccStarAchievement)achievement).MaxStar == null ||
-                      self.Rating.AccStar < ((AccStarAchievement)achievement).MaxStar!.Value)))
-                .OrderBy(achievement => achievement.ProgressionOrder == null)
-                .ThenBy(achievement => achievement.ProgressionOrder)
-                .ThenBy(achievement => achievement.Id)
-                .Select(achievement => achievement.Map())
+            self.Context.Achievements.OfType<PassAchievement>()
+                .Where(achievement
+                    => visible.Invoke(achievement) && AchievementMapPool.Matches.Invoke(achievement, self))
+                .OrderBy(achievement => achievement.Id)
+                .Select(achievement
+                    => new AchievementResponses.AchievementSummary(achievement.Id, achievement.Info.Name))
                 .ToArray());
 
     /// <warning>.AsExpandable() must be called with this expression</warning>
     public static Expression<Func<RankedMap, RankedMapResponses.RankedMapWithScores>> MapRankedMapWithScoresExpression(
-        PlayerId playerId) => self => new RankedMapResponses.RankedMapWithScores(
-        self.Map(),
-        self.RankedScores.AsQueryable()
-            .Where(x => x.PlayerId == playerId && x.IsSelected)
-            .Select(x => x.Map())
-            .ToArray()
-    );
+        PlayerId playerId, Expression<Func<Achievement, bool>> visible) => self
+        => new RankedMapResponses.RankedMapWithScores(
+            MapVisibleRankedMapExpression(visible).Invoke(self),
+            self.RankedScores.AsQueryable()
+                .Where(x => x.PlayerId == playerId && x.IsSelected)
+                .Select(x => x.Map())
+                .ToArray()
+        );
 
     public static RankedMapResponses.RankedMapInfo Map(this RankedMapInfo self) => new(
         CreatedAt: self.CreatedAt,

@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.Guilds.Http;
 using static GuildSaber.Api.Features.Guilds.Achievements.Playlists.Http.PlaylistResponses;
 using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementResponses;
@@ -8,6 +9,9 @@ namespace GuildSaber.CSharpClient.Routes.Guilds.Achievements.Playlists;
 
 public static class PlaylistUtilities
 {
+    public static bool HasPlaylist(AchievementView achievement)
+        => achievement.Requirement is AchievementRequests.Requirement.Pass;
+
     extension(PlaylistClient self)
     {
         public async Task WriteToFileAsync(string filePath, Playlist playlist)
@@ -63,19 +67,12 @@ public static class PlaylistUtilities
         }
     }
 
-    public static string GetPlaylistFileName(Achievement achievement, GuildResponses.GuildExtended guildExtended)
+    public static string GetPlaylistFileName(AchievementView achievement, GuildResponses.GuildExtended guildExtended)
     {
-        var categoryName = guildExtended.Categories.FirstOrDefault(c => c.Id == achievement.CategoryId).Info.Name;
-        var categoryPart = string.IsNullOrEmpty(categoryName) ? "" : $"{SanitizeFileName(categoryName)}_";
-
         var achievementName = SanitizeFileName(achievement.Info.Name);
         var guildName = SanitizeFileName(guildExtended.Guild.Info.Name);
         var contextName = SanitizeFileName(guildExtended.Contexts.First(c => c.Id == achievement.ContextId).Info.Name);
-        var progressionPart = achievement.Progression is AchievementProgression.Ordered progression
-            ? $"{progression.Order:000}_"
-            : string.Empty;
-
-        return $"{progressionPart}{guildName}_{contextName}_{categoryPart}{achievementName}.bplist";
+        return $"{guildName}_{contextName}_{achievement.Id}_{achievementName}.bplist";
     }
 
     public static string GetPlaylistArchiveName(

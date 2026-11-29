@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using CP_SDK_BS.UI;
 using CP_SDK.XUI;
+using CP_SDK_BS.UI;
 using GuildSaber.Mod.Features.Common.UI;
 using HMUI;
 using UnityEngine;
@@ -13,7 +13,11 @@ public sealed class PlayerCardSettings : SimpleFlowCoordinator
 {
     [Inject] private readonly PlayerCardSettingsView _view = null!;
 
+    // IsPresent changes after the transition. Settings can refresh as soon as it begins.
+    public bool IsShown { get; private set; }
+
     protected override string Title => "Player card settings";
+    public event Action? Shown;
     protected override ViewController GetMainViewController() => _view;
 
     public event Action<PlayerCardSettingsMessage>? SettingsChanged
@@ -21,6 +25,14 @@ public sealed class PlayerCardSettings : SimpleFlowCoordinator
         add => _view.MessageSent += value;
         remove => _view.MessageSent -= value;
     }
+
+    protected override void OnShow()
+    {
+        IsShown = true;
+        Shown?.Invoke();
+    }
+
+    protected override void OnHide() => IsShown = false;
 
     public void Render(PlayerCardSettingsState state) => _view.Render(state);
 }
@@ -70,7 +82,7 @@ internal sealed class PlayerCardSettingsView : ViewController<PlayerCardSettings
                     Toggle("Enable player card: ", ref _enabled,
                         value => new PlayerCardSettingsMessage.SetEnabled(value)),
                     Toggle(
-                        "Show category levels: ",
+                        "Show profile items: ",
                         ref _showOrderedAchievements,
                         value => new PlayerCardSettingsMessage.SetShowOrderedAchievements(value))),
                 Toggle("Show handle: ", ref _showHandle,

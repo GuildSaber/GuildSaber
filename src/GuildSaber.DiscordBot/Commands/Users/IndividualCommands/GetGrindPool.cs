@@ -13,7 +13,7 @@ using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Options;
 using Filters = GuildSaber.Api.Features.RankedMaps.Http.RankedMapRequests.Filters;
 using ERankedScoreType = GuildSaber.Api.Features.RankedScores.Http.RankedScoreRequests.ERankedScoreType;
-using static GuildSaber.Api.Features.Guilds.Categories.Http.CategoryResponses;
+using static GuildSaber.Api.Features.Guilds.Contexts.Categories.Http.CategoryResponses;
 
 namespace GuildSaber.DiscordBot.Commands.Users;
 

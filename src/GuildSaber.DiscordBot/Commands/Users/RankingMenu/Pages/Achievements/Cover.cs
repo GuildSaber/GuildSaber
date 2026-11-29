@@ -22,7 +22,8 @@ public partial class UserModuleSlash
         RankingPngUploadModal modal)
     {
         if (await Context.Interaction.ReportImageUploadAsync(
-                HttpClientFactory.UploadImageAsync(modal.Image, (Client.Value.Achievements, contextId, achievementId),
+                HttpClientFactory.UploadImageAsync(modal.Image,
+                    (Client.Value.Achievements, contextId, achievementId: new AchievementId(achievementId)),
                     static (state, png) => state.Achievements
                         .UploadCoverAsync(state.contextId, state.achievementId, png)),
                 "Achievement cover uploaded."))

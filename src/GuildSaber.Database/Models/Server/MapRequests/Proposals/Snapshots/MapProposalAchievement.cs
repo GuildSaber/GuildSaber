@@ -1,7 +1,5 @@
-using GuildSaber.Database.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using AchievementId = GuildSaber.Database.Models.Server.Guilds.Achievements.Achievement.AchievementId;
 
 namespace GuildSaber.Database.Models.Server.MapRequests.Proposals.Snapshots;
 
@@ -25,7 +23,7 @@ public class MapProposalAchievementConfiguration : IEntityTypeConfiguration<MapP
     public void Configure(EntityTypeBuilder<MapProposalAchievement> builder)
     {
         builder.HasKey(x => new { x.ProposalId, x.AchievementId });
-        builder.Property(x => x.AchievementId).HasGenericConversion<AchievementId, int>();
+        builder.Property(x => x.AchievementId).HasConversion(id => id.Value, value => new AchievementId(value));
         builder.Property(x => x.Name).HasMaxLength(32);
 
         builder.HasOne(x => x.Change)

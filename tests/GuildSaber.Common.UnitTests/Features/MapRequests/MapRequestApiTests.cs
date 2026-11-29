@@ -4,6 +4,8 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Client::GuildSaber.Api.Shared;
 using GuildSaber.Api.Features.Auth;
@@ -12,15 +14,24 @@ using GuildSaber.Api.Features.Auth.CustomApiKey;
 using GuildSaber.Api.Features.Auth.CustomApiKey.Interfaces;
 using GuildSaber.Api.Features.Auth.CustomApiKey.ValidationTypes;
 using GuildSaber.Api.Features.Auth.Sessions;
+using GuildSaber.Api.Features.Guilds.Achievements.Http;
+using GuildSaber.Api.Features.Guilds.Achievements.Lines;
+using GuildSaber.Api.Features.Guilds.Achievements.Lines.Http;
+using GuildSaber.Api.Features.Guilds.Achievements.Playlists.Http;
+using GuildSaber.Api.Features.Guilds.Achievements.Services;
+using GuildSaber.Api.Features.Guilds.Contexts.Categories;
+using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Api.Features.MapRequests;
 using GuildSaber.Api.Features.MapRequests.Http;
 using GuildSaber.Api.Features.RankedMaps.Http;
 using GuildSaber.Api.Features.Songs;
+using GuildSaber.Api.Queuing;
 using GuildSaber.Api.Setup;
 using GuildSaber.Common.Services.BeatLeader;
 using GuildSaber.Common.Services.BeatSaver;
 using GuildSaber.Common.Services.BeatSaver.Models.StrongTypes;
 using GuildSaber.Common.Services.ScoreSaber;
+using GuildSaber.Common.Settings;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds.Members;
@@ -36,6 +47,11 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ClientRequests = Client::GuildSaber.Api.Features.MapRequests.Http.MapProposalRequests;
 using ClientResponses = Client::GuildSaber.Api.Features.MapRequests.Http.MapRequestResponses;
+using ClientCategoryRequests = Client::GuildSaber.Api.Features.Guilds.Contexts.Categories.Http.CategoryRequests;
+using ClientAchievementRequests = Client::GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementRequests;
+using ClientAchievementResponses = Client::GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementResponses;
+using ClientPlaylistRequests = Client::GuildSaber.Api.Features.Guilds.Achievements.Playlists.Http.PlaylistRequests;
+using RankedMapRequests = Client::GuildSaber.Api.Features.RankedMaps.Http.RankedMapRequests;
 
 namespace GuildSaber.Common.UnitTests.Features.MapRequests;
 
@@ -65,6 +81,23 @@ public partial class MapProposalServiceTests
     }
 
     [Test]
+    public void RankDraft_ShouldSerializeAchievementIdsAsNumbersAndReadQuotedIds()
+    {
+        var achievementId = new AchievementId(1);
+        ClientRequests.CreateDraft request = new ClientRequests.CreateDraft.Rank([],
+            new RankedMapRequests.RankedMapRequirements(), new RankedMapRequests.ManualRating(), [], [achievementId]);
+        var body = JsonSerializer.SerializeToNode(request, JsonSerializerOptions.Web)!.AsObject();
+
+        body["achievementIds"]![0]!.GetValue<int>().Should().Be(achievementId.Value);
+        body.Deserialize<MapProposalRequests.CreateDraft>(JsonSerializerOptions.Web).Should()
+            .BeOfType<MapProposalRequests.CreateDraft.Rank>().Which.AchievementIds.Should().Equal(achievementId);
+
+        body["achievementIds"] = new JsonArray(achievementId.ToString());
+        body.Deserialize<MapProposalRequests.CreateDraft>(JsonSerializerOptions.Web).Should()
+            .BeOfType<MapProposalRequests.CreateDraft.Rank>().Which.AchievementIds.Should().Equal(achievementId);
+    }
+
+    [Test]
     [Arguments(true)]
     [Arguments(false)]
     public async Task HttpClientWorkflow_ShouldPublishVoteBoostAcceptAndExposeHistory(bool manager)
@@ -83,6 +116,10 @@ public partial class MapProposalServiceTests
             Platform = default, LinkedAccounts = default, SubscriptionInfo = default
         });
         await database.Context.SaveChangesAsync();
+        await database.Context.Database.ExecuteSqlRawAsync("""
+                                                           SELECT setval(pg_get_serial_sequence('"Categories"', 'Id'), (SELECT MAX("Id") FROM "Categories"));
+                                                           SELECT setval(pg_get_serial_sequence('"Achievements"', 'Id'), (SELECT MAX("Id") FROM "Achievements"));
+                                                           """);
         var queue = new RecordingQueue();
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -105,6 +142,20 @@ public partial class MapProposalServiceTests
         builder.Services.AddSingleton<IAuthorizationHandler, GuildPermissionHandler>();
         builder.Services.AddTransient<IClaimsTransformation, GuildPermissionClaimTransformer>();
         builder.Services.AddScoped<ServerDbContext>(_ => database.CreateContext());
+        builder.Services.AddSingleton<IBackgroundTaskQueue>(queue);
+        builder.Services.AddScoped<AchievementService>();
+        builder.Services.AddScoped<AchievementQueries>();
+        builder.Services.AddScoped<AchievementLineService>();
+        builder.Services.AddSingleton<AchievementStorage>(_
+            => throw new InvalidOperationException("No achievement cover storage in this test."));
+        builder.Services.AddSingleton<CategoryStorage>(_
+            => throw new InvalidOperationException("No logo storage in this test."));
+        builder.Services.AddHttpClient();
+        var unusedUri = new Uri("http://127.0.0.1:1/");
+        builder.Services.AddSingleton(Options.Create(new LinkSettings
+        {
+            ApiBaseUri = unusedUri, WebsiteBaseUri = unusedUri, CdnBaseUri = unusedUri
+        }));
         builder.Services.AddSingleton<TimeProvider>(new FixedTimeProvider());
         builder.Services.AddSingleton(new BeatLeaderApi(_unusedHttpClient));
         builder.Services.AddSingleton(new BeatSaverApi(_unusedHttpClient));
@@ -114,10 +165,15 @@ public partial class MapProposalServiceTests
         builder.Services.AddScoped(provider
             => CreateReviewService(provider.GetRequiredService<ServerDbContext>(), queue));
         await using var app = builder.Build();
+        app.UseExceptionHandler().UseStatusCodePages();
         app.UseAuthentication();
         app.UseAuthorization();
         MapRequestEndpoints.MapEndpoints(app);
         RankedMapEndpoints.MapEndpoints(app);
+        CategoryEndpoints.MapEndpoints(app);
+        AchievementEndpoints.MapEndpoints(app);
+        AchievementLineEndpoints.MapEndpoints(app);
+        PlaylistEndpoints.MapEndpoints(app);
         await app.StartAsync();
         try
         {
@@ -136,6 +192,17 @@ public partial class MapProposalServiceTests
             (await api.SubmitAsync(new ContextId(1), new MapRequestThreadId(1), new MapProposalId(1))).Error.Status
                 .Should().Be(401);
             client.HttpClient.DefaultRequestHeaders.Add("X-Test-Player", "1");
+            var originalCategory = (await client.Categories.GetAllByContextIdAsync(new ContextId(1))).Value.Single();
+            (await client.Categories.GetAllByContextIdAsync(new ContextId(2))).Value.Should().BeEmpty();
+            var otherCategory = (await client.Categories.CreateAsync(new ContextId(2),
+                new ClientCategoryRequests.CreateCategory(originalCategory.Info.Name, "Other context category"))).Value;
+            otherCategory.ContextId.Should().Be(new ContextId(2));
+            otherCategory.Id.Should().NotBe(originalCategory.Id);
+            (await client.Categories.UpdateAsync(new ContextId(1), otherCategory.Id,
+                new ClientCategoryRequests.UpdateCategory("Wrong context", "Unchanged"))).IsFailure.Should().BeTrue();
+            (await client.Categories.GetAllByContextIdAsync(new ContextId(1))).Value.Should().ContainSingle()
+                .Which.Should().Be(originalCategory);
+
             (await api.GetQueueAsync(new ContextId(1), new ClientRequests.Filters(),
                 new PaginatedRequestOptions<ClientRequests.EMapRequestSorter>(Page: 0))).Error.Status.Should().Be(400);
             var mine = await api.GetMineAsync(new ContextId(1), new ClientRequests.Filters(),
@@ -154,8 +221,9 @@ public partial class MapProposalServiceTests
             (await api.GetThreadAsync(new ContextId(1), new MapRequestThreadId(1))).Value!.Proposals.Should()
                 .ContainSingle();
             (await api.GetProposalAsync(new ContextId(1), new MapRequestThreadId(1), new MapProposalId(1))).Value
-                .Should()
-                .BeOfType<ClientResponses.Proposal.Draft>();
+                .Should().BeOfType<ClientResponses.Proposal.Draft>().Which.Change.Should()
+                .BeOfType<ClientResponses.ProposalChange.Rank>().Which.Definition.Achievements.Should().ContainSingle()
+                .Which.Id.Should().Be(new AchievementId(1));
             (await api.GetMineAsync(new ContextId(1), new ClientRequests.Filters(),
                 new PaginatedRequestOptions<ClientRequests.EMapProposalSorter>())).Value.Data.Should().ContainSingle();
             client.HttpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
@@ -303,10 +371,147 @@ public partial class MapProposalServiceTests
                     new ClientRequests.CreateDraft.Unrank("Another removal"))).Error.Code
                 .Should().Be("unranking_target_changed");
             queue.Count.Should().Be(2);
+            await VerifyPrerequisiteDeletionAsync(client, otherCategory.Id, queue);
         }
         finally
         {
             await app.StopAsync();
         }
+    }
+
+    private static async Task VerifyPrerequisiteDeletionAsync(
+        Client::GuildSaber.CSharpClient.GuildSaberClient client, CategoryId categoryId, RecordingQueue queue)
+    {
+        var contextId = new ContextId(2);
+        using var lateDiscriminator = new StringContent(
+            """{"info":{"name":"Late discriminator","color":0},"requirement":{"requiredXp":10,"type":"XpThreshold"}}""",
+            Encoding.UTF8, "application/json");
+        using var created = await client.HttpClient.PostAsync($"contexts/{contextId}/achievements", lateDiscriminator);
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+        using var editedAchievement = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        editedAchievement.RootElement.EnumerateObject().Take(3).Select(x => x.Name)
+            .Should().Equal("id", "contextId", "info");
+        editedAchievement.RootElement.GetProperty("info").GetProperty("name").GetString()
+            .Should().Be("Late discriminator");
+        editedAchievement.RootElement.TryGetProperty("definition", out _).Should().BeFalse();
+
+        using var missingDiscriminator = new StringContent(
+            """{"info":{"name":"Missing discriminator","color":0},"requirement":{"requiredXp":10}}""",
+            Encoding.UTF8, "application/json");
+        using var invalid =
+            await client.HttpClient.PostAsync($"contexts/{contextId}/achievements", missingDiscriminator);
+        invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await invalid.Content.ReadAsStringAsync()).Should().Contain("\"errors\"");
+
+        using var incompleteBindings = new StringContent(
+            """{"info":{"name":"Missing Discord role","color":0},"requirement":{"type":"Milestone"},"discordBindings":{}}""",
+            Encoding.UTF8, "application/json");
+        using var invalidBindings =
+            await client.HttpClient.PostAsync($"contexts/{contextId}/achievements", incompleteBindings);
+        invalidBindings.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        using var unknownLine = new StringContent("""{"name":"Missing","achievementIds":[999]}""",
+            Encoding.UTF8, "application/json");
+        using var missing =
+            await client.HttpClient.PutAsync($"contexts/{contextId}/achievement-lines/999", unknownLine);
+        missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var poolCategory = (await client.Categories.CreateAsync(contextId,
+            new ClientCategoryRequests.CreateCategory("Pool tag", "Category without its own achievements"))).Value;
+        foreach (var (method, path) in new[]
+                 {
+                     (HttpMethod.Post, $"contexts/{contextId}/categories"),
+                     (HttpMethod.Put, $"contexts/{contextId}/categories/{poolCategory.Id}")
+                 })
+        {
+            using var invalidCategory = new HttpRequestMessage(method, path)
+            {
+                Content = new StringContent(
+                    JsonSerializer.Serialize(new { name = " X ", description = new string('x', 257) }),
+                    Encoding.UTF8, "application/json")
+            };
+            using var response = await client.HttpClient.SendAsync(invalidCategory);
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            problem.RootElement.GetProperty("errors").EnumerateObject().Select(x => x.Name)
+                .Should().BeEquivalentTo("name", "description");
+        }
+
+        var discordRoleId = DiscordRoleId.TryCreate(123456789012345678UL).Value;
+        var wallDefinition = new ClientAchievementRequests.SaveAchievement(
+            new ClientAchievementRequests.AchievementInfo("Wall", 0),
+            new ClientAchievementRequests.Requirement.XpThreshold(default, categoryId),
+            new ClientAchievementRequests.DiscordBindings(discordRoleId));
+        var wall = (await client.Achievements.CreateAsync(contextId, wallDefinition)).Value!;
+        wall.DiscordBindings.Should().Be(wallDefinition.DiscordBindings);
+        var wallView = (await client.Achievements.GetViewAsync(wall.Id)).Value!;
+        wallView.Info.Should().Be(wall.Info);
+        wallView.DiscordBindings.Should().Be(wall.DiscordBindings);
+        (await client.Playlists.GetByAchievementIdAsync(wall.Id, ClientPlaylistRequests.PlaylistFilter.None, null))
+            .Value.Should().BeNull();
+        var milestone = new ClientAchievementRequests.SaveAchievement(
+            new ClientAchievementRequests.AchievementInfo("Finish the wall", 0),
+            new ClientAchievementRequests.Requirement.Milestone(),
+            PrerequisiteGroups: [new ClientAchievementRequests.PrerequisiteGroup(1, [wall.Id])]);
+        var next = (await client.Achievements.CreateAsync(contextId, milestone)).Value!;
+        var updatedNext = (await client.Achievements.UpdateAsync(contextId, next.Id,
+            (next with { Info = next.Info with { Color = 1 } }).ToSaveRequest())).Value!;
+        updatedNext.Info.Color.Should().Be(1);
+        updatedNext.PrerequisiteGroups.Should().BeEquivalentTo(next.PrerequisiteGroups);
+        var poolDefinition = new ClientAchievementRequests.SaveAchievement(
+            new ClientAchievementRequests.AchievementInfo("Surviving pool", 0),
+            new ClientAchievementRequests.Requirement.DiffStar(default, 1,
+                CategoryFilter: new ClientAchievementRequests.CategoryFilter.AllSelected([
+                    categoryId, poolCategory.Id
+                ])));
+        var pool = (await client.Achievements.CreateAsync(contextId, poolDefinition)).Value!;
+        ((ClientAchievementRequests.CategoryFilter.AllSelected)
+                ((ClientAchievementRequests.Requirement.DiffStar)pool.Requirement).CategoryFilter!)
+            .CategoryIds.Should().Equal(categoryId, poolCategory.Id);
+        (await client.Achievements.GetForEditAsync(contextId, wall.Id)).Value.Should().BeEquivalentTo(wall);
+        (await client.Achievements.UpdateAsync(contextId, wall.Id,
+                (wall with { DiscordBindings = null }).ToSaveRequest()))
+            .Value!.DiscordBindings.Should().BeNull();
+        (await client.Achievements.GetViewAsync(wall.Id)).Value!.DiscordBindings.Should().BeNull();
+
+        var refreshes = queue.Count;
+        (await client.Achievements.DeleteWithConflictAsync(new ContextId(1), wall.Id)).Value.Should().BeFalse();
+        var achievementConflict =
+            (await client.Achievements.DeleteWithConflictAsync(contextId, wall.Id)).Error.Conflict!;
+        achievementConflict.Code.Should().Be(ClientAchievementResponses.AchievementDeletionConflict.ErrorCode);
+        achievementConflict.TraceId.Should().NotBeNullOrWhiteSpace();
+        achievementConflict.References.Should().ContainSingle().Which.PrerequisiteIds.Should().Equal(wall.Id);
+        achievementConflict.Dependencies.Should().ContainSingle().Which
+            .Should().BeOfType<ClientAchievementResponses.DeletionReference.Prerequisite>()
+            .Which.GroupId.Should().Be(next.PrerequisiteGroups.Single().Id);
+
+        var categoryConflict = (await client.Categories.DeleteWithConflictAsync(contextId, categoryId)).Error.Conflict!;
+        categoryConflict.Code.Should().Be(ClientAchievementResponses.AchievementDeletionConflict.MapPoolErrorCode);
+        categoryConflict.Dependencies.Should().Contain(
+                new ClientAchievementResponses.DeletionReference.RequiredXpCategory(wall.Id, "Wall", categoryId))
+            .And.Contain(
+                new ClientAchievementResponses.DeletionReference.MapPoolCategory(pool.Id, "Surviving pool",
+                    categoryId));
+        var poolConflict = (await client.Categories.DeleteWithConflictAsync(contextId, poolCategory.Id)).Error
+            .Conflict!;
+        poolConflict.Code.Should().Be(ClientAchievementResponses.AchievementDeletionConflict.MapPoolErrorCode);
+        poolConflict.References.Should().BeEmpty();
+        poolConflict.MapPoolReferences.Should().ContainSingle().Which.CategoryId.Should().Be(poolCategory.Id);
+        poolConflict.Dependencies.Should().ContainSingle().Which.Should().Be(
+            new ClientAchievementResponses.DeletionReference.MapPoolCategory(pool.Id, "Surviving pool",
+                poolCategory.Id));
+        (await client.Categories.GetByIdAsync(categoryId)).Value.Should().NotBeNull();
+        queue.Count.Should().Be(refreshes);
+
+        (await client.Achievements.UpdateAsync(contextId, next.Id, milestone with { PrerequisiteGroups = null }))
+            .IsSuccess.Should().BeTrue();
+        (await client.Achievements.UpdateAsync(contextId, pool.Id, poolDefinition with
+        {
+            Requirement = new ClientAchievementRequests.Requirement.DiffStar(default, 1)
+        })).IsSuccess.Should().BeTrue();
+        (await client.Achievements.DeleteWithConflictAsync(contextId, wall.Id)).Value.Should().BeTrue();
+        (await client.Categories.DeleteWithConflictAsync(contextId, categoryId)).Value.Should().BeTrue();
+        (await client.Categories.DeleteWithConflictAsync(contextId, poolCategory.Id)).Value.Should().BeTrue();
+        (await client.Achievements.GetViewAsync(wall.Id)).Value.Should().BeNull();
     }
 }

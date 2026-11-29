@@ -17,7 +17,7 @@ internal sealed class ClassicPlayerCardLayout(
     PlayerCardResources resources,
     Action<PlayerCardActionMessage> send) : IPlayerCardLayout
 {
-    private const float BaseHeight = 32;
+    private const float HeaderHeight = 24;
     private const float ContentWidth = 78;
     private const float HeaderWidth = ContentWidth - 22;
     private const float StatsHeight = 11;
@@ -30,7 +30,6 @@ internal sealed class ClassicPlayerCardLayout(
     private Sprite? _avatarSprite;
     private ImageView _border = null!;
     private XUIVLayout _borderLayout = null!;
-    private PlayerCardCategories _categories = null!;
     private ImageView _divider = null!;
     private Texture2D? _guildIcon;
     private XUIIconButton _guildImage = null!;
@@ -40,13 +39,17 @@ internal sealed class ClassicPlayerCardLayout(
     private XUIText _playerName = null!;
     private XUIText _playerPasses = null!;
     private XUIVLayout _points = null!;
+    private PlayerCardProfileItems _profileItems = null!;
     private XUIVLayout _root = null!;
     private XUIText _time = null!;
     private PlayerCardTrophies _trophies = null!;
 
+    private float ContentWidthWithProfileItems
+        => Mathf.Max(ContentWidth, _profileItems.Width);
+
     public void Build(Transform parent)
     {
-        _categories = PlayerCardCategories.Make();
+        _profileItems = PlayerCardProfileItems.Make();
         _trophies = PlayerCardTrophies.Make(resources);
         _trophies.SetHeight(7).SetPadding(2, 0, 0, 0);
 
@@ -63,7 +66,7 @@ internal sealed class ClassicPlayerCardLayout(
                     .SetWidth(ContentWidth)
                     .SetHeight(0.35f),
                 _trophies,
-                _categories)
+                _profileItems)
             .SetBackground(true)
             .SetBackgroundColor(Color.black.WithAlpha(0.8f))
             .OnReady(x =>
@@ -96,11 +99,16 @@ internal sealed class ClassicPlayerCardLayout(
         SetGuildIcon(ready.GuildIcon ?? resources.GsWhiteLogoTexture);
         _playerName.SetText(ready.PlayerName.Truncate(20)).SetColor(ready.Palette.Accent);
         _playerPasses.SetText(ready.Passes).SetColor(_botGold);
-        _achievement.SetText(ready.AchievementName).SetColor(ready.Palette.Accent);
+        _achievement.SetActive(ready.AchievementName is not null);
+        if (ready.AchievementName is { } achievement)
+            _achievement.SetText(achievement).SetColor(ready.Palette.Accent);
+
         RenderPoints(ready.Points);
-        _categories.SetActive(ready.ShowOrderedAchievements);
-        _categories.Render(ready.Progress, ready.Palette.Accent);
-        var width = GetContentWidth(ready);
+        _profileItems.SetActive(!ready.Progress.Items.IsEmpty);
+        _profileItems.Render(ready.Progress, ready.Palette.Accent);
+        var width = ContentWidthWithProfileItems;
+        _divider.gameObject.SetActive(ready.Trophies != default || !ready.Progress.Items.IsEmpty);
+        _trophies.SetActive(ready.Trophies != default);
         _header.SetWidth(width);
         _divider.GetComponent<LayoutElement>().preferredWidth = width;
         _trophies.Render(ready.Trophies, width);
@@ -124,16 +132,17 @@ internal sealed class ClassicPlayerCardLayout(
     }
 
     public Vector2 GetSize(PlayerCardReady ready)
-        => new(GetContentWidth(ready) + 2, BaseHeight + (ready.ShowOrderedAchievements ? _categories.Height : 0));
+        => new(ContentWidthWithProfileItems + 2, HeaderHeight + _profileItems.Height
+                                                 + (ready.Trophies != default ? 7 : 0)
+                                                 + (ready.Trophies != default || !ready.Progress.Items.IsEmpty
+                                                     ? 0.35f
+                                                     : 0));
 
     public void Dispose()
     {
         if (_avatarSprite != null) Object.Destroy(_avatarSprite);
         if (_guildSprite != null) Object.Destroy(_guildSprite);
     }
-
-    private float GetContentWidth(PlayerCardReady ready)
-        => ready.ShowOrderedAchievements ? Mathf.Max(ContentWidth, _categories.Width) : ContentWidth;
 
     private XUIHLayout BuildHeader()
         => XUIHLayout.Make(
@@ -176,6 +185,7 @@ internal sealed class ClassicPlayerCardLayout(
                                     .SetOverflowMode(TextOverflowModes.Ellipsis)
                                     .OnReady(x =>
                                     {
+                                        x.TMProUGUI.richText = false;
                                         x.TMProUGUI.enableAutoSizing = true;
                                         x.LElement.minHeight = 0;
                                         x.LElement.preferredWidth = HeaderWidth - 10;
@@ -278,6 +288,7 @@ internal sealed class ClassicPlayerCardLayout(
                     .SetOverflowMode(TextOverflowModes.Ellipsis)
                     .OnReady(x =>
                     {
+                        x.TMProUGUI.richText = false;
                         x.TMProUGUI.enableAutoSizing = true;
                         x.LElement.minHeight = 0;
                         x.LElement.preferredWidth = HeaderWidth - StatsWidth - 2;
@@ -296,7 +307,7 @@ internal sealed class ClassicPlayerCardLayout(
             .SetPadding(0)
             .SetSpacing(2);
 
-    private void RenderPoints(ImmutableArray<PlayerCardPoint> points)
+    private void RenderPoints(ImmutableArray<string> points)
     {
         var rowHeight = StatsHeight / (points.Length + 1);
         _points.SetHeight(rowHeight * points.Length);
@@ -314,6 +325,7 @@ internal sealed class ClassicPlayerCardLayout(
             {
                 x.TMProUGUI.enableAutoSizing = true;
                 x.LElement.minHeight = 0;
+                x.TMProUGUI.richText = false;
                 x.LElement.preferredWidth = StatsWidth;
                 x.LElement.flexibleWidth = 0;
                 x.LElement.flexibleHeight = 0;
@@ -329,7 +341,7 @@ internal sealed class ClassicPlayerCardLayout(
             {
                 _pointTexts[i].Element.LElement.preferredHeight = rowHeight;
                 _pointTexts[i]
-                    .SetText(points[i].Text)
+                    .SetText(points[i])
                     .SetColor(_botGold);
             }
         }
@@ -379,5 +391,6 @@ internal sealed class ClassicPlayerCardLayout(
     }
 
     private static Sprite CreateSprite(Texture2D texture)
-        => Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), Vector2.zero);
+        => Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), Vector2.zero, 100, 0,
+            SpriteMeshType.FullRect);
 }

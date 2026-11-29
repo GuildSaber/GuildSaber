@@ -6,7 +6,7 @@ using GuildSaber.CSharpClient.Auth;
 using GuildSaber.CSharpClient.Routes.Guilds;
 using GuildSaber.CSharpClient.Routes.Guilds.Achievements;
 using GuildSaber.CSharpClient.Routes.Guilds.Achievements.Playlists;
-using GuildSaber.CSharpClient.Routes.Guilds.Categories;
+using GuildSaber.CSharpClient.Routes.Guilds.Contexts.Categories;
 using GuildSaber.CSharpClient.Routes.Guilds.Members.AchievementStats;
 using GuildSaber.CSharpClient.Routes.Guilds.Members.ContextStats;
 using GuildSaber.CSharpClient.Routes.Leaderboards;
@@ -159,7 +159,7 @@ public class GuildSaberClient : IDisposable
     /// Gets the playlist client for interacting with playlist endpoints.
     /// </summary>
     public PlaylistClient Playlists
-        => field ??= new PlaylistClient(HttpClient, _jsonOptions);
+        => field ??= new PlaylistClient(HttpClient, _authenticationHeader, _jsonOptions);
 
     /// <summary>
     /// Gets the achievement client for interacting with achievement endpoints.

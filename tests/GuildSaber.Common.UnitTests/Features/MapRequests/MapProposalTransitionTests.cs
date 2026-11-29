@@ -82,8 +82,8 @@ public class MapProposalTransitionTests
     public void InvalidRating_ShouldPreventSubmission(float rating)
     {
         var draft = CreateDraft();
-        ((MapProposalChange.Rank)draft.Change).Rating.AccStar = new RankedMapRating.AccuracyStar(rating);
-        ((MapProposalChange.Rank)draft.Change).Rating.DiffStar = new RankedMapRating.DifficultyStar(rating);
+        ((MapProposalChange.Rank)draft.Change).Rating.AccStar = AccuracyStar.CreateUnsafe(rating);
+        ((MapProposalChange.Rank)draft.Change).Rating.DiffStar = DifficultyStar.CreateUnsafe(rating);
 
         MapProposalService.GetConfigurationErrors(draft).Select(x => x.Key)
             .Should().BeEquivalentTo("Rating.AccStar", "Rating.DiffStar");
@@ -95,8 +95,8 @@ public class MapProposalTransitionTests
     public void FiniteNonNegativeRatings_ShouldBeValid(float rating)
     {
         var draft = CreateDraft();
-        ((MapProposalChange.Rank)draft.Change).Rating.AccStar = new RankedMapRating.AccuracyStar(rating);
-        ((MapProposalChange.Rank)draft.Change).Rating.DiffStar = new RankedMapRating.DifficultyStar(rating);
+        ((MapProposalChange.Rank)draft.Change).Rating.AccStar = AccuracyStar.CreateUnsafe(rating);
+        ((MapProposalChange.Rank)draft.Change).Rating.DiffStar = DifficultyStar.CreateUnsafe(rating);
 
         MapProposalService.GetConfigurationErrors(draft).Should().BeEmpty();
     }
@@ -163,7 +163,7 @@ public class MapProposalTransitionTests
             Change = new MapProposalChange.Rank
             {
                 Rating = new MapProposalRating
-                    { AccStar = new RankedMapRating.AccuracyStar(1), DiffStar = new RankedMapRating.DifficultyStar(1) },
+                    { AccStar = AccuracyStar.CreateUnsafe(1), DiffStar = DifficultyStar.CreateUnsafe(1) },
                 Requirements = new RankedMapRequirements(false, false, null,
                     AbstractScore.EModifiers.FasterSong, AbstractScore.EModifiers.FasterSong, null),
                 MapVersions = [new MapProposalVersion { PlayModeName = "Standard" }]
@@ -181,7 +181,7 @@ public class MapProposalTransitionTests
         Change = new MapProposalChange.Rank
         {
             Rating = new MapProposalRating
-                { AccStar = new RankedMapRating.AccuracyStar(1), DiffStar = new RankedMapRating.DifficultyStar(1) },
+                { AccStar = AccuracyStar.CreateUnsafe(1), DiffStar = DifficultyStar.CreateUnsafe(1) },
             Requirements = new RankedMapRequirements(false, false, null, 0, 0, null),
             MapVersions = [new MapProposalVersion { PlayModeName = "Standard" }]
         }

@@ -4,8 +4,10 @@ using System.Text.Json.Serialization;
 namespace GuildSaber.Common.StrongTypes;
 
 [JsonConverter(typeof(CategoryIdJsonConverter))]
-public readonly record struct CategoryId(int Value)
+public readonly record struct CategoryId(int Value) : IComparable<CategoryId>
 {
+    public int CompareTo(CategoryId other) => Value.CompareTo(other.Value);
+
     public static bool TryParse(string from, out CategoryId value)
     {
         if (int.TryParse(from, out var id))

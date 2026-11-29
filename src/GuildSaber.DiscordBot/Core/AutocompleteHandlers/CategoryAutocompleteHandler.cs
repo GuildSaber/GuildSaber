@@ -15,14 +15,20 @@ public class CategoryAutocompleteHandler : AutocompleteHandler
         if (context.Guild is null)
             return AutocompletionResult.FromSuccess();
 
+        var contextOption = autocompleteInteraction.Data.Options
+            .FirstOrDefault(option => option.Name is "context" or "contextid" or "context_id");
+        if (!int.TryParse(contextOption?.Value?.ToString(), out var contextId))
+            return AutocompletionResult.FromSuccess();
+
         var cache = services.GetRequiredService<HybridCache>();
         var client = GuildSaberClient.GetAuthenticatedClient(context.User.DiscordId, services);
 
         var guildId = await cache.FindGuildIdFromDiscordGuildIdAsync(context.Guild.DiscordId, client);
         if (guildId is null) return AutocompletionResult.FromSuccess();
 
-        var categories = await cache.GetGuildCategoriesAsync(guildId.Value, client);
+        var categories = await cache.GetContextCategoriesAsync(new ContextId(contextId), client);
         return AutocompletionResult.FromSuccess(categories
+            .Where(c => c.GuildId == guildId.Value)
             .Select(c => new AutocompleteResult(c.Info.Name.ToLowerInvariant(), c.Id.Value))
             .Take(AutocompletionResult.MaxSuggestionCount)
         );

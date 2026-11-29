@@ -48,7 +48,9 @@ public static class OpenApiTypeTransformer
                 return Task.CompletedTask;
 
             if (transformedSchema.Type is not null)
-                schema.Type = transformedSchema.Type;
+                schema.Type = Nullable.GetUnderlyingType(context.JsonTypeInfo.Type) is not null
+                    ? transformedSchema.Type | JsonSchemaType.Null
+                    : transformedSchema.Type;
 
             if (transformedSchema.Format is not null)
                 schema.Format = transformedSchema.Format;

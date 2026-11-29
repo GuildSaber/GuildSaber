@@ -1,4 +1,4 @@
-using GuildSaber.Api.Features.Guilds.Categories.Http;
+using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 
 namespace GuildSaber.Api.Features.Guilds.Http;
 

@@ -116,6 +116,11 @@ public sealed class MapRequestClient(
         ContextId contextId, MapRequestThreadId threadId, MapProposalId proposalId, CancellationToken token = default)
         => GetOptionalAsync<Proposal>(ProposalUrl(contextId, threadId, proposalId), token);
 
+    /// <summary>Gets the complete proposal snapshot for an authorized ranking editor.</summary>
+    public Task<Result<Proposal?, Error>> GetProposalForEditingAsync(
+        ContextId contextId, MapRequestThreadId threadId, MapProposalId proposalId, CancellationToken token = default)
+        => GetOptionalAsync<Proposal>($"{ProposalUrl(contextId, threadId, proposalId)}/definition", token);
+
     /// <summary>
     /// Gets your proposals in a context, including private drafts and published history.
     /// </summary>

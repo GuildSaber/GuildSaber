@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using GuildSaber.Api.Extensions;
+using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.MapRequests.Http;
 using GuildSaber.Api.Features.MapRequests.Settings;
 using GuildSaber.Api.Shared;
@@ -35,6 +36,15 @@ public sealed class MapRequestQueries(
         => dbContext.MapProposals.AsExpandable().AsSplitQuery()
             .Where(x => x.Id == proposalId && x.ThreadId == threadId && x.Thread.ContextId == contextId)
             .Where(VisibleTo(viewer))
+            .Select(MapRequestMappers.MapVisibleProposalExpression(VisibleAchievementSnapshots(contextId, viewer)))
+            .SingleOrDefaultAsync(token);
+
+    public Task<MapRequestResponses.Proposal?> GetProposalForEditingAsync(
+        ContextId contextId, MapRequestThreadId threadId, MapProposalId proposalId, PlayerId? viewer,
+        CancellationToken token)
+        => dbContext.MapProposals.AsSplitQuery()
+            .Where(x => x.Id == proposalId && x.ThreadId == threadId && x.Thread.ContextId == contextId)
+            .Where(VisibleTo(viewer))
             .Select(x => x.Map())
             .SingleOrDefaultAsync(token);
 
@@ -43,7 +53,8 @@ public sealed class MapRequestQueries(
         => dbContext.MapRequestThreads.AsExpandable().AsSplitQuery()
             .Where(x => x.Id == threadId && x.ContextId == contextId)
             .Where(x => x.Proposals.AsQueryable().Any(VisibleTo(viewer)) || viewer != null && x.AuthorId == viewer)
-            .Select(x => x.Map(viewer))
+            .Select(x => MapRequestMappers.MapVisibleThreadExpression(VisibleAchievementSnapshots(contextId, viewer))
+                .Invoke(x, viewer))
             .SingleOrDefaultAsync(token);
 
     public Task<PagedList<MapRequestResponses.ThreadPreview>> GetQueueAsync(
@@ -97,8 +108,16 @@ public sealed class MapRequestQueries(
             .Where(x => x.Thread.ContextId == contextId && x.AuthorId == playerId)
             .ApplyFilters(filters, playerId)
             .ApplySortOrder(sortBy, order)
-            .Select(x => x.Map())
+            .Select(MapRequestMappers.MapVisibleProposalExpression(VisibleAchievementSnapshots(contextId, playerId)))
             .ToPagedListAsync(page, pageSize, token);
+
+    private Expression<Func<MapProposalAchievement, bool>> VisibleAchievementSnapshots(
+        ContextId contextId, PlayerId? viewer)
+    {
+        var visible = dbContext.Achievements.Where(x => x.ContextId == contextId)
+            .Where(AchievementMappers.VisibleTo(dbContext, viewer));
+        return item => visible.Any(x => x.Id == item.AchievementId);
+    }
 
     public Task<PagedList<MapRequestResponses.ThreadMatch>> GetMatchesAsync(
         ContextId contextId, PlayerId? viewer, MatchFilters filters, EMapThreadSorter sortBy, EOrder order,

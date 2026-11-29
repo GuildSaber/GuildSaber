@@ -16,7 +16,7 @@ using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
-using GuildSaber.Database.Models.Server.Guilds.Categories;
+using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.Guilds.Members;
 using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.MapRequests;
@@ -138,7 +138,7 @@ public partial class MapProposalServiceTests : IDisposable
             var database = new TestDatabase(optionsBuilder.Options);
             try
             {
-                await database.Context.Database.EnsureCreatedAsync();
+                await database.Context.Database.MigrateAsync();
                 await SeedAsync(database.Context, rating);
                 return database;
             }
@@ -183,11 +183,11 @@ public partial class MapProposalServiceTests : IDisposable
                 },
                 new Category
                 {
-                    Id = new CategoryId(1), GuildId = new GuildId(1),
+                    Id = new CategoryId(1), GuildId = new GuildId(1), ContextId = new ContextId(1),
                     Info = CategoryInfo.TryCreate("Category", "Test category").Value
                 },
-                new RankedMapListAchievement(new Achievement.AchievementId(1), new GuildId(1), new ContextId(1), null,
-                    new AchievementInfo("Achievement", Color.White), default, null, false, default, 1),
+                new RankedMapListAchievement(new AchievementId(1), new ContextId(1),
+                    new AchievementInfo("Achievement", Color.White), default, default, 1),
                 new MapRequestThread
                 {
                     Id = new MapRequestThreadId(1), ContextId = new ContextId(1), AuthorId = new PlayerId(1),
@@ -203,8 +203,8 @@ public partial class MapProposalServiceTests : IDisposable
                     {
                         Rating = rating ?? new MapProposalRating
                         {
-                            AccStar = new RankedMapRating.AccuracyStar(2),
-                            DiffStar = new RankedMapRating.DifficultyStar(5)
+                            AccStar = AccuracyStar.CreateUnsafe(2),
+                            DiffStar = DifficultyStar.CreateUnsafe(5)
                         },
                         Requirements = new RankedMapRequirements(false, false, null, 0, 0, null),
                         MapVersions =
@@ -219,7 +219,7 @@ public partial class MapProposalServiceTests : IDisposable
                         Achievements =
                         [
                             new MapProposalAchievement
-                                { AchievementId = new Achievement.AchievementId(1), Name = "Achievement" }
+                                { AchievementId = new AchievementId(1), Name = "Achievement" }
                         ]
                     }
                 });
@@ -245,7 +245,7 @@ public partial class MapProposalServiceTests : IDisposable
         submitted.ThreadId.Should().Be(new MapRequestThreadId(1));
         submitted.CreatedAt.Should().Be(_createdAt);
         submitted.SubmittedAt.Should().Be(_transitionAt);
-        ((MapProposalChange.Rank)submitted.Change).Rating.DiffStar.Should().Be(new RankedMapRating.DifficultyStar(5));
+        ((MapProposalChange.Rank)submitted.Change).Rating.DiffStar.Should().Be(DifficultyStar.CreateUnsafe(5));
         ((MapProposalChange.Rank)submitted.Change).Rating.IsAccStarAutoCalculated.Should().BeFalse();
         ((MapProposalChange.Rank)submitted.Change).Rating.IsDiffStarAutoCalculated.Should().BeFalse();
         ((MapProposalChange.Rank)submitted.Change).MapVersions.Should().ContainSingle();
@@ -329,12 +329,11 @@ public partial class MapProposalServiceTests : IDisposable
     {
         await using var database = await TestDatabase.CreateAsync();
         var db = database.Context;
-        db.Achievements.Add(new RankedMapListAchievement(new Achievement.AchievementId(2), new GuildId(1),
-            new ContextId(2), null,
-            new AchievementInfo("Other context", Color.White), default, null, false, default, 1));
+        db.Achievements.Add(new RankedMapListAchievement(new AchievementId(2), new ContextId(2),
+            new AchievementInfo("Other context", Color.White), default, default, 1));
         db.Add(new MapProposalAchievement
         {
-            ProposalId = new MapProposalId(1), AchievementId = new Achievement.AchievementId(2), Name = "Other context"
+            ProposalId = new MapProposalId(1), AchievementId = new AchievementId(2), Name = "Other context"
         });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
@@ -396,7 +395,7 @@ public partial class MapProposalServiceTests : IDisposable
             db.Entry(((MapProposalChange.Rank)draft.Change).MapVersions.Single()).Property(x => x.Order).CurrentValue =
                 1;
         else
-            ((MapProposalChange.Rank)draft.Change).Rating.DiffStar = new RankedMapRating.DifficultyStar(6);
+            ((MapProposalChange.Rank)draft.Change).Rating.DiffStar = DifficultyStar.CreateUnsafe(6);
 
         var service = CreateService(db);
         var submit = ()
@@ -407,7 +406,7 @@ public partial class MapProposalServiceTests : IDisposable
         db.ChangeTracker.HasChanges().Should().BeTrue();
         var persisted = await db.MapProposals.Include(x => x.Change).SingleAsync();
         persisted.Should().BeOfType<DraftProposal>();
-        ((MapProposalChange.Rank)persisted.Change).Rating.DiffStar.Should().Be(new RankedMapRating.DifficultyStar(5));
+        ((MapProposalChange.Rank)persisted.Change).Rating.DiffStar.Should().Be(DifficultyStar.CreateUnsafe(5));
     }
 
     [Test]
@@ -420,8 +419,8 @@ public partial class MapProposalServiceTests : IDisposable
     {
         var rating = new MapProposalRating
         {
-            AccStar = automaticAccuracy ? null : new RankedMapRating.AccuracyStar(2),
-            DiffStar = automaticDifficulty ? null : new RankedMapRating.DifficultyStar(5)
+            AccStar = automaticAccuracy ? null : AccuracyStar.CreateUnsafe(2),
+            DiffStar = automaticDifficulty ? null : DifficultyStar.CreateUnsafe(5)
         };
         await using var database = await TestDatabase.CreateAsync(rating);
         var db = database.Context;
@@ -467,7 +466,7 @@ public partial class MapProposalServiceTests : IDisposable
     {
         await using var database = await TestDatabase.CreateAsync(new MapProposalRating
         {
-            AccStar = new RankedMapRating.AccuracyStar(2)
+            AccStar = AccuracyStar.CreateUnsafe(2)
         });
         var db = database.Context;
         var original = await db.SongDifficulties.SingleAsync();
@@ -510,7 +509,7 @@ public partial class MapProposalServiceTests : IDisposable
     [Arguments("invalid-rating")]
     public async Task CalculationFailure_ShouldLeaveDraftAndRatingsUnchanged(string failure)
     {
-        var rating = new MapProposalRating { AccStar = new RankedMapRating.AccuracyStar(2) };
+        var rating = new MapProposalRating { AccStar = AccuracyStar.CreateUnsafe(2) };
         await using var database = await TestDatabase.CreateAsync(rating);
         using var handler = new RatingHandler(_ => failure switch
         {
@@ -551,7 +550,7 @@ public partial class MapProposalServiceTests : IDisposable
     [Test]
     public async Task MissingPointAccuracyCurve_ShouldUseFixedLegacyCalibration()
     {
-        var rating = new MapProposalRating { DiffStar = new RankedMapRating.DifficultyStar(5) };
+        var rating = new MapProposalRating { DiffStar = DifficultyStar.CreateUnsafe(5) };
         await using var database = await TestDatabase.CreateAsync(rating);
         var exMachina = CreateExMachinaResponse();
         using var handler = new RatingHandler(_ => JsonResponse(JsonSerializer.Serialize(exMachina)));
@@ -572,7 +571,7 @@ public partial class MapProposalServiceTests : IDisposable
     [Test]
     public async Task CancelledCalculation_ShouldPropagateCancellationAndLeaveDraftUnchanged()
     {
-        var rating = new MapProposalRating { AccStar = new RankedMapRating.AccuracyStar(2) };
+        var rating = new MapProposalRating { AccStar = AccuracyStar.CreateUnsafe(2) };
         await using var database = await TestDatabase.CreateAsync(rating);
         using var cancellation = new CancellationTokenSource();
         using var handler = new RatingHandler(token =>
@@ -629,7 +628,7 @@ public partial class MapProposalServiceTests : IDisposable
             PlayModeId = new PlayMode.PlayModeId(1), PlayModeName = "Standard", Order = 1
         });
         var revision = CreateDraft(3);
-        ((MapProposalChange.Rank)revision.Change).Rating.DiffStar = new RankedMapRating.DifficultyStar(9);
+        ((MapProposalChange.Rank)revision.Change).Rating.DiffStar = DifficultyStar.CreateUnsafe(9);
         ((MapProposalChange.Rank)revision.Change).Categories.Clear();
         ((MapProposalChange.Rank)revision.Change).Achievements.Clear();
         db.MapProposals.AddRange(CreateDraft(2), revision);
@@ -685,14 +684,14 @@ public partial class MapProposalServiceTests : IDisposable
         edited.MapVersions.Should().ContainSingle().Which.SongDifficultyId.Should().Be(new SongDifficultyId(1));
         edited.MapVersions.Single().AddedAt.Should()
             .Be(original.MapVersions.Single(x => x.SongDifficultyId == new SongDifficultyId(1)).AddedAt);
-        edited.Rating.DiffStar.Should().Be(new RankedMapRating.DifficultyStar(9));
+        edited.Rating.DiffStar.Should().Be(DifficultyStar.CreateUnsafe(9));
         edited.Categories.Should().BeEmpty();
         edited.Achievements.Should().BeEmpty();
         var historical = await db.MapProposals.OfType<AcceptedProposal>().Include(x => x.Change)
             .ThenInclude(x => ((MapProposalChange.Rank)x).Categories)
             .Include(x => x.Change).ThenInclude(x => ((MapProposalChange.Rank)x).MapVersions)
             .SingleAsync(x => x.Id == new MapProposalId(1));
-        ((MapProposalChange.Rank)historical.Change).Rating.DiffStar.Should().Be(new RankedMapRating.DifficultyStar(5));
+        ((MapProposalChange.Rank)historical.Change).Rating.DiffStar.Should().Be(DifficultyStar.CreateUnsafe(5));
         ((MapProposalChange.Rank)historical.Change).Categories.Single().Name.Should().Be("Category");
         ((MapProposalChange.Rank)historical.Change).MapVersions.Should().HaveCount(2);
         queue.Count.Should().Be(2);
@@ -829,7 +828,7 @@ public partial class MapProposalServiceTests : IDisposable
         Change = new MapProposalChange.Rank
         {
             Rating = new MapProposalRating
-                { AccStar = new RankedMapRating.AccuracyStar(2), DiffStar = new RankedMapRating.DifficultyStar(5) },
+                { AccStar = AccuracyStar.CreateUnsafe(2), DiffStar = DifficultyStar.CreateUnsafe(5) },
             Requirements = new RankedMapRequirements(false, false, null, 0, 0, null),
             MapVersions =
             [
@@ -841,7 +840,7 @@ public partial class MapProposalServiceTests : IDisposable
             ],
             Categories = [new MapProposalCategory { CategoryId = new CategoryId(1), Name = "Category" }],
             Achievements =
-                [new MapProposalAchievement { AchievementId = new Achievement.AchievementId(1), Name = "Achievement" }]
+                [new MapProposalAchievement { AchievementId = new AchievementId(1), Name = "Achievement" }]
         }
     };
 

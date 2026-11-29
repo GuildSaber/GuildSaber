@@ -2,11 +2,11 @@ using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using CP_SDK_BS.Game;
-using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Common.Helpers;
-using GuildSaber.CSharpClient.Routes.Guilds.Members.AchievementStats;
+using GuildSaber.CSharpClient;
 using GuildSaber.Mod.Features.GuildSaber;
 using GuildSaber.Mod.Features.GuildSaber.Caching;
 using GuildSaber.Mod.Features.GuildSaber.Runtime;
@@ -16,11 +16,13 @@ using GuildSaber.Mod.Features.PlaylistDownloader.UI;
 using GuildSaber.Mod.Helpers;
 using UnityEngine;
 using Zenject;
+using static GuildSaber.Api.Features.Players.Http.PlayerResponses;
 
 namespace GuildSaber.Mod.Features.PlayerCard;
 
 public sealed class PlayerCardManager(
     GuildSaberManager guildSaberManager,
+    Func<GuildSaberClient> getClient,
     GuildAssetCache assetCache,
     GuildSaberConfig config,
     PlayerCardView view,
@@ -30,8 +32,17 @@ public sealed class PlayerCardManager(
     Logger logger
 ) : IInitializable, IDisposable
 {
+    private static readonly GuildId _challengeSaber = new(1);
+    private static readonly ContextId _challengeSaberGeneral = new(1);
+    private static readonly AchievementId _challengeSaberLevel30 = new(30);
+
+    private CancellationTokenSource? _level30Check;
     private PlayerCardPlacement _placement;
+    private bool _renderOnShow;
     private PlayerCardSession? _session;
+
+    private bool IsVisible => config.PlayerCard.Enabled &&
+                              _placement is PlayerCardPlacement.Menu or PlayerCardPlacement.GameplayPaused;
 
     private enum PlayerCardPage
     {
@@ -45,7 +56,15 @@ public sealed class PlayerCardManager(
         Texture2D? Avatar,
         Texture2D? GuildIcon,
         ImmutableDictionary<GuildId, Texture2D> GuildIcons
-    );
+    )
+    {
+        public bool HasEarnedLevel30 { get; init; }
+
+        public bool HasProfileAccess => Snapshot.PlayerExtended.Player is
+            { IsManager: true } or { PlayerSubscriptionInfo.Tier: >= ESubscriptionTier.Tier1 };
+
+        public bool CanCustomize => HasProfileAccess || HasEarnedLevel30;
+    }
 
     public void Initialize()
     {
@@ -54,6 +73,7 @@ public sealed class PlayerCardManager(
         guildSaberManager.StateChanged += OnRuntimeStateChanged;
         view.ActionRequested += OnActionRequested;
         view.TransformChanged += OnTransformChanged;
+        settings.Shown += OnSettingsShown;
         settings.SettingsChanged += OnSettingsChanged;
         playTime.OnTimeUpdate += view.RenderTimer;
 
@@ -68,11 +88,13 @@ public sealed class PlayerCardManager(
 
     public void Dispose()
     {
+        ResetLevel30Check();
         _session = null;
 
         guildSaberManager.StateChanged -= OnRuntimeStateChanged;
         view.ActionRequested -= OnActionRequested;
         view.TransformChanged -= OnTransformChanged;
+        settings.Shown -= OnSettingsShown;
         settings.SettingsChanged -= OnSettingsChanged;
         playTime.OnTimeUpdate -= view.RenderTimer;
 
@@ -81,6 +103,9 @@ public sealed class PlayerCardManager(
 
     private void OnRuntimeStateChanged(GuildSaberRuntimeState state)
     {
+        ResetLevel30Check();
+        _renderOnShow = false;
+        var previous = _session;
         _session = null;
         switch (state)
         {
@@ -89,30 +114,35 @@ public sealed class PlayerCardManager(
                 break;
             case GuildSaberRuntimeState.AccountRequired:
                 view.Render(new PlayerCardState.Unavailable(
-                    "Create or link your GuildSaber account to use the player card.",
-                    CanRetry: true));
+                    "Create or link your GuildSaber account to use the player card."));
                 break;
             case GuildSaberRuntimeState.NoGuilds:
                 view.Render(new PlayerCardState.Unavailable(
-                    "You have not joined a guild yet. Join one on GuildSaber, then retry.",
-                    CanRetry: true));
+                    "You have not joined a guild yet. Join one on GuildSaber, then retry."));
                 break;
-            case GuildSaberRuntimeState.Failed(var message, var canRetry):
+            case GuildSaberRuntimeState.Failed(var message):
                 logger.Warn($"GuildSaber runtime error: {message}");
-                view.Render(new PlayerCardState.Unavailable(message, canRetry));
+                view.Render(new PlayerCardState.Unavailable(message));
                 break;
             case GuildSaberRuntimeState.Ready(var snapshot):
-                _session = new PlayerCardSession(
-                    snapshot,
-                    PlayerCardPage.Ready,
-                    Avatar: null,
-                    GuildIcon: null,
-                    ImmutableDictionary<GuildId, Texture2D>.Empty);
-                SetPageAndRender(PlayerCardPage.Ready);
+                _session = previous is null
+                    ? new PlayerCardSession(snapshot, PlayerCardPage.Ready, null, null,
+                        ImmutableDictionary<GuildId, Texture2D>.Empty)
+                    : previous with
+                    {
+                        Snapshot = snapshot,
+                        Avatar = previous.Snapshot.PlayerExtended.Player.PlayerInfo.AvatarUrl ==
+                                 snapshot.PlayerExtended.Player.PlayerInfo.AvatarUrl
+                            ? previous.Avatar
+                            : null
+                    };
+                SetPageAndRender(_session.Page);
+                if (settings.IsShown || IsVisible &&
+                    config.PlayerCard.ColorMode != PlayerCardColorMode.Automatic)
+                    _ = CheckLevel30Async();
                 break;
         }
 
-        // We must refresh the settings in case they are already opened but the runtime state changed.  
         RenderSettings();
     }
 
@@ -137,7 +167,6 @@ public sealed class PlayerCardManager(
                     "selecting a guild context");
                 break;
             case PlayerCardActionMessage.OpenSettings:
-                RenderSettings();
                 settings.Present();
                 SetPageAndRender(PlayerCardPage.Ready);
                 break;
@@ -148,8 +177,8 @@ public sealed class PlayerCardManager(
             case PlayerCardActionMessage.OpenWebsite:
                 OpenWebsite();
                 break;
-            case PlayerCardActionMessage.Retry:
-                Observe(guildSaberManager.ReInitializeAsync(), "retrying GuildSaber initialization");
+            case PlayerCardActionMessage.Refresh:
+                Observe(guildSaberManager.ReInitializeAsync(), "refreshing the player card");
                 break;
         }
     }
@@ -161,7 +190,7 @@ public sealed class PlayerCardManager(
             case PlayerCardSettingsMessage.SetEnabled(var value):
                 config.PlayerCard.Enabled = value;
                 ApplyVisibility();
-                break;
+                return;
             case PlayerCardSettingsMessage.SetShowOrderedAchievements(var value):
                 config.PlayerCard.ShowOrderedAchievements = value;
                 break;
@@ -212,6 +241,7 @@ public sealed class PlayerCardManager(
         _session = session;
 
         Render(session);
+        if (_renderOnShow) return;
 
         switch (page)
         {
@@ -225,19 +255,24 @@ public sealed class PlayerCardManager(
     }
 
     private void Render(PlayerCardSession session)
-        => view.Render(session.Page switch
+    {
+        _renderOnShow = !IsVisible;
+        if (_renderOnShow) return;
+
+        view.Render(session.Page switch
         {
             PlayerCardPage.Ready => new PlayerCardState.Ready(PlayerCardReady.Create(
                 snapshot: session.Snapshot,
                 config: config.PlayerCard,
                 avatar: session.Avatar,
                 guildIcon: session.GuildIcon,
-                canCustomize: CanCustomize(session.Snapshot))),
+                canCustomize: session.CanCustomize)),
             PlayerCardPage.Actions => new PlayerCardState.Actions(PlayerCardActionData.Create(
                 snapshot: session.Snapshot,
                 guildIcons: session.GuildIcons)),
             _ => throw new ArgumentOutOfRangeException()
         });
+    }
 
     public void SetPaused(bool paused)
     {
@@ -291,8 +326,60 @@ public sealed class PlayerCardManager(
         Render(session);
     }
 
-    private void RenderSettings() => settings.Render(
-        PlayerCardSettingsState.Create(config.PlayerCard, _session is { } session && CanCustomize(session.Snapshot)));
+    private void OnSettingsShown()
+    {
+        RenderSettings();
+        _ = CheckLevel30Async();
+    }
+
+    private void RenderSettings()
+    {
+        if (settings.IsShown)
+            settings.Render(PlayerCardSettingsState.Create(config.PlayerCard, _session?.CanCustomize == true));
+    }
+
+    private async Task CheckLevel30Async()
+    {
+        if (_level30Check is not null || _session is not { HasProfileAccess: false } session ||
+            !session.Snapshot.AvailableGuilds.Any(guild => guild.Guild.Id == _challengeSaber &&
+                                                           guild.Contexts.Any(context
+                                                               => context.Id == _challengeSaberGeneral)))
+            return;
+
+        var check = _level30Check = new CancellationTokenSource();
+        try
+        {
+            var result = await getClient().AchievementStats.GetAchievementAsync(
+                _challengeSaberGeneral, session.Snapshot.PlayerId, _challengeSaberLevel30, check.Token);
+            if (check.IsCancellationRequested || _session is not { } current) return;
+            if (!result.TryGetValue(out var checkpoint, out var error))
+            {
+                logger.Warn(error);
+                ResetLevel30Check();
+                return;
+            }
+
+            var earned = checkpoint?.IsEarned == true;
+            if (current.HasEarnedLevel30 == earned) return;
+            _session = current with { HasEarnedLevel30 = earned };
+            SetPageAndRender(_session.Page);
+            RenderSettings();
+        }
+        catch (OperationCanceledException) when (check.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            if (check.IsCancellationRequested) return;
+            logger.Warn($"Failed to check Challenge Saber level 30: {exception.Message}");
+            ResetLevel30Check();
+        }
+    }
+
+    private void ResetLevel30Check()
+    {
+        _level30Check?.Cancel();
+        _level30Check?.Dispose();
+        _level30Check = null;
+    }
 
     private void SelectGuild(GuildId guildId)
     {
@@ -325,8 +412,15 @@ public sealed class PlayerCardManager(
         ApplyVisibility();
     }
 
-    private void ApplyVisibility() => view.SetActive(
-        config.PlayerCard.Enabled && _placement is PlayerCardPlacement.Menu or PlayerCardPlacement.GameplayPaused);
+    private void ApplyVisibility()
+    {
+        view.SetActive(IsVisible);
+        if (!IsVisible || _session is not { } session) return;
+
+        if (_renderOnShow) SetPageAndRender(session.Page);
+        if (config.PlayerCard.ColorMode != PlayerCardColorMode.Automatic)
+            _ = CheckLevel30Async();
+    }
 
     private void OnTransformChanged(CardTransform transform)
     {
@@ -351,21 +445,6 @@ public sealed class PlayerCardManager(
         {
             logger.Error($"Failed to open the GuildSaber website: {exception}");
         }
-    }
-
-    private static bool CanCustomize(GuildSaberSnapshot snapshot)
-    {
-        const int requiredAchievementOrder = 30;
-        return snapshot.AchievementStats.GetGlobalAchievement()?.Progression switch
-        {
-            _ when (ulong)snapshot.PlayerExtended.Player.PlayerLinkedAccounts.BeatLeaderId
-                is 76561198846350061 or 76561198126131670 => true,
-            AchievementResponses.AchievementProgression.Ordered
-            {
-                Order: >= requiredAchievementOrder
-            } => true,
-            _ => false
-        };
     }
 
     private void Observe(Task task, string operation) => _ = ObserveAsync(task, operation);

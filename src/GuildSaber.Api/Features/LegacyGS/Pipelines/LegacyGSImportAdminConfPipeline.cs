@@ -4,6 +4,7 @@ using GuildSaber.Api.Features.RankedScores.Pipelines;
 using GuildSaber.Common.Helpers;
 using GuildSaber.Common.Services.LegacyGuildSaber;
 using GuildSaber.Database.Contexts.Server;
+using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.RankedScores;
 using Microsoft.EntityFrameworkCore;
@@ -35,7 +36,8 @@ public class LegacyGSImportAdminConfPipeline(
         var impactedContextPoints = new HashSet<(ContextId, Point.PointId)>();
         var impactedRankedMapIds = new HashSet<RankedMapId>();
         await foreach (var data in dbContext.PendingRankedScores
-                           .Where(x => x.GuildId == guildId && x.PlayerId == playerId)
+                           .Where(x => x.GuildId == guildId && x.PlayerId == playerId
+                                                            && x.RankedMap.Context.Type == Context.EContextType.Default)
                            .Select(x => new
                            {
                                x.Id,

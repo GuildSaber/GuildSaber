@@ -1,8 +1,5 @@
-using GuildSaber.Api.Features.Guilds.Http;
-using GuildSaber.Api.Features.Guilds.Members.AchievementStats.Http;
 using GuildSaber.Api.Features.Guilds.Members.ContextStats.Http;
 using GuildSaber.Api.Features.Players.Http;
-using GuildSaber.Common.Helpers;
 using GuildSaber.CSharpClient.Routes.Guilds.Members.AchievementStats;
 using GuildSaber.DiscordBot.Commands.Users.Me.Components;
 using GuildSaber.DiscordBot.Core.Extensions;
@@ -10,16 +7,18 @@ using QuestPDF.Drawing;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using static GuildSaber.Api.Features.Guilds.Members.AchievementStats.Http.AchievementStatResponses;
 
 namespace GuildSaber.DiscordBot.Commands.Users.Me;
 
 public class PlayerCardView(
     PlayerResponses.Player player,
-    GuildResponses.GuildExtended guildExtended,
-    AchievementStatResponses.MemberAchievementStat[] achievementStats,
+    MemberAchievementProgress progress,
     ContextStatResponses.MemberContextStat contextStat,
     byte[] avatarBytes,
-    byte[] guildLogoBytes) : IDocument
+    byte[] guildLogoBytes,
+    string? xpBalanceName = null,
+    string[]? categoryNames = null) : IDocument
 {
     static PlayerCardView()
     {
@@ -36,77 +35,85 @@ public class PlayerCardView(
 
     public void Compose(IDocumentContainer document)
     {
-        var achievement = achievementStats.GetGlobalAchievement();
-        var accent = Color.FromArgb(achievement?.Info.Color ?? 0xFFFFFF);
-        var extraHeight = Math.Max(0, (guildExtended.Categories.Length + 1) / 2 - 3) * 45;
+        var accent = progress.MainLine?.Current is CheckpointProgress.Visible checkpoint
+            ? Color.FromArgb(checkpoint.Achievement.Info.Color)
+            : Color.FromRGB(156, 78, 237);
+        var items = progress.GetCardItems();
+        var hasTrophies = progress.Trophies != default;
 
         document.Page(page =>
         {
-            page.Size(960, guildExtended.Categories.Length == 0 ? 380 : 470 + extraHeight);
+            page.ContinuousSize(960);
+            page.MarginHorizontal(10);
+            page.MarginVertical(15);
             page.PageColor(Color.FromRGB(26, 28, 30));
             page.DefaultTextStyle(x => x.FontFamily("JetBrainsMonoNL NF").FontColor(Colors.White));
 
-            page.Content().PaddingBottom(10).Column(column =>
+            page.Content().Column(column =>
             {
-                column.Item().PaddingHorizontal(10).PaddingVertical(15).Height(200).Element(container
-                    => Header(container, achievement?.Info.Name ?? "No Level", accent));
-                column.Item().PaddingHorizontal(10).LineHorizontal(3).LineColor(accent);
-                column.Item().PaddingHorizontal(10).Height(70).PaddingTop(20).AlignMiddle()
-                    .Component(new TrophyRow(achievementStats.CalculateTrophiesData()));
+                column.Spacing(15);
+                column.Item().Element(container => Header(container, accent));
 
-                if (guildExtended.Categories.Length > 0)
-                    column.Item().Height(150 + extraHeight)
-                        .Component(new CategoryGrid(guildExtended.Categories, achievementStats));
+                if (hasTrophies || items.Length > 0)
+                    column.Item().LineHorizontal(3).LineColor(accent);
+
+                if (hasTrophies)
+                    column.Item().PaddingVertical(5).Component(new TrophyRow(progress.Trophies));
+
+                if (items.Length > 0)
+                    column.Item().PaddingHorizontal(24).PaddingBottom(8)
+                        .Component(new ProfileItems(items, categoryNames ?? [], accent));
             });
         });
     }
 
-    private void Header(IContainer container, string achievementName, Color accent) => container.Row(row =>
+    private void Header(IContainer container, Color accent) => container.Row(row =>
     {
         var pointCount = contextStat.SimplePointsWithRank.Count(x => x.CategoryId is null);
         var statsFontSize = pointCount > 1 ? 26 : 30;
-        var statsRowHeight = pointCount > 1 ? 36 : 42;
 
-        var avatar = row.ConstantItem(210).AlignMiddle().Width(200).Height(200).CornerRadius(16);
+        var avatar = row.ConstantItem(200).AlignMiddle().Height(200).CornerRadius(16);
         if (avatarBytes.Length > 0)
             avatar.Image(avatarBytes).FitArea();
         else
             avatar.Background(Colors.Grey.Darken3);
 
-        row.RelativeItem().PaddingLeft(20).Column(info =>
+        row.RelativeItem().PaddingLeft(30).AlignMiddle().Column(info =>
         {
-            info.Item().Height(90).Row(name =>
+            info.Spacing(12);
+            info.Item().Row(name =>
             {
-                name.RelativeItem().AlignMiddle().ScaleToFit()
-                    .Text(player.PlayerInfo.Username.Truncate(20)).FontSize(52).Bold().FontColor(Colors.White);
+                name.Spacing(12);
+                name.RelativeItem().AlignMiddle().MaxHeight(110).ScaleToFit()
+                    .Text(player.PlayerInfo.Username).FontSize(52).Bold();
 
-                var logo = name.ConstantItem(90).PaddingLeft(10).Width(80).Height(80).CornerRadius(8);
                 if (guildLogoBytes.Length > 0)
-                    logo.Image(guildLogoBytes).FitArea();
-                else
-                    logo.Background(Colors.Grey.Darken3).AlignCenter().AlignMiddle()
-                        .Text("?").FontSize(40).Bold();
+                    name.ConstantItem(80).AlignMiddle().Height(80).CornerRadius(8).Image(guildLogoBytes).FitArea();
             });
 
-            info.Item().Height(110).Row(stats =>
+            info.Item().Row(stats =>
             {
-                stats.RelativeItem(5).AlignMiddle().Column(points =>
+                var line = progress.MainLine is { Current: not null } or { Next: not null }
+                    ? progress.MainLine
+                    : null;
+                stats.Spacing(16);
+                var pointStats = line is null ? stats.RelativeItem() : stats.AutoItem().MaxWidth(365);
+                pointStats.AlignMiddle().Column(points =>
                 {
+                    points.Spacing(3);
                     foreach (var point in contextStat.SimplePointsWithRank.Where(x => x.CategoryId is null))
-                        points.Item().Height(statsRowHeight).AlignMiddle().ScaleToFit().Row(values =>
-                        {
-                            values.AutoItem().Text($" {point.Points:0.##} {point.Name} (#{point.Rank})")
-                                .FontSize(statsFontSize).FontColor(Color.FromRGB(255, 215, 0));
-                        });
+                        points.Item().Text($" {point.Points:0.##} {point.Name} (#{point.Rank})")
+                            .FontSize(statsFontSize).FontColor(Color.FromRGB(255, 215, 0));
 
                     var passes = contextStat.PassCountsWithRank.FirstOrDefault(x => x.CategoryId is null);
-                    points.Item().Height(statsRowHeight).AlignMiddle().ScaleToFit()
-                        .Text($" {passes.PassCount} passes (#{passes.Rank})")
+                    var passCount = $" {passes.PassCount:N0} passes";
+                    points.Item().Text(passes.Rank > 0 ? $"{passCount} (#{passes.Rank:N0})" : passCount)
                         .FontSize(statsFontSize).FontColor(Color.FromRGB(255, 215, 0));
                 });
 
-                stats.RelativeItem(4).AlignMiddle().ScaleToFit()
-                    .Text(achievementName).AlignCenter().FontSize(58).Bold().Italic().FontColor(accent);
+                if (line is not null)
+                    stats.RelativeItem().AlignMiddle()
+                        .Component(new MainLineProgress(line, accent, xpBalanceName));
             });
         });
     });

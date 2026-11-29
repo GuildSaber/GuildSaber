@@ -1,12 +1,12 @@
 using CSharpFunctionalExtensions;
 using Discord;
 using Discord.Interactions;
-using GuildSaber.Api.Features.Guilds.Categories.Http;
+using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Common.Helpers;
 using GuildSaber.DiscordBot.Core.Extensions;
 using GuildSaber.DiscordBot.Core.Handlers;
-using static GuildSaber.Api.Features.Guilds.Categories.Http.CategoryResponses;
+using static GuildSaber.Api.Features.Guilds.Contexts.Categories.Http.CategoryResponses;
 
 namespace GuildSaber.DiscordBot.Commands.Users;
 
@@ -30,10 +30,7 @@ public partial class UserModuleSlash
         MemberResponses.EPermission.RankingTeam | MemberResponses.EPermission.GuildLeader, matchAny: true)]
     public async Task EditRankingCategoryAsync(ContextId contextId, CategoryId categoryId)
     {
-        var (guildId, result) = await (
-            GetGuildIdAsync().AsTask(),
-            Client.Value.Categories.GetByIdAsync(categoryId)
-        ).WhenAll();
+        var result = await Client.Value.Categories.GetByIdAsync(categoryId);
 
         if (!result.TryGetValue(out var category, out var error))
         {
@@ -41,9 +38,9 @@ public partial class UserModuleSlash
             return;
         }
 
-        if (category is not { } existing || existing.GuildId != guildId)
+        if (category is not { } existing || existing.ContextId != contextId)
         {
-            await RespondAsync("This category no longer exists in this guild. Refresh the list to continue.",
+            await RespondAsync("This category no longer exists in this context. Refresh the list to continue.",
                 ephemeral: true);
             return;
         }
@@ -71,24 +68,24 @@ public partial class UserModuleSlash
 
         if (!(await (
                 DeferRankingInteractionAsync(),
-                SaveRankingCategoryAsync(categoryId, modal)
+                SaveContextCategoryAsync(contextId, categoryId, modal)
             ).WhenAll()).TryGetValue(out var category, out var error))
         {
             await FollowupAsync(error, ephemeral: true, allowedMentions: AllowedMentions.None);
             return;
         }
 
-        await Cache.InvalidateGuildCategoriesAsync(category.GuildId, category.Id);
+        await Cache.InvalidateCategoriesAsync(category.GuildId, contextId, category.Id);
         await ShowRankingCategoryAsync(contextId, category.Id);
         await FollowupAsync(categoryId is null ? "Category created." : "Category updated.", ephemeral: true);
     }
 
-    private async Task<Result<Category>> SaveRankingCategoryAsync(
-        CategoryId? categoryId, RankingCategoryModal modal)
+    private async Task<Result<Category>> SaveContextCategoryAsync(
+        ContextId contextId, CategoryId? categoryId, RankingCategoryModal modal)
         => categoryId is { } id
-            ? await Client.Value.Categories.UpdateAsync(await GetGuildIdAsync(), id,
+            ? await Client.Value.Categories.UpdateAsync(contextId, id,
                 new CategoryRequests.UpdateCategory(modal.Name.Trim(), modal.Description.Trim()))
-            : await Client.Value.Categories.CreateAsync(await GetGuildIdAsync(),
+            : await Client.Value.Categories.CreateAsync(contextId,
                 new CategoryRequests.CreateCategory(modal.Name.Trim(), modal.Description.Trim()));
 }
 

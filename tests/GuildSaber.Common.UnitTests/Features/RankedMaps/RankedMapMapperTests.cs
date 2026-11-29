@@ -3,6 +3,7 @@ using GuildSaber.Api.Features.Guilds.Achievements.Playlists.Http;
 using GuildSaber.Api.Features.RankedMaps.Http;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Database.Contexts.Server;
+using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 using LinqKit;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,11 +16,11 @@ public class RankedMapMapperTests
     {
         var options = new DbContextOptionsBuilder<ServerDbContext>()
             .UseNpgsql("Host=localhost;Port=1;Database=translation-test;Username=test;Password=test")
-            .Options;
+            .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
+        options.WithExpressionExpanding();
 
-        using var dbContext = new ServerDbContext(options);
+        using var dbContext = new ServerDbContext(options.Options);
         var query = dbContext.RankedMaps
-            .AsExpandable()
             .Select(RankedMapMappers.MapRankedMapExpression());
 
         var sql = query.ToQueryString();
@@ -32,17 +33,18 @@ public class RankedMapMapperTests
     {
         var options = new DbContextOptionsBuilder<ServerDbContext>()
             .UseNpgsql("Host=localhost;Port=1;Database=translation-test;Username=test;Password=test")
-            .Options;
+            .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
+        options.WithExpressionExpanding();
 
-        using var dbContext = new ServerDbContext(options);
+        using var dbContext = new ServerDbContext(options.Options);
         var playerId = new PlayerId(1);
         var queries = new[]
         {
-            dbContext.Achievements.AsExpandable()
+            dbContext.Achievements.OfType<PassAchievement>()
                 .Select(PlaylistMappers.MapPlaylistExpression(dbContext, null, null)),
-            dbContext.Achievements.AsExpandable()
+            dbContext.Achievements.OfType<PassAchievement>()
                 .Select(PlaylistMappers.MapPlaylistPassedScoreExpression(dbContext, playerId, null, null)),
-            dbContext.Achievements.AsExpandable()
+            dbContext.Achievements.OfType<PassAchievement>()
                 .Select(PlaylistMappers.MapPlaylistPassedOrPendingScoreExpression(dbContext, playerId, null, null))
         };
 

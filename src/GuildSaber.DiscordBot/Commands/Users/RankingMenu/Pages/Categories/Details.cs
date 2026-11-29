@@ -5,7 +5,7 @@ using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Common.Helpers;
 using GuildSaber.DiscordBot.Core.Extensions;
 using GuildSaber.DiscordBot.Core.Handlers;
-using static GuildSaber.Api.Features.Guilds.Categories.Http.CategoryResponses;
+using static GuildSaber.Api.Features.Guilds.Contexts.Categories.Http.CategoryResponses;
 
 namespace GuildSaber.DiscordBot.Commands.Users;
 
@@ -18,7 +18,7 @@ public partial class UserModuleSlash
     {
         var (result, permissions) = await (
             DeferRankingInteractionAsync(),
-            GetRankingCategoriesAsync(),
+            GetRankingCategoriesAsync(contextId),
             Cache.GetUserPermissionsOnDiscordGuildsAsync(Context.User.DiscordId, Services).AsTask()
         ).WhenAll();
 
@@ -31,7 +31,7 @@ public partial class UserModuleSlash
         if (!categories.TryFirst(x => x.Id == categoryId).TryGetValue(out var category))
         {
             await ShowRankingCategoriesAsync(contextId, 1);
-            await FollowupAsync("This category no longer exists in this guild. The list has been refreshed.",
+            await FollowupAsync("This category no longer exists in this context. The list has been refreshed.",
                 ephemeral: true);
             return;
         }

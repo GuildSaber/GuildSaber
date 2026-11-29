@@ -23,7 +23,7 @@ using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
-using GuildSaber.Database.Models.Server.Guilds.Categories;
+using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals;
 using GuildSaber.Database.Models.Server.Players;
 using GuildSaber.Database.Models.Server.RankedMaps.MapVersions.PlayModes;
@@ -139,7 +139,7 @@ public class SongDifficultyResolutionTests
             var database = new TestDatabase(optionsBuilder.Options);
             try
             {
-                await database.Context.Database.EnsureCreatedAsync();
+                await database.Context.Database.MigrateAsync();
                 database.Context.GameModes.AddRange(
                     new GameMode { Id = new GameMode.GameModeId(1), Name = "Standard" },
                     new GameMode { Id = new GameMode.GameModeId(2), Name = "OneSaber" });
@@ -401,7 +401,7 @@ public class SongDifficultyResolutionTests
     private static MapProposalRequests.CreateDraft.Rank CreateDraftRequest(
         params MapProposalRequests.MapVersionInput[] versions)
         => new(versions, new RankedMapRequests.RankedMapRequirements(),
-            new RankedMapRequests.ManualRating(DifficultyStar: 5), [new CategoryId(1)], [1]);
+            new RankedMapRequests.ManualRating(DifficultyStar: 5), [new CategoryId(1)], [new AchievementId(1)]);
 
     private static async Task SeedRequestParentsAsync(ServerDbContext db)
     {
@@ -422,11 +422,11 @@ public class SongDifficultyResolutionTests
             new PlayMode { Id = new PlayMode.PlayModeId(1), Name = "Standard" },
             new Category
             {
-                Id = new CategoryId(1), GuildId = new GuildId(1),
+                Id = new CategoryId(1), GuildId = new GuildId(1), ContextId = new ContextId(1),
                 Info = CategoryInfo.TryCreate("Category", "Test category").Value
             },
-            new RankedMapListAchievement(new Achievement.AchievementId(1), new GuildId(1), new ContextId(1), null,
-                new AchievementInfo("Achievement", Color.White), default, null, false, default, 1));
+            new RankedMapListAchievement(new AchievementId(1), new ContextId(1),
+                new AchievementInfo("Achievement", Color.White), default, default, 1));
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
     }

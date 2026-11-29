@@ -97,13 +97,15 @@ public partial class UserModuleSlash
         RankingDraftEditor revision, ERankingDraftSelection selection)
         => selection switch
         {
-            ERankingDraftSelection.Categories => (await Cache.GetGuildCategoriesAsync(await GetGuildIdAsync(),
+            ERankingDraftSelection.Categories => (await Cache.GetContextCategoriesAsync(revision.ContextId,
                     Client.Value))
-                .OrderBy(x => x.Info.Name).Select(x => new RankingDraftOption(x.Id.Value, x.Info.Name)).ToArray(),
-            ERankingDraftSelection.Achievements => (await Client.Value.Achievements
-                    .GetByContextIdAsync(revision.ContextId.Value, null, true).Unwrap())
-                .OfType<AchievementResponses.Achievement.RankedMapListAchievement>()
-                .OrderBy(x => x.Info.Name).Select(x => new RankingDraftOption(x.Id, x.Info.Name)).ToArray(),
+                .OrderBy(x => x.Info.Name, StringComparer.CurrentCulture)
+                .Select(x => new RankingDraftOption(x.Id.Value, x.Info.Name)).ToArray(),
+            ERankingDraftSelection.Achievements => ((await Client.Value.Achievements
+                    .GetConfigurationAsync(revision.ContextId).Unwrap())?.Achievements ?? [])
+                .Where(x => x.Requirement is AchievementRequests.Requirement.RankedMapList)
+                .OrderBy(x => x.Info.Name, StringComparer.CurrentCulture)
+                .Select(x => new RankingDraftOption(x.Id.Value, x.Info.Name)).ToArray(),
             _ => Enum.GetValues<RankedMapRequests.EModifiers>()
                 .Where(x => BitOperations.IsPow2((uint)x))
                 .Select(x => new RankingDraftOption((int)x,
@@ -122,7 +124,7 @@ file static class RankingDraftSelectionView
         => selection switch
         {
             UserModuleSlash.ERankingDraftSelection.Categories => definition.CategoryIds.Select(x => x.Value),
-            UserModuleSlash.ERankingDraftSelection.Achievements => definition.AchievementIds,
+            UserModuleSlash.ERankingDraftSelection.Achievements => definition.AchievementIds.Select(x => x.Value),
             _ => Enum.GetValues<RankedMapRequests.EModifiers>()
                 .Where(x => BitOperations.IsPow2((uint)x) &&
                             (selection == UserModuleSlash.ERankingDraftSelection.MandatoryModifiers
@@ -140,7 +142,7 @@ file static class RankingDraftSelectionView
                 CategoryIds = values.Select(x => new CategoryId(x)).ToArray()
             },
             UserModuleSlash.ERankingDraftSelection.Achievements =>
-                definition with { AchievementIds = values.ToArray() },
+                definition with { AchievementIds = values.Select(x => new AchievementId(x)).ToArray() },
             UserModuleSlash.ERankingDraftSelection.MandatoryModifiers => definition with
             {
                 Requirements = definition.Requirements with

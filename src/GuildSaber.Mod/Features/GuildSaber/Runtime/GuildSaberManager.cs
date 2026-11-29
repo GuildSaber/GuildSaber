@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using CSharpFunctionalExtensions;
@@ -8,6 +9,7 @@ using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Common.Helpers;
 using GuildSaber.Common.Result;
 using GuildSaber.CSharpClient;
+using IPA.Utilities;
 using OculusStudios.Platform.Core;
 using Zenject;
 using static GuildSaber.Api.Features.Guilds.Members.ContextStats.Http.ContextStatResponses;
@@ -24,265 +26,224 @@ public sealed class GuildSaberManager(
     Logger logger
 ) : IInitializable, IDisposable
 {
+    // Zenject owns the lifetime. State notifications and selection changes run on the Unity thread.
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource? _activeTransition;
-    private ImmutableArray<GuildResponses.GuildExtended> _availableGuilds = [];
-    private PlayerExtended? _playerExtended;
+    private int _refreshVersion;
 
     public GuildSaberRuntimeState State { get; private set; } = new Loading();
     public event Action<GuildSaberRuntimeState>? StateChanged;
 
-    private readonly record struct MemberStats(
-        ImmutableArray<MemberAchievementStat> AchievementStats,
-        MemberContextStat ContextStats
-    );
+    private sealed record MemberStats(MemberAchievementProgress Progress, MemberContextStat Context);
 
     void IInitializable.Initialize() => _ = ReInitializeAsync();
 
     public void Dispose()
     {
-        _activeTransition?.Cancel();
-        _activeTransition = null;
-
+        if (_lifetime.IsCancellationRequested) return;
         _lifetime.Cancel();
         _lifetime.Dispose();
     }
 
     public Task ReInitializeAsync() => RunTransitionAsync(token => LoadInitialStateAsync(getClient(), token));
 
-    private async Task LoadInitialStateAsync(GuildSaberClient client, CancellationToken token)
+    private async Task<GuildSaberRuntimeState> LoadInitialStateAsync(GuildSaberClient client, CancellationToken token)
     {
-        logger.Info("Initializing GuildSaber runtime...");
+        if (!BeatLeaderId.TryCreate(platform.user.userId).TryGetValue(out var beatLeaderId, out var parseError))
+            return new Failed($"Failed to identify the local BeatLeader player: {parseError}");
 
-        // Throw if cancellation requested manually because the underlying GetUserInfo API doesn't use the token.
-        token.ThrowIfCancellationRequested();
-
-        _playerExtended = null;
-        _availableGuilds = [];
-
-        if (!BeatLeaderId.TryCreate(platform.user.userId)
-                .TryGetValue(out var beatLeaderId, out var parseError))
-        {
-            Publish(new Failed($"Failed to identify the local BeatLeader player: {parseError}"));
-            return;
-        }
-
-        var playerIdResult = await client.Players.LookupPlayerIdByBeatLeaderIdAsync(beatLeaderId, token);
-        if (!playerIdResult.TryGetValue(out var playerId, out var lookupError))
-        {
-            Publish(new Failed(lookupError));
-            return;
-        }
-
+        if (!(await client.Players.LookupPlayerIdByBeatLeaderIdAsync(beatLeaderId, token))
+            .TryGetValue(out var playerId, out var lookupError))
+            return new Failed(lookupError);
         if (playerId is null)
-        {
-            Publish(new AccountRequired(beatLeaderId));
-            return;
-        }
+            return new AccountRequired(beatLeaderId);
 
-        var playerResult = await client.Players.GetExtendedByIdAsync(playerId.Value, token);
-        if (!playerResult.TryGetValue(out var player, out var playerError) || player is null)
-        {
-            Publish(new Failed(playerError ?? "GuildSaber returned no player data."));
-            return;
-        }
+        if (!(await client.Players.GetExtendedByIdAsync(playerId.Value, token))
+                .TryGetValue(out var player, out var playerError) || player is null)
+            return new Failed(playerError ?? "GuildSaber returned no player data.");
 
-        var guildResults = (await Task.WhenAll(player
-                .Members
-                .Select(x => new GuildId(x.GuildId)).Distinct()
-                .Select(x => client.Guilds.GetExtendedByIdAsync(x, token))))
-            .Reduce()
-            .Map(x => x.Select(guild => guild ?? throw new ArgumentNullException(nameof(guild))).ToImmutableArray());
-
+        var guildResults = (await Task.WhenAll(player.Members
+            .Select(member => new GuildId(member.GuildId)).Distinct()
+            .Select(id => client.Guilds.GetExtendedByIdAsync(id, token)))).Reduce();
         if (!guildResults.TryGetValue(out var guilds, out var error))
-        {
-            Publish(new Failed(error));
-            return;
-        }
+            return new Failed(error);
 
-        _playerExtended = player;
-        _availableGuilds = guilds;
+        var available = guilds.OfType<GuildResponses.GuildExtended>()
+            .Where(guild => guild.Contexts.Length > 0).ToImmutableArray();
+        if (available.IsEmpty)
+            return player.Members.Length == 0
+                ? new NoGuilds()
+                : new Failed("None of the player's guilds have a selectable context.");
 
-        if (_availableGuilds.IsEmpty)
-        {
-            Publish(new NoGuilds());
-            return;
-        }
-
-        var selectedGuild = _availableGuilds.FirstOrDefault(x => x.Guild.Id == config.GuildId && x.Contexts.Length > 0)
-                            ?? _availableGuilds.FirstOrDefault(x => x.Contexts.Length > 0);
-        if (selectedGuild is null)
-        {
-            Publish(new Failed("None of the player's guilds have a selectable context."));
-            return;
-        }
-
-        var selectedContextId = selectedGuild.Contexts.Any(x => x.Id == config.ContextId)
+        var selected = available.FirstOrDefault(guild => guild.Guild.Id == config.GuildId) ?? available[0];
+        var contextId = selected.Contexts.Any(context => context.Id == config.ContextId)
             ? config.ContextId
-            : selectedGuild.Contexts[0].Id;
-
-        await LoadGuildContextSelectionAsync(client, selectedGuild.Guild.Id, selectedContextId, token);
-    }
-
-    private async Task LoadGuildContextSelectionAsync(
-        GuildSaberClient client, GuildId guildId, ContextId contextId, CancellationToken token)
-    {
-        // Await points could get it modified (env change), we save it to a variable to keep the proper ref.
-        var player = _playerExtended;
-        if (player is null)
-        {
-            Publish(new Failed("The local player has not been loaded."));
-            return;
-        }
-
-        var guildExtended = _availableGuilds.FirstOrDefault(x => x.Guild.Id == guildId);
-        if (guildExtended is null)
-        {
-            Publish(new Failed($"Guild {guildId.Value} is not available for this player."));
-            return;
-        }
-
-        if (guildExtended.Contexts.All(x => x.Id != contextId))
-        {
-            Publish(new Failed($"Context {contextId.Value} does not belong to guild {guildExtended.Guild.Info.Name}."));
-            return;
-        }
-
-        var stats = await FetchMemberStatsAsync(client, player.Player.Id, contextId, token);
-        if (stats is not { } memberStats)
-        {
-            Publish(new Failed("Failed to load the player's guild statistics."));
-            return;
-        }
-
-        var snapshot = new GuildSaberSnapshot(
-            player,
-            _availableGuilds,
-            guildExtended,
-            contextId,
-            memberStats.AchievementStats,
-            memberStats.ContextStats
-        );
-
-        config.GuildId = guildId;
-        config.ContextId = contextId;
-
-        Publish(new Ready(snapshot));
+            : selected.Contexts[0].Id;
+        return await LoadSelectionAsync(client, player, available, selected.Guild.Id, contextId, token);
     }
 
     public Task SelectGuildAsync(GuildResponses.GuildExtended guild)
+        => guild.Contexts is [var first, ..] ? SelectGuildAsync(guild.Guild.Id, first.Id) : Task.CompletedTask;
+
+    public async Task SelectGuildAsync(GuildId guildId, ContextId contextId)
     {
-        if (guild.Contexts.Length != 0)
-            return SelectGuildAsync(guild.Guild.Id, guild.Contexts[0].Id);
+        await UnityGame.SwitchToMainThreadAsync();
+        var previous = State switch
+        {
+            Ready(var snapshot) => snapshot,
+            Loading(var snapshot) => snapshot,
+            _ => null
+        };
+        if (_lifetime.IsCancellationRequested || previous is null ||
+            !previous.AvailableGuilds.Any(guild
+                => guild.Guild.Id == guildId && guild.Contexts.Any(x => x.Id == contextId)))
+            return;
 
-        _activeTransition?.Cancel();
-        _activeTransition = null;
-
-        Publish(new Failed($"Guild {guild.Guild.Info.Name} has no selectable context.", CanRetry: false));
-        return Task.CompletedTask;
+        // Remember a valid choice even when its first request fails, so Retry loads the requested context.
+        config.GuildId = guildId;
+        config.ContextId = contextId;
+        await RunTransitionAsync(token => LoadSelectionAsync(getClient(), previous.PlayerExtended,
+            previous.AvailableGuilds,
+            guildId, contextId, token), previous);
     }
 
-    public Task SelectGuildAsync(GuildId guildId, ContextId contextId)
-        => RunTransitionAsync(token => LoadGuildContextSelectionAsync(getClient(), guildId, contextId, token));
+    private static async Task<GuildSaberRuntimeState> LoadSelectionAsync(
+        GuildSaberClient client, PlayerExtended player, ImmutableArray<GuildResponses.GuildExtended> guilds,
+        GuildId guildId, ContextId contextId, CancellationToken token)
+    {
+        var result = await FetchMemberStatsAsync(client, player.Player.Id, contextId, token);
+        return result.TryGetValue(out var stats, out var error)
+            ? new Ready(new GuildSaberSnapshot(player, guilds, guildId, contextId, stats.Progress, stats.Context))
+            : new Failed(error);
+    }
 
     public async Task<bool> RefreshCurrentMemberStatsAsync()
     {
-        if (State is not Ready(var readySnapshot))
+        await UnityGame.SwitchToMainThreadAsync();
+        if (_lifetime.IsCancellationRequested || State is not Ready(var snapshot))
             return false;
 
+        var version = ++_refreshVersion;
+        var token = _lifetime.Token;
         try
         {
-            var stats = await FetchMemberStatsAsync(
-                getClient(),
-                readySnapshot.PlayerId,
-                readySnapshot.CurrentContextId,
-                _lifetime.Token);
+            var client = getClient();
+            var (statsResult, playerResult) = await (
+                FetchMemberStatsAsync(client, snapshot.PlayerId, snapshot.CurrentContextId, token),
+                FetchPlayerForRefreshAsync(client, snapshot.PlayerId, token)
+            ).WhenAll();
 
-            if (stats is not { } memberStats)
+            if (token.IsCancellationRequested || version != _refreshVersion || State is not Ready(var current) ||
+                !ReferenceEquals(current, snapshot))
                 return false;
 
-            if (State is not Ready(var currentSnapshot) || !ReferenceEquals(currentSnapshot, readySnapshot))
-                return false;
-
-            var refreshedSnapshot = currentSnapshot with
+            if (!playerResult.TryGetValue(out var player, out var error))
             {
-                AchievementStats = memberStats.AchievementStats,
-                ContextStats = memberStats.ContextStats
-            };
+                logger.Warn(error);
+                player = snapshot.PlayerExtended;
+            }
+            else if (player is null || !player.Members.Select(x => x.GuildId).ToHashSet()
+                         .SetEquals(snapshot.PlayerExtended.Members.Select(x => x.GuildId)))
+            {
+                await ReInitializeAsync();
+                return State is Ready;
+            }
 
-            Publish(new Ready(refreshedSnapshot));
+            if (!statsResult.TryGetValue(out var stats, out var statsError))
+            {
+                logger.Warn(statsError);
+                return false;
+            }
+
+            Publish(new Ready(snapshot with
+            {
+                PlayerExtended = player,
+                AchievementProgress = stats.Progress,
+                ContextStats = stats.Context
+            }));
             return true;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             return false;
         }
         catch (Exception exception)
         {
-            logger.Error($"Unexpected error refreshing GuildSaber member stats: {exception}");
+            logger.Error($"Failed to refresh GuildSaber member stats: {exception}");
             return false;
         }
     }
 
-    private async Task<MemberStats?> FetchMemberStatsAsync(
-        GuildSaberClient client,
-        PlayerId playerId,
-        ContextId contextId,
-        CancellationToken token)
+    private static async Task<Result<PlayerExtended?>> FetchPlayerForRefreshAsync(
+        GuildSaberClient client, PlayerId playerId, CancellationToken token)
     {
-        var (achievementStatsResult, contextStatsResult) = await (
+        try
+        {
+            return await client.Players.GetExtendedByIdAsync(playerId, token);
+        }
+        catch (HttpRequestException exception)
+        {
+            return Result.Failure<PlayerExtended?>(exception.Message);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return Result.Failure<PlayerExtended?>("The player profile request timed out.");
+        }
+    }
+
+    private static async Task<Result<MemberStats>> FetchMemberStatsAsync(
+        GuildSaberClient client, PlayerId playerId, ContextId contextId, CancellationToken token)
+    {
+        var (progressResult, contextStatsResult) = await (
             client.AchievementStats.GetByPlayerIdAsync(playerId, contextId, token),
             client.ContextStats.GetByPlayerIdAsync(playerId, contextId, token)
         ).WhenAll();
-
-        if (!achievementStatsResult.TryGetValue(out var achievementStats, out var achievementStatsError))
-        {
-            logger.Error($"Failed to fetch member achievement stats: {achievementStatsError}");
-            return null;
-        }
-
-        // ReSharper disable once InvertIf
-        if (!contextStatsResult.TryGetValue(out var contextStats, out var contextStatsError) || contextStats is null)
-        {
-            logger.Error($"Failed to fetch member context stats: {contextStatsError}");
-            return null;
-        }
-
-        return new MemberStats([.. achievementStats], contextStats.Value);
+        if (!progressResult.TryGetValue(out var progress, out var progressError) || progress is null)
+            return Result.Failure<MemberStats>(progressError ??
+                                               "No achievement progress was returned for this member.");
+        if (!contextStatsResult.TryGetValue(out var context, out var contextError) || context is null)
+            return Result.Failure<MemberStats>(contextError ?? "No context stats were returned for this member.");
+        return new MemberStats(progress, context.Value);
     }
 
-    private async Task RunTransitionAsync(Func<CancellationToken, Task> transition)
+    private async Task RunTransitionAsync(Func<CancellationToken, Task<GuildSaberRuntimeState>> load,
+                                          GuildSaberSnapshot? previous = null)
     {
+        await UnityGame.SwitchToMainThreadAsync();
+        if (_lifetime.IsCancellationRequested) return;
+
         _activeTransition?.Cancel();
-
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        _activeTransition = cancellation;
-
-        Publish(new Loading());
-
+        using var transition = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _activeTransition = transition;
         try
         {
-            await transition(cancellation.Token);
+            Publish(new Loading(previous));
+            transition.Token.ThrowIfCancellationRequested();
+            var state = await load(transition.Token);
+            transition.Token.ThrowIfCancellationRequested();
+            if (state is Ready(var snapshot))
+            {
+                config.GuildId = snapshot.CurrentGuildExtended.Guild.Id;
+                config.ContextId = snapshot.CurrentContextId;
+            }
+
+            Publish(state);
         }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-        {
-            // A newer transition owns the state now, or the manager is being disposed.
-        }
+        catch (OperationCanceledException) when (transition.IsCancellationRequested) { }
         catch (Exception exception)
         {
+            if (transition.IsCancellationRequested) return;
             logger.Error($"Unexpected GuildSaber runtime error: {exception}");
-            if (!cancellation.IsCancellationRequested)
-                Publish(new Failed("An unexpected error occurred while loading GuildSaber."));
+            Publish(new Failed("An unexpected error occurred while loading GuildSaber."));
         }
         finally
         {
-            if (ReferenceEquals(_activeTransition, cancellation)) _activeTransition = null;
+            if (ReferenceEquals(_activeTransition, transition)) _activeTransition = null;
         }
     }
 
     private void Publish(GuildSaberRuntimeState state)
     {
-        if (state is Failed(var message, _)) logger.Error(message);
         State = state;
         StateChanged?.Invoke(state);
     }

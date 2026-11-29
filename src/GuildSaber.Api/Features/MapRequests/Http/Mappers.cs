@@ -39,10 +39,17 @@ public static class MapRequestMappers
         => (_mapChangeImpl ??= MapChangeExpression().Compile())(self);
 
     public static Expression<Func<MapProposal, ProposalChange>> MapChangeExpression()
+        => MapVisibleChangeExpression(static _ => true);
+
+    private static Expression<Func<MapProposal, ProposalChange>> MapVisibleChangeExpression(
+        Expression<Func<MapProposalAchievement, bool>> visible)
         => self => self.Change is MapProposalChange.Rank
-            ? new ProposalChange.Rank(((MapProposalChange.Rank)self.Change).Map())
+            ? new ProposalChange.Rank(MapVisibleDefinitionExpression(visible)
+                .Invoke((MapProposalChange.Rank)self.Change))
             : new ProposalChange.Unrank(((MapProposalChange.Unrank)self.Change).TargetAcceptedProposalId,
-                ((MapProposalChange.Rank)((MapProposalChange.Unrank)self.Change).TargetAcceptedProposal.Change).Map(),
+                MapVisibleDefinitionExpression(visible)
+                    .Invoke((MapProposalChange.Rank)((MapProposalChange.Unrank)self.Change).TargetAcceptedProposal
+                        .Change),
                 ((MapProposalChange.Unrank)self.Change).Reason);
 
     [Expandable(nameof(MapVotesExpression))]
@@ -82,6 +89,10 @@ public static class MapRequestMappers
                 self.Categories.OrderBy(x => x.Id).Select(x => (string)x.Info.Name).ToArray());
 
     public static Expression<Func<MapProposal, Proposal>> MapProposalExpression()
+        => MapVisibleProposalExpression(static _ => true);
+
+    public static Expression<Func<MapProposal, Proposal>> MapVisibleProposalExpression(
+        Expression<Func<MapProposalAchievement, bool>> visible)
         => self => CreateProposal(
             self.Id,
             self.ThreadId,
@@ -89,7 +100,7 @@ public static class MapRequestMappers
             self.Author == null ? null : self.Author.Map(),
             self.CreatedAt,
             self.Comment,
-            self.MapChange(),
+            MapVisibleChangeExpression(visible).Invoke(self),
             self.MapVotes(),
             self is SubmittedProposal
                 ? ((SubmittedProposal)self).SubmittedAt
@@ -154,6 +165,10 @@ public static class MapRequestMappers
                 .Select(x => new CategorySnapshot(x.CategoryId, x.Name)).ToArray());
 
     public static Expression<Func<MapProposalChange.Rank, Definition>> MapDefinitionExpression()
+        => MapVisibleDefinitionExpression(static _ => true);
+
+    private static Expression<Func<MapProposalChange.Rank, Definition>> MapVisibleDefinitionExpression(
+        Expression<Func<MapProposalAchievement, bool>> visible)
         => self => new Definition(
             self.Requirements.Map(),
             new Rating(
@@ -167,8 +182,8 @@ public static class MapRequestMappers
             self.Categories.OrderBy(x => x.CategoryId)
                 .Select(x => new CategorySnapshot(x.CategoryId, x.Name))
                 .ToArray(),
-            self.Achievements.OrderBy(x => x.AchievementId)
-                .Select(x => new AchievementSnapshot(x.AchievementId.Value, x.Name))
+            self.Achievements.Where(x => visible.Invoke(x)).OrderBy(x => x.AchievementId)
+                .Select(x => new AchievementSnapshot(x.AchievementId, x.Name))
                 .ToArray());
 
     public static Expression<Func<MapProposal, Vote[]>> MapVotesExpression()
@@ -183,6 +198,10 @@ public static class MapRequestMappers
                 ((RankingTeamProposalVote)self).Reason);
 
     public static Expression<Func<MapRequestThread, PlayerId?, MapRequestResponses.Thread>> MapThreadExpression()
+        => MapVisibleThreadExpression(static _ => true);
+
+    public static Expression<Func<MapRequestThread, PlayerId?, MapRequestResponses.Thread>> MapVisibleThreadExpression(
+        Expression<Func<MapProposalAchievement, bool>> visible)
         => (self, viewer) => new MapRequestResponses.Thread(
             self.Id,
             self.ContextId,
@@ -195,7 +214,7 @@ public static class MapRequestMappers
             self.Proposals.AsQueryable()
                 .Where(MapRequestQueries.VisibleTo(viewer))
                 .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
-                .Select(x => x.Map())
+                .Select(x => MapVisibleProposalExpression(visible).Invoke(x))
                 .ToArray());
 
     public static Expression<Func<MapRequestThread, PlayerId?, ThreadPreview>> MapThreadPreviewExpression()

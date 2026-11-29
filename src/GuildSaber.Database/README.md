@@ -49,6 +49,8 @@ However, I would simply recommend using the `Entity Framework Core UI` plugin fr
 - Always ensure you are in the `src/GuildSaber.Database` directory when running EFCore commands.
 - Each context should have its own migrations in its respective `Migrations` folder.
 - If you add or modify models, generate a new migration as shown above.
+- Create server test databases with migrations. The initial migration adds deferred constraints for achievement references,
+  checkpoint positions, and map pools. Preserve them when a later migration recreates any of the affected tables or constraints.
 - They will be applied automatically when the `GuildSaber.Migrator` service starts.
 - Do **NOT** push migrations to the repositories unless they reflect changes in the production database schema. Until
   then, no migrations should be pushed to the repository.

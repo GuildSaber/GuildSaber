@@ -21,10 +21,10 @@ public sealed class TrophyRow(TrophiesData trophies) : IComponent
         foreach (var trophy in _trophies)
             row.RelativeItem().AlignCenter().ScaleToFit().Row(item =>
             {
-                item.ConstantItem(36).Height(36)
+                item.ConstantItem(30).Height(30)
                     .Image($"Resources/Trophies/{trophy.Name}.webp").FitArea();
-                item.AutoItem().PaddingLeft(6).AlignMiddle()
-                    .Text(trophy.Count.ToString()).FontColor(Colors.White).FontSize(28);
+                item.AutoItem().PaddingLeft(5).AlignMiddle()
+                    .Text(trophy.Count.ToString()).FontColor(Colors.White).FontSize(24);
             });
     });
 }

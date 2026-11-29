@@ -4,7 +4,7 @@ using Discord.Interactions;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Common.Helpers;
 using GuildSaber.DiscordBot.Core.Handlers;
-using static GuildSaber.Api.Features.Guilds.Categories.Http.CategoryResponses;
+using static GuildSaber.Api.Features.Guilds.Contexts.Categories.Http.CategoryResponses;
 
 namespace GuildSaber.DiscordBot.Commands.Users;
 
@@ -17,7 +17,7 @@ public partial class UserModuleSlash
     {
         if (!(await (
                 DeferRankingInteractionAsync(),
-                GetRankingCategoriesAsync()
+                GetRankingCategoriesAsync(contextId)
             ).WhenAll()).TryGetValue(out var categories, out var error))
         {
             await FollowupAsync(error, ephemeral: true, allowedMentions: AllowedMentions.None);
@@ -41,8 +41,8 @@ public partial class UserModuleSlash
     public Task PickRankingCategoryAsync(ContextId contextId, string[] values)
         => ShowRankingCategoryAsync(contextId, new CategoryId(int.Parse(values[0])));
 
-    private async Task<Result<Category[]>> GetRankingCategoriesAsync()
-        => await Client.Value.Categories.GetAllByGuildIdAsync(await GetGuildIdAsync());
+    private Task<Result<Category[]>> GetRankingCategoriesAsync(ContextId contextId)
+        => Client.Value.Categories.GetAllByContextIdAsync(contextId);
 }
 
 file static class RankingCategoryListView
@@ -50,12 +50,11 @@ file static class RankingCategoryListView
     public static ComponentBuilderV2 BuildComponent(ContextId contextId, Category[] categories, int page)
     {
         var builder = new ComponentBuilderV2().WithContainer(container => container.WithAccentColor(Color.Red)
-            .WithTextDisplay($"### Categories ({categories.Length})\n" +
-                             "Categories apply across all contexts in a guild."));
+            .WithTextDisplay($"### Categories ({categories.Length})"));
 
         if (categories.Length == 0)
         {
-            builder.WithTextDisplay("There are no categories in this guild yet.");
+            builder.WithTextDisplay("There are no categories in this context yet.");
         }
         else
         {

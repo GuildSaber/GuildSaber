@@ -2,6 +2,7 @@ using System.Globalization;
 using GuildSaber.Api.Features.RankedMaps.Http;
 using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.OpenApi;
+using LegacyCategoryId = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingCategory.LegacyCategoryId;
 
 namespace GuildSaber.Api.Transformers;
 
@@ -15,8 +16,19 @@ public static class OpenApiTypeMappings
             { Type = JsonSchemaType.Integer, Format = "int32" });
         OpenApiTypeTransformer.MapType<PlayerId>(new OpenApiSchema
             { Type = JsonSchemaType.Integer, Format = "int32" });
-        OpenApiTypeTransformer.MapType<CategoryId>(new OpenApiSchema
+        var achievementIdSchema = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32" };
+        OpenApiTypeTransformer.MapType<AchievementId>(achievementIdSchema);
+        OpenApiTypeTransformer.MapType<AchievementId[]>(new OpenApiSchema
+            { Type = JsonSchemaType.Array, Items = achievementIdSchema });
+        OpenApiTypeTransformer.MapType<AchievementLineId>(new OpenApiSchema
             { Type = JsonSchemaType.Integer, Format = "int32" });
+        OpenApiTypeTransformer.MapType<AchievementPrerequisiteGroupId>(new OpenApiSchema
+            { Type = JsonSchemaType.Integer, Format = "int32" });
+        var categoryIdSchema = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32" };
+        OpenApiTypeTransformer.MapType<CategoryId>(categoryIdSchema);
+        OpenApiTypeTransformer.MapType<LegacyCategoryId>(categoryIdSchema);
+        OpenApiTypeTransformer.MapType<CategoryId[]>(new OpenApiSchema
+            { Type = JsonSchemaType.Array, Items = categoryIdSchema });
         OpenApiTypeTransformer.MapType<HmdId>(new OpenApiSchema
             { Type = JsonSchemaType.Integer, Format = "int16" });
         OpenApiTypeTransformer.MapType<ControllerId>(new OpenApiSchema
@@ -75,6 +87,15 @@ public static class OpenApiTypeMappings
             { Type = JsonSchemaType.Integer, Format = "int32", Minimum = "1" });
         OpenApiTypeTransformer.MapType<NJS>(new OpenApiSchema
             { Type = JsonSchemaType.Number, Format = "float" });
+        var starSchema = new OpenApiSchema
+        {
+            Type = JsonSchemaType.Number,
+            Format = "float",
+            Minimum = "0",
+            Maximum = float.MaxValue.ToString("R", CultureInfo.InvariantCulture)
+        };
+        OpenApiTypeTransformer.MapType<DifficultyStar>(starSchema);
+        OpenApiTypeTransformer.MapType<AccuracyStar>(starSchema);
         OpenApiTypeTransformer.MapType<Name_2_50>(new OpenApiSchema
             { Type = JsonSchemaType.String, Examples = ["GuildSaber"] });
         OpenApiTypeTransformer.MapType<Accuracy>(new OpenApiSchema

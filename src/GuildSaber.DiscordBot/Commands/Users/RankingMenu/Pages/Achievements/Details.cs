@@ -1,6 +1,6 @@
 using Discord;
 using Discord.Interactions;
-using GuildSaber.Api.Features.Guilds.Categories.Http;
+using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Common.Helpers;
 using GuildSaber.DiscordBot.Core.Extensions;
@@ -19,8 +19,8 @@ public partial class UserModuleSlash
     {
         var (result, categories, permissions) = await (
             DeferRankingInteractionAsync(),
-            Client.Value.Achievements.GetByIdAsync(achievementId),
-            Cache.GetGuildCategoriesAsync(await GetGuildIdAsync(), Client.Value).AsTask(),
+            Client.Value.Achievements.GetForEditAsync(contextId, new AchievementId(achievementId)),
+            Cache.GetContextCategoriesAsync(contextId, Client.Value).AsTask(),
             Cache.GetUserPermissionsOnDiscordGuildsAsync(Context.User.DiscordId, Services).AsTask()
         ).WhenAll();
 
@@ -57,46 +57,20 @@ public partial class UserModuleSlash
 file static class RankingAchievementView
 {
     public static ComponentBuilderV2 BuildComponent(
-        Achievement achievement, CategoryResponses.Category[] categories, RankingAchievementNavigation navigation,
+        AchievementEdit achievement, CategoryResponses.Category[] categories, RankingAchievementNavigation navigation,
         Uri coverUrl, bool canUploadCover)
     {
         var args = navigation.Arguments(achievement.ContextId, achievement.Id);
-        var categoryName = achievement.GetCategoryName(categories);
+        var definition = achievement.ToSaveRequest();
 
         return new ComponentBuilderV2().WithContainer(container => container
                 .WithAccentColor(new Color((uint)achievement.Info.Color & 0xFFFFFF))
                 .WithSection(section => section
                     .WithTextDisplay($"### {Format.Sanitize(achievement.Info.Name)}\n" +
-                                     $"{achievement.KindName} · Achievement **#{achievement.Id}**\n" +
-                                     $"Category: **{Format.Sanitize(categoryName)}**")
+                                     $"{achievement.Requirement.KindName} · Achievement **#{achievement.Id}**")
                     .WithAccessory(new ThumbnailBuilder().WithMedia(coverUrl.ToString())))
                 .WithSeparator()
-                .WithTextDisplay(achievement switch
-                {
-                    Achievement.DiffStarAchievement diff =>
-                        $"Pass **{diff.RequiredPassCount}** ranked maps with\n" +
-                        $"**{diff.MinStar:R} ≤ difficulty stars" +
-                        (diff.MaxStar is { } max ? $" < {max:R}**." : "** (no upper limit)."),
-                    Achievement.AccStarAchievement acc =>
-                        $"Pass **{acc.RequiredPassCount}** ranked maps with\n" +
-                        $"**{acc.MinStar:R} ≤ accuracy stars" +
-                        (acc.MaxStar is { } max ? $" < {max:R}**." : "** (no upper limit)."),
-                    Achievement.RankedMapListAchievement mapList =>
-                        $"Pass **{mapList.RequiredPassCount}** associated ranked maps.\n" +
-                        "Assign maps through ranked-map proposals."
-                })
-                .WithTextDisplay(achievement.Progression switch
-                                 {
-                                     AchievementProgression.Ordered ordered =>
-                                         $"**Progression level {ordered.Order}**\n" +
-                                         (ordered.IsLocking
-                                             ? "Blocks later levels until completed."
-                                             : "Completion is optional for later levels."),
-                                     AchievementProgression.Unordered =>
-                                         "**Standalone achievement**\nIndependent of the level progression."
-                                 } + $"\nUnlock XP (reserved): **{achievement.UnlockXp}**\nDiscord role: " +
-                                 (achievement.DiscordBindings.RoleId is { } roleId ? $"<@&{roleId}>" : "None"))
-                .WithTextDisplay($"**Qualifying maps:** {achievement.QualifyingMapCount}")
+                .WithTextDisplay(definition.DescribeValues(definition, categories))
                 .WithActionRow(row =>
                 {
                     row.WithButton("Edit achievement", $"ranking_achievement_edit:{args}");

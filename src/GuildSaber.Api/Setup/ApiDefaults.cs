@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using GuildSaber.Api.Transformers;
 using Microsoft.AspNetCore.Http.Features;
 using Scalar.AspNetCore;
@@ -17,6 +18,14 @@ public static class ApiDefaultsSetup
             options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
             options.SerializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.CamelCase;
             options.SerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+            options.SerializerOptions.AllowOutOfOrderMetadataProperties = true;
+            options.SerializerOptions.TypeInfoResolver = options.SerializerOptions.TypeInfoResolver!
+                .WithAddedModifier(static metadata =>
+                {
+                    if (metadata.Type.IsAbstract && metadata.PolymorphismOptions is { } polymorphism)
+                        metadata.CreateObject = () => throw new JsonException(
+                            $"The '{polymorphism.TypeDiscriminatorPropertyName}' discriminator is required.");
+                });
         });
 
         OpenApiTypeMappings.RegisterGuildSaberTypeMappings();
@@ -24,7 +33,8 @@ public static class ApiDefaultsSetup
         builder.Services.AddOutputCache();
         builder.Services.AddOpenApi(options =>
         {
-            options.AddGlobalProblemDetails()
+            options.AddAchievementContracts()
+                .AddGlobalProblemDetails()
                 .AddBasicSecurityScheme()
                 .AddSessionCookieSecurityScheme()
                 .AddEndpointsHttpSecuritySchemeResolution()

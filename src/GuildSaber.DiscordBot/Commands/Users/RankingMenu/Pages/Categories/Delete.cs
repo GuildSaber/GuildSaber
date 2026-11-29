@@ -3,9 +3,10 @@ using Discord;
 using Discord.Interactions;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Common.Helpers;
+using GuildSaber.CSharpClient.Routes.Guilds;
 using GuildSaber.DiscordBot.Core.Extensions;
 using GuildSaber.DiscordBot.Core.Handlers;
-using static GuildSaber.Api.Features.Guilds.Categories.Http.CategoryResponses;
+using static GuildSaber.Api.Features.Guilds.Contexts.Categories.Http.CategoryResponses;
 
 namespace GuildSaber.DiscordBot.Commands.Users;
 
@@ -18,7 +19,7 @@ public partial class UserModuleSlash
     {
         if (!(await (
                 DeferRankingInteractionAsync(),
-                GetRankingCategoriesAsync()
+                GetRankingCategoriesAsync(contextId)
             ).WhenAll()).TryGetValue(out var categories, out var error))
         {
             await FollowupAsync(error, ephemeral: true, allowedMentions: AllowedMentions.None);
@@ -28,7 +29,7 @@ public partial class UserModuleSlash
         if (!categories.TryFirst(x => x.Id == categoryId).TryGetValue(out var category))
         {
             await ShowRankingCategoriesAsync(contextId, page);
-            await FollowupAsync("This category no longer exists in this guild.", ephemeral: true);
+            await FollowupAsync("This category no longer exists in this context.", ephemeral: true);
             return;
         }
 
@@ -48,10 +49,10 @@ public partial class UserModuleSlash
     {
         if (!(await (
                 DeferRankingInteractionAsync(),
-                DeleteRankingCategoryAsync(categoryId)
+                DeleteContextCategoryAsync(contextId, categoryId)
             ).WhenAll()).TryGetValue(out var deleted, out var error))
         {
-            await FollowupAsync(error, ephemeral: true, allowedMentions: AllowedMentions.None);
+            await ShowAchievementDeletionErrorAsync(error);
             return;
         }
 
@@ -62,11 +63,14 @@ public partial class UserModuleSlash
             ephemeral: true);
     }
 
-    private async Task<Result<bool>> DeleteRankingCategoryAsync(CategoryId categoryId)
+    private async Task<Result<bool, AchievementDeletionError>> DeleteContextCategoryAsync(
+        ContextId contextId, CategoryId categoryId)
     {
         var guildId = await GetGuildIdAsync();
-        return await Client.Value.Categories.DeleteAsync(guildId, categoryId)
-            .Tap(_ => Cache.InvalidateGuildCategoriesAsync(guildId, categoryId).AsTask());
+        var result = await Client.Value.Categories.DeleteWithConflictAsync(contextId, categoryId);
+        if (result.TryGetValue(out var deleted) && deleted)
+            await Cache.InvalidateCategoriesAsync(guildId, contextId, categoryId);
+        return result;
     }
 }
 
@@ -76,8 +80,7 @@ file static class RankingCategoryDeletionView
         => new ComponentBuilderV2().WithContainer(container => container.WithAccentColor(Color.Red)
             .WithTextDisplay($"### Delete category?\n**{Format.Sanitize(category.Info.Name)}** · " +
                              $"Category **#{category.Id}**\n\n" +
-                             "This permanently deletes the category and its associated achievements across every " +
-                             "context in this guild. Ranked-map category associations and category-specific " +
+                             "This permanently deletes the category and its associated achievements in this context. Ranked-map category associations and category-specific " +
                              "member stats are removed as well.")
             .WithActionRow(row => row
                 .WithButton("Cancel", $"ranking_category:{contextId},{category.Id}", ButtonStyle.Secondary)

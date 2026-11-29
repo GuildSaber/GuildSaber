@@ -6,22 +6,16 @@ namespace GuildSaber.Database.Models.Server.Guilds.Members;
 
 public class MemberAchievementStat
 {
-    public int Id { get; init; }
     public GuildId GuildId { get; init; }
     public ContextId ContextId { get; init; }
     public PlayerId PlayerId { get; init; }
-    public Achievement.AchievementId AchievementId { get; init; }
+    public AchievementId AchievementId { get; init; }
 
-    public bool IsCompleted { get; set; }
-    public bool IsLocked { get; set; }
-
-    // Xp won't be used until the feature is implemented.
-    //public int? CurrentXp { get; set; }
+    public bool IsEarned { get; set; }
 
     /// <summary>
-    /// The number of ranked maps passed for a map-based achievement.
+    /// The number of qualifying ranked maps passed. Null when there are no qualifying passes.
     /// </summary>
-    /// <remarks>Nullable because XP-based achievements won't use it.</remarks>
     public int? PassCount { get; set; }
 
     public Achievement Achievement { get; set; } = null!;
@@ -31,16 +25,19 @@ public class MemberAchievementStatConfiguration : IEntityTypeConfiguration<Membe
 {
     public void Configure(EntityTypeBuilder<MemberAchievementStat> builder)
     {
-        builder.HasKey(x => x.Id);
-        builder.HasIndex(x => new { x.GuildId, x.ContextId, x.PlayerId, x.AchievementId }).IsUnique();
+        builder.HasKey(x => new { x.GuildId, x.ContextId, x.PlayerId, x.AchievementId });
         builder.HasIndex(x => new { x.ContextId, x.PlayerId });
 
-        builder.HasOne<ContextMember>()
-            .WithMany(x => x.AchievementStats)
-            .HasForeignKey(x => new { x.GuildId, x.ContextId, x.PlayerId });
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint("CK_MemberAchievementStats_PassCount", "\"PassCount\" > 0");
+            table.HasCheckConstraint("CK_MemberAchievementStats_HasProgress",
+                "\"IsEarned\" OR \"PassCount\" IS NOT NULL");
+        });
 
         builder.HasOne(x => x.Achievement)
             .WithMany()
-            .HasForeignKey(x => x.AchievementId);
+            .HasForeignKey(x => new { x.ContextId, x.AchievementId })
+            .HasPrincipalKey(x => new { x.ContextId, x.Id });
     }
 }

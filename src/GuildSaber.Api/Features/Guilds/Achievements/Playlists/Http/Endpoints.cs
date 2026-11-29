@@ -1,11 +1,14 @@
 using System.Diagnostics;
 using System.Net;
+using System.Security.Claims;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Extensions;
+using GuildSaber.Api.Features.Auth.Authorization;
+using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Common.Settings;
 using GuildSaber.Database.Contexts.Server;
-using GuildSaber.Database.Models.Server.Guilds.Achievements;
+using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -22,41 +25,48 @@ public class PlaylistEndpoints : IEndpoints
         .MapGroup("achievements/{achievementId}/playlist").WithTag("Achievements.Playlists",
             description: "Endpoints for accessing playlists associated with Achievements.")
         .MapGet("/", GetAchievementPlaylistAsync)
+        .WithOptionalAuthentication()
         .WithName(GetAchievementPlaylistName)
         .WithSummary("Get the playlist for an achievement.")
-        .WithDescription("Get the playlist associated with an achievement by its Id.");
+        .WithDescription("Get the playlist for a map-based achievement. Other achievement types return 404.");
 
     public static async Task<Results<Ok<Playlist>, NotFound, ProblemHttpResult>> GetAchievementPlaylistAsync(
-        int achievementId, PlaylistFilter filter, PlayerId? playerId,
+        AchievementId achievementId, PlaylistFilter filter, PlayerId? playerId,
         IOptions<LinkSettings> linkSettings, ServerDbContext dbContext, LinkGenerator linkGenerator,
-        IHttpClientFactory httpClientFactory)
+        IHttpClientFactory httpClientFactory, ClaimsPrincipal principal, CancellationToken token)
         => await dbContext.Achievements
             .Where(x => x.Id == achievementId)
+            .Where(AchievementMappers.VisibleTo(dbContext, principal.GetPlayerId()))
+            .OfType<PassAchievement>()
             .SelectPlaylists(dbContext, filter, playerId,
                 syncURL: new Uri(linkSettings.Value.ApiBaseUri,
                     linkGenerator.GetPathByName(GetAchievementPlaylistName,
                         new { achievementId, filter, playerId })).ToString(),
-                image: await GetImageDataFromCdnAsync(linkSettings.Value, httpClientFactory, achievementId))
+                image: null)
             .Match(async query => await query
                         .Cast<Playlist?>()
-                        .FirstOrDefaultAsync()
+                        .FirstOrDefaultAsync(token)
                     switch
                     {
                         null => TypedResults.NotFound(),
-                        var playlist => TypedResults.Ok(playlist.Value)
+                        var playlist => TypedResults.Ok(playlist.Value with
+                        {
+                            Image = await GetImageDataFromCdnAsync(linkSettings.Value, httpClientFactory, achievementId,
+                                token)
+                        })
                     },
                 error => Task.FromResult((Results<Ok<Playlist>, NotFound, ProblemHttpResult>)
                     TypedResults.Problem(error, statusCode: StatusCodes.Status400BadRequest))
             );
 
     private static async Task<string?> GetImageDataFromCdnAsync(
-        LinkSettings linkSettings, IHttpClientFactory httpClientFactory, int achievementId)
+        LinkSettings linkSettings, IHttpClientFactory httpClientFactory, int achievementId, CancellationToken token)
     {
         var cdnUri = new Uri(linkSettings.CdnBaseUri, $"achievements/{achievementId}/cover.png");
         var httpClient = httpClientFactory.CreateClient();
         try
         {
-            var imageBytes = await httpClient.GetByteArrayAsync(cdnUri);
+            var imageBytes = await httpClient.GetByteArrayAsync(cdnUri, token);
             var base64Image = Convert.ToBase64String(imageBytes);
             return $"data:image/png;base64,{base64Image}";
         }
@@ -70,7 +80,7 @@ public class PlaylistEndpoints : IEndpoints
 public static class PlaylistExtensions
 {
     public static Result<IQueryable<Playlist>> SelectPlaylists(
-        this IQueryable<Achievement> query,
+        this IQueryable<PassAchievement> query,
         ServerDbContext dbContext,
         PlaylistFilter filter, PlayerId? playerId,
         string? syncURL, string? image) => filter switch
