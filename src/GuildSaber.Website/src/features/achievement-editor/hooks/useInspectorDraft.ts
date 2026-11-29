@@ -1,4 +1,4 @@
-import type { AchievementLineDefinition } from "@/client"
+import type { AchievementLineDefinition, Item } from "@/client"
 import type { AchievementDraft } from "@/features/achievement-editor/achievementDraft"
 import { useLayoutEffect, useState } from "react"
 
@@ -12,6 +12,7 @@ export interface InspectorDraft<T> {
 export type EditorDraft =
   | { kind: "achievement"; id?: number; section: AchievementSection; state: InspectorDraft<AchievementDraft> }
   | { kind: "line"; id?: number; state: InspectorDraft<AchievementLineDefinition> }
+  | { kind: "profile"; state: InspectorDraft<Item[]> }
 
 export function useInspectorDraft<T>(
   incoming: T,

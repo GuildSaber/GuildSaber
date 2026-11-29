@@ -8,6 +8,7 @@ import {
   getPlayerExtendedAtMe,
   updateAchievement,
   updateAchievementLine,
+  updateAchievementProfileDefaultItems,
   updateAchievementProfileMainLine,
   type AchievementId,
   type AchievementLineDefinition,
@@ -17,6 +18,7 @@ import {
   type ContextId,
   type GetContextCategoriesResponse,
   type GetPlayerExtendedAtMeResponse,
+  type Item,
   type PlayerId,
   type SaveAchievement,
 } from "@/client"
@@ -163,6 +165,12 @@ export function useAchievementGraphMutations(contextId: ContextId, playerId: Pla
       onSuccess: ({ mainLineId }) => updateGraph((graph) => ({ ...graph, profile: { ...graph.profile, mainLineId } })),
       onError: (error) =>
         error instanceof AchievementEditorError && error.status === 409 ? refresh() : refreshAfterWriteError(error),
+    }),
+    saveProfileItems: useMutation({
+      mutationFn: async (items: Item[]) =>
+        requireEditorData(await updateAchievementProfileDefaultItems({ path, body: { items }, retry: 0 })),
+      onSuccess: ({ items }) => updateGraph((graph) => ({ ...graph, profile: { ...graph.profile, items } })),
+      onError: refreshAfterWriteError,
     }),
   }
 }

@@ -1,4 +1,4 @@
-import type { AchievementLineDefinition, ContextId, PlayerId, SaveAchievement } from "@/client"
+import type { AchievementLineDefinition, ContextId, Item, PlayerId, SaveAchievement } from "@/client"
 import { SidebarPortal, useCloseSidebarPortal } from "@/components/SideBar"
 import { Button } from "@/components/ui/button"
 import type { AchievementDraft } from "@/features/achievement-editor/achievementDraft"
@@ -8,6 +8,7 @@ import { GraphCatalog } from "@/features/achievement-editor/components/Achieveme
 import { GraphCanvas, type GraphCanvasHandle } from "@/features/achievement-editor/components/GraphCanvas"
 import type { GraphPick } from "@/features/achievement-editor/components/InspectorControls"
 import { LineInspector } from "@/features/achievement-editor/components/LineInspector"
+import { ProfileInspector } from "@/features/achievement-editor/components/ProfileInspector"
 import type { GraphAchievementLine } from "@/features/achievement-editor/graph/graphLayout"
 import {
   useAchievementGraphMutations,
@@ -31,7 +32,7 @@ import "./achievementWorkbench.css"
 type LineId = GraphAchievementLine["id"]
 
 interface Selection {
-  kind: "achievement" | "line"
+  kind: "achievement" | "line" | "profile"
   browseOnly?: boolean
   id?: number
 }
@@ -39,7 +40,7 @@ interface Selection {
 interface SelectionChange {
   selection: Selection | null
   section?: AchievementSection
-  catalog?: Selection["kind"]
+  catalog?: "achievement" | "line"
   lineId?: LineId | null
   focusCheckpoints?: boolean
   focusLineOrigin?: LineId
@@ -80,12 +81,13 @@ export const AchievementWorkbench = ({
     mutations.saveLine.isPending ||
     mutations.deleteLine.isPending ||
     mutations.saveMainLine.isPending ||
+    mutations.saveProfileItems.isPending ||
     uploadingCover
   useLayoutEffect(() => onBusyChange(busy), [busy, onBusyChange])
 
   const [openingDraft, setOpeningDraft] = useState(draft)
-  const [selection, setSelection] = useState<Selection | null>(() =>
-    draft ? { kind: draft.kind, id: draft.id } : null,
+  const [selection, setSelection] = useState<Selection | null>(
+    () => draft && { kind: draft.kind, id: draft.kind === "profile" ? undefined : draft.id },
   )
   const [lineId, setLineId] = useState<LineId | null>(() => {
     if (draft?.kind === "line") {
@@ -105,7 +107,9 @@ export const AchievementWorkbench = ({
   const [section, setSection] = useState<AchievementSection>(() =>
     draft?.kind === "achievement" ? draft.section : "details",
   )
-  const [catalog, setCatalog] = useState<Selection["kind"]>(() => draft?.kind ?? "achievement")
+  const [catalog, setCatalog] = useState<"achievement" | "line">(() =>
+    draft?.kind === "line" ? "line" : "achievement",
+  )
   const [preferredLineId, setPreferredLineId] = useState<LineId>()
   const [search, setSearch] = useState("")
   const dirty = draft !== null
@@ -151,6 +155,11 @@ export const AchievementWorkbench = ({
       onDraftChange(state ? { kind: "line", id: selection?.id, state } : null)
     },
     [onDraftChange, selection?.id],
+  )
+
+  const saveProfileDraft = useCallback(
+    (state: InspectorDraft<Item[]> | null) => onDraftChange(state ? { kind: "profile", state } : null),
+    [onDraftChange],
   )
 
   const returnToGraph = (selector?: string) => {
@@ -249,7 +258,7 @@ export const AchievementWorkbench = ({
     }
 
     if (next) {
-      if (next.kind === "line" || !isDesktop) {
+      if (next.kind !== "achievement" || !isDesktop) {
         focusInspector(focusCheckpoints)
       }
     } else if (!stayOnControls) {
@@ -325,7 +334,7 @@ export const AchievementWorkbench = ({
     }
   }
 
-  const start = (kind: Selection["kind"]) => {
+  const start = (kind: typeof catalog) => {
     select({ selection: { kind }, catalog: kind, lineId: kind === "line" ? "draft" : null })
   }
 
@@ -453,6 +462,8 @@ export const AchievementWorkbench = ({
           excludedId={activePick?.kind === "prerequisite" ? activeAchievement?.id : undefined}
           onFinishPicking={finishPicking}
           onCreate={() => start(catalog)}
+          onOpenProfile={() => select({ selection: { kind: "profile" } })}
+          viewingProfile={selection?.kind === "profile"}
           onFocusLine={(line) => {
             if (activePick) {
               setPickFilter((filter) => ({ ...filter, lineId: line?.id }))
@@ -546,6 +557,18 @@ export const AchievementWorkbench = ({
               (activePick !== null || showLineGraph) && "max-lg:hidden",
             )}
           >
+            {selection?.kind === "profile" && (
+              <ProfileInspector
+                profile={graph.profile}
+                lines={graph.lines}
+                achievements={achievementChoices}
+                busy={busy}
+                initialDraft={openingDraft?.kind === "profile" ? openingDraft.state : undefined}
+                onDraftChange={saveProfileDraft}
+                onClose={() => select({ selection: null })}
+                onSave={mutations.saveProfileItems.mutateAsync}
+              />
+            )}
             {selectionMissing && (
               <div className="grid gap-3 p-4" role="status">
                 <h2 className="flex items-center gap-2 text-sm font-semibold">

@@ -52,7 +52,11 @@ function getErrorMessage(status: number | undefined, payload: unknown) {
     if (status === 409 && Array.isArray(problem.dependencies) && problem.dependencies.length > 0) {
       const references = [...new Set(problem.dependencies.map(describeReference))]
 
-      return `Referenced by ${new Intl.ListFormat("en").format(references)}. Remove these references before deleting.`
+      const profileHint = problem.dependencies.some((reference) => reference.type === "DefaultProfileItem")
+        ? " Open Profile defaults in the catalog to remove the profile item."
+        : ""
+
+      return `Referenced by ${new Intl.ListFormat("en").format(references)}. Remove these references before deleting.${profileHint}`
     }
 
     const messages = Object.values(problem.errors ?? {}).flat()

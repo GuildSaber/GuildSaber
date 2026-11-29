@@ -49,6 +49,7 @@ export const useAchievementGraphModel = (
           name: achievement.nameQualifier ? `${achievement.name} · ${achievement.nameQualifier}` : achievement.name,
           color: colorHex(achievement.color),
           detail: achievement.requirementLabel,
+          hidden: achievement.hidden,
         }))
         .sort(byName),
     [achievements],

@@ -160,13 +160,15 @@ export const InspectorActions = ({
   creating,
   dirty,
   busy,
+  saveDisabled = false,
   onDelete,
   onReset,
 }: {
-  deleteName: string
+  deleteName?: string
   creating: boolean
   dirty: boolean
   busy: boolean
+  saveDisabled?: boolean
   onDelete?: () => void
   onReset: () => void
 }) => (
@@ -208,7 +210,7 @@ export const InspectorActions = ({
           Reset
         </Button>
       )}
-      <Button type="submit" size="sm" disabled={busy || (!dirty && !creating)}>
+      <Button type="submit" size="sm" disabled={busy || saveDisabled || (!dirty && !creating)}>
         {busy ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}
         {creating ? "Create" : "Save changes"}
       </Button>

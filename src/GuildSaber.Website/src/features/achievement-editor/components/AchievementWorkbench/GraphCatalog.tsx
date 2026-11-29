@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input"
 import type { GraphAchievement, GraphAchievementLine } from "@/features/achievement-editor/graph/graphLayout"
 import { byName, colorHex } from "@/features/achievement-editor/utils"
 import { cn } from "@/lib/utils"
-import { Check, EyeOff, Flag, Medal, Plus, Route, Search } from "lucide-react"
+import { Check, Contact, EyeOff, Flag, Medal, Plus, Route, Search } from "lucide-react"
 import { useEffect, useMemo, useRef } from "react"
 
 interface Props {
@@ -16,6 +16,8 @@ interface Props {
   excludedId?: number
   onFinishPicking: () => void
   onCreate: () => void
+  onOpenProfile: () => void
+  viewingProfile: boolean
   onFocusLine: (line: GraphAchievementLine | null) => void
   catalog: "achievement" | "line"
   selectedId?: number
@@ -35,6 +37,8 @@ export const GraphCatalog = ({
   excludedId,
   onFinishPicking,
   onCreate,
+  onOpenProfile,
+  viewingProfile,
   onFocusLine,
   catalog,
   selectedId,
@@ -248,6 +252,21 @@ export const GraphCatalog = ({
           <li className="text-muted-foreground p-3 text-center text-xs">{query ? "No matches" : emptyLabel}</li>
         )}
       </ul>
+      {!picked && (
+        <div className="shrink-0 border-t pt-2">
+          <Button
+            type="button"
+            variant={viewingProfile ? "secondary" : "ghost"}
+            size="sm"
+            className="w-full justify-start max-lg:min-h-10"
+            aria-pressed={viewingProfile}
+            disabled={busy}
+            onClick={onOpenProfile}
+          >
+            <Contact aria-hidden="true" /> Profile defaults
+          </Button>
+        </div>
+      )}
     </section>
   )
 }
