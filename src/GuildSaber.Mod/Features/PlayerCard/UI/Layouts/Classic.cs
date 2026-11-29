@@ -35,6 +35,7 @@ internal sealed class ClassicPlayerCardLayout(
     private XUIIconButton _guildImage = null!;
     private Sprite? _guildSprite;
     private XUIHLayout _header = null!;
+    private PlayerCardNextCheckpointView _next = null!;
     private XUIIconButton _playerImage = null!;
     private XUIText _playerName = null!;
     private XUIText _playerPasses = null!;
@@ -49,12 +50,14 @@ internal sealed class ClassicPlayerCardLayout(
 
     public void Build(Transform parent)
     {
+        _next = PlayerCardNextCheckpointView.Make();
         _profileItems = PlayerCardProfileItems.Make();
         _trophies = PlayerCardTrophies.Make(resources);
         _trophies.SetHeight(7).SetPadding(2, 0, 0, 0);
 
         XUIVLayout.Make(
                 BuildHeader(),
+                _next,
                 XUIImage.Make()
                     .OnReady(x =>
                     {
@@ -107,6 +110,7 @@ internal sealed class ClassicPlayerCardLayout(
         _profileItems.SetActive(!ready.Progress.Items.IsEmpty);
         _profileItems.Render(ready.Progress, ready.Palette.Accent);
         var width = ContentWidthWithProfileItems;
+        _next.Render(ready.Next, ready.Palette.Accent, width);
         _divider.gameObject.SetActive(ready.Trophies != default || !ready.Progress.Items.IsEmpty);
         _trophies.SetActive(ready.Trophies != default);
         _header.SetWidth(width);
@@ -132,7 +136,7 @@ internal sealed class ClassicPlayerCardLayout(
     }
 
     public Vector2 GetSize(PlayerCardReady ready)
-        => new(ContentWidthWithProfileItems + 2, HeaderHeight + _profileItems.Height
+        => new(ContentWidthWithProfileItems + 2, HeaderHeight + _next.Height + _profileItems.Height
                                                  + (ready.Trophies != default ? 7 : 0)
                                                  + (ready.Trophies != default || !ready.Progress.Items.IsEmpty
                                                      ? 0.35f

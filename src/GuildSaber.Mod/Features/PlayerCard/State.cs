@@ -22,6 +22,7 @@ public sealed record PlayerCardReady(
     Texture2D? Avatar,
     Texture2D? GuildIcon,
     string? AchievementName,
+    PlayerCardNextCheckpoint? Next,
     string Passes,
     ImmutableArray<string> Points,
     TrophiesData Trophies,
@@ -59,6 +60,7 @@ public sealed record PlayerCardReady(
             AchievementName: main is { Current: not null } or { Next: not null }
                 ? main.GetCurrentCheckpointName() ?? main.Name
                 : null,
+            Next: PlayerCardNextCheckpoint.Create(main, snapshot.CurrentGuildExtended.Categories),
             Passes: globalPasses.Rank > 0
                 ? $"{globalPasses.PassCount:N0} passes (#{globalPasses.Rank:N0})"
                 : $"{globalPasses.PassCount:N0} passes",
