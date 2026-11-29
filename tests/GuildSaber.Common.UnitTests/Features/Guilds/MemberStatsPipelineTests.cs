@@ -120,8 +120,86 @@ public class MemberStatsPipelineTests
             .AddTransient<MemberAchievementStatsPipeline>()
             .AddTransient<AddRankedMapPipeline>()
             .AddTransient<EditRankedMapPipeline>()
+            .AddTransient<CopyContextRankingsPipeline>()
             .AddTransient<ApplyMapProposalPipeline>()
             .BuildServiceProvider();
+
+    [Test]
+    public async Task ContextRankingCopy_ShouldRemapCategoriesAndEvaluateStoredScoresInTarget()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        await database.AddScoreAsync(1, 800);
+        var db = database.Context;
+        var guildId = new GuildId(2);
+        var sourceId = new ContextId(2);
+        var targetId = new ContextId(3);
+        var playerId = new PlayerId(1);
+        var point = await db.Points.AsTracking().SingleAsync();
+        point.WeightingSettings = WeightingSettings.Default;
+        var source = await db.RankedMaps.AsTracking().Include(x => x.Categories).SingleAsync();
+        var category = new Category
+        {
+            GuildId = guildId, ContextId = sourceId, Info = CategoryInfo.TryCreate("Jumps", "Jump maps").Value
+        };
+        source.Categories.Add(category);
+        db.AddRange(
+            new Context
+            {
+                Id = targetId, GuildId = guildId, Type = Context.EContextType.Temporary,
+                Info = new ContextInfo("XP Progression", ""), Points = [point]
+            },
+            new ContextMember { GuildId = guildId, ContextId = targetId, PlayerId = playerId },
+            new DiffStarAchievement(default, targetId,
+                new AchievementInfo("Pass XP", Color.White), default, default,
+                DifficultyStar.CreateUnsafe(0), 1) { PerPassXp = Xp.TryCreate(10).Value });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await db.Database.ExecuteSqlRawAsync("""
+                                             SELECT setval(pg_get_serial_sequence('"RankedMaps"', 'Id'), (SELECT MAX("Id") FROM "RankedMaps"));
+                                             SELECT setval(pg_get_serial_sequence('"MapRequestThreads"', 'Id'), (SELECT MAX("Id") FROM "MapRequestThreads"));
+                                             """);
+
+        await using var provider = Services(database, new StatsQueries());
+        await using var scope = provider.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var pipeline = services.GetRequiredService<CopyContextRankingsPipeline>();
+        (await pipeline.ExecuteAsync(sourceId, sourceId, playerId, CancellationToken.None)).Error.Should()
+            .BeOfType<CopyContextRankingsPipeline.CopyError.InvalidTarget>();
+        (await pipeline.ExecuteAsync(sourceId, targetId, playerId, CancellationToken.None)).Value.Should()
+            .Be(new CopyContextRankingsPipeline.CopySummary(1, 1));
+
+        var copy = await db.RankedMaps.Where(x => x.ContextId == targetId).Include(x => x.Categories)
+            .Include(x => x.MapVersions).Include(x => x.Thread).AsSplitQuery().SingleAsync();
+        copy.Requirements.Should().Be(source.Requirements);
+        copy.Rating.Should().Be(source.Rating);
+        copy.Thread.IsLegacyImport.Should().BeFalse();
+        copy.MapVersions.Should().ContainSingle().Which.SongDifficultyId.Should().Be(new SongDifficultyId(1));
+        var copiedCategory = copy.Categories.Should().ContainSingle().Which;
+        copiedCategory.Id.Should().NotBe(category.Id);
+        copiedCategory.ContextId.Should().Be(targetId);
+        copiedCategory.Info.Should().Be(category.Info);
+
+        var initialRank = (await db.MapProposals.OfType<AcceptedProposal>().Where(x => x.ThreadId == copy.ThreadId)
+                .Include(x => ((MapProposalChange.Rank)x.Change).Categories)
+                .Include(x => ((MapProposalChange.Rank)x.Change).MapVersions).AsSplitQuery().SingleAsync()).Change
+            .Should().BeOfType<MapProposalChange.Rank>().Which;
+        initialRank.Categories.Should().ContainSingle().Which.CategoryId.Should().Be(copiedCategory.Id);
+        initialRank.MapVersions.Should().ContainSingle().Which.PlayModeName.Should().Be("Standard");
+
+        (await pipeline.ExecuteAsync(sourceId, targetId, playerId, CancellationToken.None)).Error.Should()
+            .BeOfType<CopyContextRankingsPipeline.CopyError.TargetNotEmpty>();
+        await pipeline.RefreshScoresAsync(targetId, CancellationToken.None);
+        var score = await db.RankedScores.OfType<PointGivingRankedScore>().SingleAsync();
+        score.RankedMapId.Should().Be(copy.Id);
+        var categoryStats = await db.MemberPointStats.SingleAsync(x => x.ContextId == targetId
+                                                                       && x.PlayerId == playerId
+                                                                       && x.CategoryId == copiedCategory.Id);
+        categoryStats.PassCount.Should().Be(1);
+        categoryStats.Points.Should().Be(score.RawPoints);
+        (await db.ContextMembers.SingleAsync(x => x.ContextId == targetId)).Xp.Should().Be(Xp.TryCreate(10).Value);
+        (await db.ContextMembers.SingleAsync(x => x.ContextId == sourceId)).Xp.Should().BeNull();
+        (await db.RankedMaps.CountAsync()).Should().Be(2);
+    }
 
     [Test]
     [Arguments(false, true)]

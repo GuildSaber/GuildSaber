@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
@@ -32,6 +33,16 @@ public class DebugEndpoints : IEndpoints
                              + "a binding is invalid or is needed to identify a newly encountered legacy category.")
             .Produces<IResult>(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireManager();
+
+        group.MapPost("/copy-context-rankings/{sourceContextId}/{targetContextId}", CopyContextRankingsAsync)
+            .WithName("CopyContextRankings")
+            .WithSummary("Copy ranked maps and categories into another context.")
+            .WithDescription("The contexts must belong to the same guild. The target must have no categories, ranked " +
+                             "maps, or map request threads. The copy creates new category IDs and ranking history. " +
+                             "Existing scores are evaluated against the target's points and rules in the background.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireManager();
 
         group.MapPost("/import-beatleader-scores/{playerId}", EnqueueBeatLeaderPlayerScoresImportAsync)
@@ -356,6 +367,35 @@ public class DebugEndpoints : IEndpoints
         }, cancellationToken);
 
         return TypedResults.Accepted((string?)null);
+    }
+
+    private static async Task<Results<Ok<CopyContextRankingsPipeline.CopySummary>, NotFound, ProblemHttpResult>>
+        CopyContextRankingsAsync(
+            ContextId sourceContextId, ContextId targetContextId, CopyContextRankingsPipeline pipeline,
+            ClaimsPrincipal user, IHeavyBackgroundTaskQueue taskQueue, IServiceScopeFactory scopeFactory,
+            CancellationToken token)
+    {
+        if (!(await pipeline.ExecuteAsync(sourceContextId, targetContextId, user.GetPlayerId()!.Value, token))
+            .TryGetValue(out var summary, out var error))
+            return error switch
+            {
+                CopyContextRankingsPipeline.CopyError.ContextNotFound => TypedResults.NotFound(),
+                CopyContextRankingsPipeline.CopyError.InvalidTarget => TypedResults.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    detail: "Choose two different contexts in the same guild."),
+                CopyContextRankingsPipeline.CopyError.TargetNotEmpty => TypedResults.Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    detail: "The target already has categories, ranked maps, or map request threads.")
+            };
+
+        await taskQueue.QueueBackgroundWorkItemAsync(async cancellationToken =>
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<CopyContextRankingsPipeline>()
+                .RefreshScoresAsync(targetContextId, cancellationToken);
+        });
+
+        return TypedResults.Ok(summary);
     }
 
     private static async Task<Ok> TriggerEditMapPipeline(

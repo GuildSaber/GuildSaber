@@ -8,5 +8,6 @@ public static class RankedMapsInstaller
         .AddScoped<RankedMapLimitService>()
         .AddTransient<AddRankedMapPipeline>()
         .AddTransient<EditRankedMapPipeline>()
+        .AddTransient<CopyContextRankingsPipeline>()
         .AddTransient<ApplyMapProposalPipeline>();
 }

@@ -9408,6 +9408,108 @@
         ]
       }
     },
+    "/debug/copy-context-rankings/{sourceContextId}/{targetContextId}": {
+      "post": {
+        "tags": [
+          "Debug"
+        ],
+        "summary": "Copy ranked maps and categories into another context.",
+        "description": "The contexts must belong to the same guild. The target must have no categories, ranked maps, or map request threads. The copy creates new category IDs and ranking history. Existing scores are evaluated against the target's points and rules in the background.",
+        "operationId": "CopyContextRankings",
+        "parameters": [
+          {
+            "name": "sourceContextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "targetContextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopySummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "POST debug/copy-context-rankings/{sourceContextId}/{targetContextId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "POST debug/copy-context-rankings/{sourceContextId}/{targetContextId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "POST debug/copy-context-rankings/{sourceContextId}/{targetContextId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
     "/debug/import-beatleader-scores/{playerId}": {
       "post": {
         "tags": [
@@ -11806,6 +11908,31 @@
       "ControllerId": {
         "type": "integer",
         "format": "int16"
+      },
+      "CopySummary": {
+        "required": [
+          "rankedMapCount",
+          "categoryCount"
+        ],
+        "type": "object",
+        "properties": {
+          "rankedMapCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "categoryCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
       },
       "CreateCategory": {
         "required": [
