@@ -1,21 +1,26 @@
 using System;
 using System.Runtime.CompilerServices;
 using GuildSaber.Mod.Features.GuildSaber;
+using GuildSaber.Mod.Features.GuildSaber.Runtime;
 using UnityEngine;
 using Zenject;
 
 namespace GuildSaber.Mod.Features.PlayerCard.UI.Components;
 
 public class PlayerCardPlayTime(GuildSaberConfig config)
-    : IInitializable, IDisposable, ITickable
+    : IInitializable, ITickable
 {
     public const int UpdateIntervalSec = 1;
+    private readonly PlayerCardSessionXp _sessionXp = new();
 
     private float _addedTime;
     private float _lastTime;
+
+    internal PlayerCardXpChange XpChange => _sessionXp.Displayed;
     public TimeOnlyLite Current => TimeOnlyLite.FromSeconds(_lastTime);
 
     public event Action<TimeOnlyLite>? OnTimeUpdate;
+    internal event Action? OnSessionReset;
 
     public readonly record struct TimeOnlyLite(int Hours, int Minutes, int Seconds)
     {
@@ -35,18 +40,18 @@ public class PlayerCardPlayTime(GuildSaberConfig config)
         var currentTime = DateTime.Now;
         var savedTime = config.PlayerCard.TimerConfig;
 
-        // Used for the Current property;
-        _lastTime = Time.realtimeSinceStartup;
-
-        if (savedTime.Day == currentTime.Day)
+        var day = GetDay(currentTime);
+        // Older configs only stored the day of the month.
+        if (savedTime.Day != day && savedTime.Day != currentTime.Day)
         {
-            // We subtract _lastTime (that is RealTimeSinceStartup) because we might reinitialize the timer causing drift.
-            SetAddedTime(TimeOnlyLite.FromSeconds(savedTime.PlayDurationSec - _lastTime));
-            return;
+            savedTime.PlayDurationSec = 0;
+            savedTime.SessionXp = [];
         }
 
-        savedTime.Day = currentTime.Day;
-        savedTime.PlayDurationSec = 0;
+        savedTime.Day = day;
+        _lastTime = savedTime.PlayDurationSec;
+        _addedTime = _lastTime - Time.realtimeSinceStartup;
+        _sessionXp.Restore(savedTime.SessionXp);
     }
 
     public void Tick()
@@ -54,15 +59,35 @@ public class PlayerCardPlayTime(GuildSaberConfig config)
         var time = Time.realtimeSinceStartup + _addedTime;
         if (time - _lastTime < UpdateIntervalSec) return;
 
-        OnTimeUpdate?.Invoke(TimeOnlyLite.FromSeconds(time));
+        if (config.PlayerCard.TimerConfig.Day != GetDay(DateTime.Now))
+        {
+            Reset();
+            return;
+        }
+
         _lastTime = time;
+        config.PlayerCard.TimerConfig.PlayDurationSec = (int)time;
+        OnTimeUpdate?.Invoke(Current);
     }
 
-    public void Dispose()
-        => config.PlayerCard.TimerConfig.PlayDurationSec = (int)_lastTime;
+    private static int GetDay(DateTime date) => date.Year * 10000 + date.Month * 100 + date.Day;
 
-    public void Reset() => (_addedTime, _lastTime) = (-Time.realtimeSinceStartup, 0f);
+    internal void Observe(GuildSaberSnapshot snapshot)
+    {
+        if (config.PlayerCard.TimerConfig.Day != GetDay(DateTime.Now)) Reset();
 
-    public void SetAddedTime(TimeOnlyLite timeToAdd)
-        => _addedTime = timeToAdd.Hours * 3600 + timeToAdd.Minutes * 60 + timeToAdd.Seconds;
+        _sessionXp.Observe(config.ApiEnv, snapshot);
+        config.PlayerCard.TimerConfig.SessionXp = _sessionXp.Save();
+    }
+
+    public void Reset()
+    {
+        (_addedTime, _lastTime) = (-Time.realtimeSinceStartup, 0f);
+        config.PlayerCard.TimerConfig.Day = GetDay(DateTime.Now);
+        config.PlayerCard.TimerConfig.PlayDurationSec = 0;
+        config.PlayerCard.TimerConfig.SessionXp = [];
+        _sessionXp.Reset();
+        OnTimeUpdate?.Invoke(Current);
+        OnSessionReset?.Invoke();
+    }
 }

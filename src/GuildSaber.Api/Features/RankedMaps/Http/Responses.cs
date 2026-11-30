@@ -86,5 +86,12 @@ public static class RankedMapResponses
     public record RankedMapWithScores(
         RankedMap RankedMap,
         RankedScoreResponses.RankedScore[] RankedScores
-    );
+    )
+    {
+        /// <summary>
+        /// Context XP the player's first qualifying pass would earn from visible per-pass rewards.
+        /// Absent when the map already counts as passed or has no visible per-pass XP.
+        /// </summary>
+        public Xp? EstimatedPassXp { get; init; }
+    }
 }

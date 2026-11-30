@@ -13,15 +13,19 @@ using GuildSaber.Mod.Features.GuildSaber.Runtime;
 using GuildSaber.Mod.Features.PlayerCard.UI;
 using GuildSaber.Mod.Features.PlayerCard.UI.Components;
 using GuildSaber.Mod.Features.PlaylistDownloader.UI;
+using GuildSaber.Mod.Features.RankedMap;
 using GuildSaber.Mod.Helpers;
 using UnityEngine;
 using Zenject;
+using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementRequests;
+using static GuildSaber.Api.Features.Guilds.Members.AchievementStats.Http.AchievementStatResponses;
 using static GuildSaber.Api.Features.Players.Http.PlayerResponses;
 
 namespace GuildSaber.Mod.Features.PlayerCard;
 
 public sealed class PlayerCardManager(
     GuildSaberManager guildSaberManager,
+    RankedMapManager rankedMapManager,
     Func<GuildSaberClient> getClient,
     GuildAssetCache assetCache,
     GuildSaberConfig config,
@@ -41,8 +45,8 @@ public sealed class PlayerCardManager(
     private bool _renderOnShow;
     private PlayerCardSession? _session;
 
-    private bool IsVisible => config.PlayerCard.Enabled &&
-                              _placement is PlayerCardPlacement.Menu or PlayerCardPlacement.GameplayPaused;
+    private bool IsVisible => config.PlayerCard.Enabled
+                              && _placement is PlayerCardPlacement.Menu or PlayerCardPlacement.GameplayPaused;
 
     private enum PlayerCardPage
     {
@@ -71,11 +75,13 @@ public sealed class PlayerCardManager(
         config.PlayerCard.Migrate();
 
         guildSaberManager.StateChanged += OnRuntimeStateChanged;
+        rankedMapManager.SelectionChanged += OnMapSelected;
         view.ActionRequested += OnActionRequested;
         view.TransformChanged += OnTransformChanged;
         settings.Shown += OnSettingsShown;
         settings.SettingsChanged += OnSettingsChanged;
         playTime.OnTimeUpdate += view.RenderTimer;
+        playTime.OnSessionReset += OnSessionReset;
 
         Logic.OnSceneChange += OnSceneChanged;
 
@@ -92,11 +98,13 @@ public sealed class PlayerCardManager(
         _session = null;
 
         guildSaberManager.StateChanged -= OnRuntimeStateChanged;
+        rankedMapManager.SelectionChanged -= OnMapSelected;
         view.ActionRequested -= OnActionRequested;
         view.TransformChanged -= OnTransformChanged;
         settings.Shown -= OnSettingsShown;
         settings.SettingsChanged -= OnSettingsChanged;
         playTime.OnTimeUpdate -= view.RenderTimer;
+        playTime.OnSessionReset -= OnSessionReset;
 
         Logic.OnSceneChange -= OnSceneChanged;
     }
@@ -125,6 +133,7 @@ public sealed class PlayerCardManager(
                 view.Render(new PlayerCardState.Unavailable(message));
                 break;
             case GuildSaberRuntimeState.Ready(var snapshot):
+                playTime.Observe(snapshot);
                 _session = previous is null
                     ? new PlayerCardSession(snapshot, PlayerCardPage.Ready, null, null,
                         ImmutableDictionary<GuildId, Texture2D>.Empty)
@@ -136,14 +145,48 @@ public sealed class PlayerCardManager(
                             ? previous.Avatar
                             : null
                     };
+                view.SetEstimatedPassXp(GetEstimatedPassXp(rankedMapManager.CurrentSelection, snapshot));
                 SetPageAndRender(_session.Page);
-                if (settings.IsShown || IsVisible &&
-                    config.PlayerCard.ColorMode != PlayerCardColorMode.Automatic)
+                if (settings.IsShown || IsVisible
+                    && config.PlayerCard.ColorMode != PlayerCardColorMode.Automatic)
                     _ = CheckLevel30Async();
                 break;
         }
 
         RenderSettings();
+    }
+
+    private void OnMapSelected(RankedMapEventData? selection)
+        => view.SetEstimatedPassXp(GetEstimatedPassXp(selection, _session?.Snapshot));
+
+    private static Xp? GetEstimatedPassXp(RankedMapEventData? selection, GuildSaberSnapshot? current)
+    {
+        if (current?.AchievementProgress.MainLine?.Next is not CheckpointProgress.Visible
+            {
+                Requirement: RequirementProgress.XpThreshold threshold
+            })
+            return null;
+
+        if (selection is not { Snapshot: { } snapshot, RankedMapWithScores: { EstimatedPassXp: { } total } map }
+            || snapshot.PlayerId != current.PlayerId || snapshot.CurrentContextId != current.CurrentContextId)
+            return null;
+
+        if (threshold.RequiredXpCategoryId is not { } category) return total;
+        if (!map.RankedMap.CategoryIds.Contains(category)) return null;
+
+        double gain = 0;
+        foreach (var achievement in map.RankedMap.Achievements)
+            if (achievement.Requirement is Requirement.Pass { PerPassXp: { } reward } pass
+                && pass.CategoryFilter switch
+                {
+                    null or CategoryFilter.AllMaps or CategoryFilter.AnyTagged => true,
+                    CategoryFilter.AnySelected any => any.CategoryIds.Contains(category),
+                    CategoryFilter.AllSelected all => all.CategoryIds.Contains(category),
+                    _ => false
+                })
+                gain += reward;
+
+        return gain > 0 ? Xp.CreateUnsafe((float)Math.Min(gain, Xp.MaxValue)) : null;
     }
 
     private void OnActionRequested(PlayerCardActionMessage actionMessage)
@@ -152,9 +195,6 @@ public sealed class PlayerCardManager(
         {
             case PlayerCardActionMessage.OpenActions:
                 SetPageAndRender(PlayerCardPage.Actions);
-                break;
-            case PlayerCardActionMessage.CloseActions:
-                SetPageAndRender(PlayerCardPage.Ready);
                 break;
             case PlayerCardActionMessage.SelectGuild(var guildId):
                 SelectGuild(guildId);
@@ -177,8 +217,8 @@ public sealed class PlayerCardManager(
             case PlayerCardActionMessage.OpenWebsite:
                 OpenWebsite();
                 break;
-            case PlayerCardActionMessage.Refresh:
-                Observe(guildSaberManager.ReInitializeAsync(), "refreshing the player card");
+            case PlayerCardActionMessage.Retry:
+                Observe(guildSaberManager.ReInitializeAsync(), "retrying the player card");
                 break;
         }
     }
@@ -216,7 +256,7 @@ public sealed class PlayerCardManager(
                 break;
             case PlayerCardSettingsMessage.ResetTimer:
                 playTime.Reset();
-                break;
+                return;
             case PlayerCardSettingsMessage.ResetMenuPosition:
                 config.PlayerCard.Transforms.Menu = new PlayerCardConfig().Transforms.Menu;
                 if (_placement == PlayerCardPlacement.Menu) view.SetTransform(config.PlayerCard.Transforms.Menu);
@@ -266,7 +306,8 @@ public sealed class PlayerCardManager(
                 config: config.PlayerCard,
                 avatar: session.Avatar,
                 guildIcon: session.GuildIcon,
-                canCustomize: session.CanCustomize)),
+                canCustomize: session.CanCustomize,
+                xpChange: playTime.XpChange)),
             PlayerCardPage.Actions => new PlayerCardState.Actions(PlayerCardActionData.Create(
                 snapshot: session.Snapshot,
                 guildIcons: session.GuildIcons)),
@@ -340,10 +381,11 @@ public sealed class PlayerCardManager(
 
     private async Task CheckLevel30Async()
     {
-        if (_level30Check is not null || _session is not { HasProfileAccess: false } session ||
-            !session.Snapshot.AvailableGuilds.Any(guild => guild.Guild.Id == _challengeSaber &&
-                                                           guild.Contexts.Any(context
-                                                               => context.Id == _challengeSaberGeneral)))
+        if (_level30Check is not null || _session is not { HasProfileAccess: false } session
+                                      || !session.Snapshot.AvailableGuilds.Any(guild
+                                          => guild.Guild.Id == _challengeSaber
+                                             && guild.Contexts.Any(context
+                                                 => context.Id == _challengeSaberGeneral)))
             return;
 
         var check = _level30Check = new CancellationTokenSource();
@@ -383,10 +425,18 @@ public sealed class PlayerCardManager(
 
     private void SelectGuild(GuildId guildId)
     {
-        var guild = _session?.Snapshot.AvailableGuilds.FirstOrDefault(x => x.Guild.Id == guildId);
-        if (guild is null) return;
+        if (_session is null) return;
 
-        Observe(guildSaberManager.SelectGuildAsync(guild), "selecting a guild");
+        if (rankedMapManager.CurrentSelection is { Snapshot: { } snapshot, SongHash: { } hash }
+            && snapshot.CurrentGuildExtended.Guild.Id == guildId)
+            rankedMapManager.RemoveCachedRankedMaps(snapshot.CurrentContextId, hash);
+
+        Observe(guildSaberManager.SelectGuildAsync(guildId), "selecting a guild");
+    }
+
+    private void OnSessionReset()
+    {
+        if (_session is { } session) Render(session);
     }
 
     private void OnSceneChanged(Logic.ESceneType scene)

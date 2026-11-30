@@ -44,7 +44,19 @@ public static class AchievementResponses
         int RequiredCount,
         AchievementId[] AchievementIds);
 
-    public sealed record AchievementSummary(AchievementId Id, string Name);
+    /// <summary>A visible achievement whose pass requirement includes the ranked map.</summary>
+    /// <param name="Id">Achievement identifier, also used to look up its cover.</param>
+    /// <param name="Info">Achievement display name and color.</param>
+    /// <param name="Requirement">Matching pass rule, including its per-pass reward.</param>
+    /// <param name="CompletionReward">Separate reward for earning the achievement, if configured.</param>
+    /// <param name="HideUntilEarned">True when earning this achievement revealed it to the viewer.</param>
+    public sealed record AchievementSummary(
+        AchievementId Id,
+        AchievementRequests.AchievementInfo Info,
+        AchievementRequests.Requirement Requirement,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        AchievementRequests.CompletionXpReward? CompletionReward,
+        bool HideUntilEarned);
 
     public sealed record PrerequisiteGroup(int RequiredCount, AchievementReference[] Achievements);
 

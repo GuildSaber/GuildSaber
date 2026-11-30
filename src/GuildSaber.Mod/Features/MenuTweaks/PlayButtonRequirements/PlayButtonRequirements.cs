@@ -55,19 +55,20 @@ public sealed class PlayButtonRequirements(
             _actionButtonRedImageViews[i] = newImageView;
         }
 
-        rankedMapManager.OnMapSelected += OnMapSelected;
+        rankedMapManager.SelectionChanged += OnMapSelected;
         gameplayModifiersPanelController.didChangeGameplayModifiersEvent += OnModifiersChanged;
+        if (rankedMapManager.CurrentSelection is { } selection) OnMapSelected(selection);
     }
 
     public void Dispose()
     {
-        rankedMapManager.OnMapSelected -= OnMapSelected;
+        rankedMapManager.SelectionChanged -= OnMapSelected;
         gameplayModifiersPanelController.didChangeGameplayModifiersEvent -= OnModifiersChanged;
     }
 
-    private void OnMapSelected(RankedMapEventData eventData)
+    private void OnMapSelected(RankedMapEventData? eventData)
     {
-        _rankedMap = eventData.RankedMapWithScores?.RankedMap;
+        _rankedMap = eventData?.RankedMapWithScores?.RankedMap;
         UpdateEligibility(gameplayModifiersPanelController.gameplayModifiers);
     }
 

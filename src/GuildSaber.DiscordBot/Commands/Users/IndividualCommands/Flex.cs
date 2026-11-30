@@ -100,8 +100,8 @@ public partial class UserModuleSlash
             ? earnedIds.Except(previousEarnedIds).Where(publicAchievements.ContainsKey).ToHashSet()
             : [];
         var coverIds = lines.SelectMany(line => line.CheckpointIds ?? []).Where(unlockedIds.Contains).ToHashSet();
-        if (flexHistory.GlobalAchievementId is { } current && current != previousFlexHistory?.GlobalAchievementId &&
-            publicAchievements.ContainsKey(current))
+        if (flexHistory.GlobalAchievementId is { } current && current != previousFlexHistory?.GlobalAchievementId
+                                                           && publicAchievements.ContainsKey(current))
             coverIds.Add(current);
         var covers = (await Task.WhenAll(coverIds.Select(async id =>
                 (Id: id, Uri: await FindProgressCoverAsync(client.Achievements.GetCoverUrl(id))))))
@@ -279,7 +279,6 @@ file static class FlexCommand
         {
             var unlocked = (line.CheckpointIds ?? []).Where(unlockedIds.Contains).Select(id => achievementsById[id]);
             foreach (var batch in unlocked.Chunk(4))
-            {
                 builder.WithContainer(content =>
                 {
                     var heading = batch.Length == 1 ? "New achievement unlocked!" : "New achievements unlocked!";
@@ -289,24 +288,23 @@ file static class FlexCommand
                     foreach (var unlockedAchievement in batch)
                         AddAchievement(content, unlockedAchievement.Id, unlockedAchievement.DescribeUnlock(categories));
                 });
-            }
         }
 
-        if (currentId == previousId ||
-            previousId is not null && oldAchievement is null ||
-            currentId is not null && newAchievement is null)
+        if (currentId == previousId
+            || previousId is not null && oldAchievement is null
+            || currentId is not null && newAchievement is null)
             return BuildMessages();
 
         var levelSummary = (oldAchievement, newAchievement) switch
         {
             (_, { } achievement) when previousFlexHistory?.EarnedAchievementIds is null =>
                 $"## Current achievement\n**{Format.Sanitize(achievement.Info.Name)}**",
-            ({ } previousAchievement, null) when previousFlexHistory?.EarnedAchievementIds is not null &&
-                                                 mainCheckpoints.Contains(previousAchievement.Id) =>
+            ({ } previousAchievement, null) when previousFlexHistory?.EarnedAchievementIds is not null
+                                                 && mainCheckpoints.Contains(previousAchievement.Id) =>
                 $"## Main line checkpoint lost\n**{Format.Sanitize(previousAchievement.Info.Name)}** is no longer earned.",
             ({ } previousAchievement, { } achievement) when
-                Array.IndexOf(mainCheckpoints, achievement.Id) is >= 0 and var newPosition &&
-                Array.IndexOf(mainCheckpoints, previousAchievement.Id) > newPosition =>
+                Array.IndexOf(mainCheckpoints, achievement.Id) is >= 0 and var newPosition
+                && Array.IndexOf(mainCheckpoints, previousAchievement.Id) > newPosition =>
                 $"## Level down\nYou moved from **{Format.Sanitize(previousAchievement.Info.Name)}**" +
                 $" to **{Format.Sanitize(achievement.Info.Name)}**.",
             _ => null
@@ -487,7 +485,8 @@ file static class FlexCommand
         if (rankedMap.Achievements.Length != 0)
         {
             stringBuilder.Append(" in **");
-            foreach (var achievement in rankedMap.Achievements) stringBuilder.Append(achievement.Name).Append(", ");
+            foreach (var achievement in rankedMap.Achievements)
+                stringBuilder.Append(achievement.Info.Name).Append(", ");
 
             stringBuilder.Remove(stringBuilder.Length - 2, 2).Append("** ");
         }

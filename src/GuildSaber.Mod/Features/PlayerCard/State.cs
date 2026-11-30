@@ -29,10 +29,13 @@ public sealed record PlayerCardReady(
     PlayerCardProgress Progress,
     PlayerCardPalette Palette)
 {
-    public static PlayerCardReady Create(GuildSaberSnapshot snapshot,
-                                         PlayerCardConfig config,
-                                         Texture2D? avatar,
-                                         Texture2D? guildIcon, bool canCustomize)
+    public static PlayerCardReady Create(
+        GuildSaberSnapshot snapshot,
+        PlayerCardConfig config,
+        Texture2D? avatar,
+        Texture2D? guildIcon,
+        bool canCustomize,
+        PlayerCardXpChange xpChange = default)
     {
         var progress = snapshot.AchievementProgress;
         var main = progress.MainLine;
@@ -60,7 +63,7 @@ public sealed record PlayerCardReady(
             AchievementName: main is { Current: not null } or { Next: not null }
                 ? main.GetCurrentCheckpointName() ?? main.Name
                 : null,
-            Next: PlayerCardNextCheckpoint.Create(main, snapshot.CurrentGuildExtended.Categories),
+            Next: PlayerCardNextCheckpoint.Create(main, snapshot.CurrentGuildExtended.Categories, xpChange),
             Passes: globalPasses.Rank > 0
                 ? $"{globalPasses.PassCount:N0} passes (#{globalPasses.Rank:N0})"
                 : $"{globalPasses.PassCount:N0} passes",
@@ -81,16 +84,16 @@ public sealed record PlayerCardReady(
 }
 
 public sealed record PlayerCardActionData(
+    string GuildName,
     ImmutableArray<PlayerCardGuild> Guilds,
     ImmutableArray<PlayerCardContext> Contexts,
     ContextId CurrentContextId)
 {
-    public string GuildContextName { get; init; } = string.Empty;
-
     public static PlayerCardActionData Create(
         GuildSaberSnapshot snapshot,
         ImmutableDictionary<GuildId, Texture2D> guildIcons)
         => new(
+            snapshot.CurrentGuildExtended.Guild.Info.Name,
             [
                 .. snapshot.AvailableGuilds.Select(guild => new PlayerCardGuild(
                     guild.Guild.Id,
@@ -101,10 +104,7 @@ public sealed record PlayerCardActionData(
                 .. snapshot.CurrentGuildExtended.Contexts
                     .Select(context => new PlayerCardContext(context.Id, context.Info.Name))
             ],
-            snapshot.CurrentContextId)
-        {
-            GuildContextName = snapshot.GuildContextName
-        };
+            snapshot.CurrentContextId);
 }
 
 public readonly record struct PlayerCardGuild(GuildId Id, string Name, Texture2D? Icon);

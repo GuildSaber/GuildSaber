@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using CP_SDK_BS.UI;
 using CP_SDK.XUI;
+using CP_SDK_BS.UI;
 using GuildSaber.Mod.Features.Common.UI;
 using GuildSaber.Mod.Helpers;
 using GuildSaber.Mod.Resources;
@@ -108,7 +108,7 @@ internal sealed class PlayerCardGuildButton : XUISecondaryButton
 
     private PlayerCardGuildButton(TMP_FontAsset font) : base("", font)
     {
-        _guildIcon = GuildIconButton.Make();
+        _guildIcon = GuildIconButton.Make(id => Clicked?.Invoke(id));
         _guildName = XUIText.Make(string.Empty);
 
         OnReady(element =>

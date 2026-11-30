@@ -1,6 +1,6 @@
 ﻿using System.Collections.Generic;
-using CP_SDK_BS.UI;
 using CP_SDK.XUI;
+using CP_SDK_BS.UI;
 using GuildSaber.Mod.Features.GuildSaber.Runtime;
 using GuildSaber.Mod.Features.MenuTweaks.RankedMapStats;
 using GuildSaber.Mod.Features.PlayerCard.UI;
@@ -56,6 +56,6 @@ public class GuildSaberSettingsView : ViewController<GuildSaberSettingsView>
     private void OnDisplayMapRankedStatsChanged(bool value)
     {
         _config.RankedMapStats.Enabled = value;
-        _rankedMapStats.SetActive(value);
+        _rankedMapStats.Refresh();
     }
 }

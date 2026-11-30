@@ -70,7 +70,11 @@ And second, the in-game player card:
 ![In-game player card](src/GuildSaber.Mod/docs/images/player-card-in-game.png)
 
 As you can see, there is a little timer at the bottom left of the player card. This represents how much time you've
-spent playing during this whole day. (It does persist during restarts until the day ends, and you close the game.)
+spent playing today. It carries across restarts and resets at local midnight.
+
+On an XP level, a gold marker shows where you started the session when that balance is within the displayed range.
+The latest gain appears in white. The labels show the full XP change even when a gain spans several levels.
+**Reset session** clears both the timer and those gains.
 
 There is a special feature you guys should be aware of. As you can see, the player card have a nice looking gradient
 background. Custom colors unlock for GuildSaber managers, players with a **Tier 1 or higher** subscription, and players who earn **level 30 in Challenge Saber’s General context on the global line**.

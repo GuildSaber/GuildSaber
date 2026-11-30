@@ -15,6 +15,10 @@ ij_smart_tabs = false
 ij_visual_guides =
 ij_wrap_on_typing = false
 
+[*.cs]
+dotnet_style_operator_placement_when_wrapping = beginning_of_line
+resharper_csharp_wrap_before_binary_opsign = true
+
 [*.bib]
 ij_bibtex_keep_first_column_comment = true
 ij_bibtex_keep_indents_on_empty_lines = false

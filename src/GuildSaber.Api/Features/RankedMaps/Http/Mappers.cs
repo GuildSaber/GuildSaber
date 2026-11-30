@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Achievements;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
+using GuildSaber.Api.Features.RankedScores;
 using GuildSaber.Api.Features.RankedScores.Http;
 using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
@@ -17,15 +18,10 @@ namespace GuildSaber.Api.Features.RankedMaps.Http;
 
 public static class RankedMapMappers
 {
-    private static Func<RankedMap, RankedMapResponses.RankedMapSimple>? _mapRankedMapSimpleImpl;
     private static Func<RankedMap, RankedMapResponses.RankedMap>? _mapRankedMapImpl;
     private static Func<Song, RankedMapResponses.Song>? _mapSongImpl;
     private static Func<SongDifficulty, RankedMapResponses.SongDifficulty>? _mapSongDifficultyImpl;
     private static Func<MapVersion, RankedMapResponses.MapVersion>? _mapVersionImpl;
-
-    [Expandable(nameof(MapRankedMapSimpleExpression))]
-    public static RankedMapResponses.RankedMapSimple MapSimple(this RankedMap self)
-        => (_mapRankedMapSimpleImpl ??= MapRankedMapSimpleExpression().Compile())(self);
 
     [Expandable(nameof(MapRankedMapExpression))]
     public static RankedMapResponses.RankedMap Map(this RankedMap self)
@@ -63,20 +59,35 @@ public static class RankedMapMappers
                 .Where(achievement
                     => visible.Invoke(achievement) && AchievementMapPool.Matches.Invoke(achievement, self))
                 .OrderBy(achievement => achievement.Id)
-                .Select(achievement
-                    => new AchievementResponses.AchievementSummary(achievement.Id, achievement.Info.Name))
+                .Select(achievement => AchievementMappers.MapPassSummaryExpression.Invoke(achievement))
                 .ToArray());
 
     /// <warning>.AsExpandable() must be called with this expression</warning>
     public static Expression<Func<RankedMap, RankedMapResponses.RankedMapWithScores>> MapRankedMapWithScoresExpression(
         PlayerId playerId, Expression<Func<Achievement, bool>> visible) => self
-        => new RankedMapResponses.RankedMapWithScores(
+        => WithScores(
             MapVisibleRankedMapExpression(visible).Invoke(self),
             self.RankedScores.AsQueryable()
                 .Where(x => x.PlayerId == playerId && x.IsSelected)
                 .Select(x => x.Map())
-                .ToArray()
-        );
+                .ToArray(),
+            self.RankedScores.Any(score => score.PlayerId == playerId
+                                           && RankedScoreExtensions.IsValidPassesExpression.Invoke(score)));
+
+    private static RankedMapResponses.RankedMapWithScores WithScores(
+        RankedMapResponses.RankedMap map, RankedScoreResponses.RankedScore[] scores, bool hasPassed)
+    {
+        var xp = hasPassed
+            ? 0
+            : map.Achievements.Sum(achievement =>
+                achievement.Requirement is AchievementRequests.Requirement.Pass { PerPassXp: { } reward }
+                    ? (double)(float)reward
+                    : 0);
+        return new RankedMapResponses.RankedMapWithScores(map, scores)
+        {
+            EstimatedPassXp = xp > 0 ? Xp.CreateUnsafe((float)Math.Min(xp, Xp.MaxValue)) : null
+        };
+    }
 
     public static RankedMapResponses.RankedMapInfo Map(this RankedMapInfo self) => new(
         CreatedAt: self.CreatedAt,

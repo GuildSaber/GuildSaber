@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using CP_SDK.XUI;
 using GuildSaber.Mod.Helpers;
+using TMPro;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -26,6 +27,7 @@ internal sealed class PlayerCardActionsView : XUIVLayout
     {
         _guildPicker = guildPicker;
         _send = send;
+        SetPadding(0);
 
         OnReady(layout =>
         {
@@ -34,30 +36,36 @@ internal sealed class PlayerCardActionsView : XUIVLayout
             _guildSelector.PickerRequested += OpenGuildPicker;
 
             XUIVLayout.Make(
-                    XUIText.Make(string.Empty).Bind(ref _selectionLabel).SetColor(Color.yellow),
+                    XUIText.Make(string.Empty)
+                        .Bind(ref _selectionLabel)
+                        .SetColor(Color.yellow)
+                        .SetAlign(TextAlignmentOptions.Center)
+                        .SetWrapping(false)
+                        .SetOverflowMode(TextOverflowModes.Ellipsis)
+                        .OnReady(x =>
+                        {
+                            x.TMProUGUI.richText = false;
+                            x.LElement.preferredWidth = Size.x - 4;
+                            x.LElement.preferredHeight = 6;
+                        }),
                     _guildSelector,
                     XUIDropdown.Make()
                         .Bind(ref _contextDropdown)
                         .OnValueChanged(OnContextSelected),
                     XUIHLayout.Make(
-                        XUISecondaryButton.Make("Card settings")
-                            .SetWidth(24).SetHeight(5)
-                            .OnClick(() => _send(new PlayerCardActionMessage.OpenSettings())),
-                        XUISecondaryButton.Make("Playlists")
-                            .SetWidth(20).SetHeight(5)
-                            .OnClick(() => _send(new PlayerCardActionMessage.OpenPlaylists()))),
-                    XUIHLayout.Make(
-                        XUISecondaryButton.Make("Back")
-                            .SetWidth(24).SetHeight(5)
-                            .OnClick(() => _send(new PlayerCardActionMessage.CloseActions())),
-                        XUISecondaryButton.Make("Refresh")
-                            .SetWidth(20).SetHeight(5)
-                            .OnClick(() => _send(new PlayerCardActionMessage.Refresh()))))
+                            XUISecondaryButton.Make("Card settings")
+                                .SetWidth(24).SetHeight(5)
+                                .OnClick(() => _send(new PlayerCardActionMessage.OpenSettings())),
+                            XUISecondaryButton.Make("Playlists")
+                                .SetWidth(20).SetHeight(5)
+                                .OnClick(() => _send(new PlayerCardActionMessage.OpenPlaylists())))
+                        .SetPadding(0))
+                .SetPadding(2)
                 .BuildUI(layout.transform);
         });
     }
 
-    public static Vector2 Size => new(55, 50);
+    public static Vector2 Size => new(55, 42);
 
     public static PlayerCardActionsView Make(
         PlayerCardResources resources, PlayerCardGuildPicker guildPicker, Action<PlayerCardActionMessage> send)
@@ -66,7 +74,7 @@ internal sealed class PlayerCardActionsView : XUIVLayout
     public void Render(PlayerCardActionData actionData)
     {
         _actionData = actionData;
-        _selectionLabel.SetText(actionData.GuildContextName);
+        _selectionLabel.SetText(actionData.GuildName);
         _guildSelector.Render(actionData.Guilds);
         var contexts = actionData.Contexts.Select(x => x.Name).ToList();
 
@@ -110,6 +118,7 @@ internal sealed class GuildSelector : XUIHLayout
     private GuildSelector(Texture2D downArrow, Texture2D placeholder) : base("GuildSelector")
     {
         _placeholder = placeholder;
+        SetPadding(0);
         _guildButtons = Enumerable
             .Range(0, MaxGuildCount)
             .Select(_ => GuildIconButton.Make(id => GuildSelected?.Invoke(id)))
@@ -127,7 +136,7 @@ internal sealed class GuildSelector : XUIHLayout
                     .SetWidth(10)
                     .SetHeight(10)
                     .OnReady(x => x.transform.localRotation = Quaternion.Euler(0, 0, 90))
-            ]).BuildUI(element.transform);
+            ]).SetPadding(0).BuildUI(element.transform);
 
             SetBackgroundColor(Color.black.WithAlpha(1f));
         });
@@ -154,8 +163,8 @@ internal sealed class GuildIconButton : XUIIconButton
     private Sprite? _sprite;
     private Texture2D? _texture;
 
-    private GuildIconButton(Action<GuildId>? selected) : base("GuildIconButton", null)
-        => OnClick(() => selected?.Invoke(_guildId));
+    private GuildIconButton(Action<GuildId> selected) : base("GuildIconButton", null)
+        => OnClick(() => selected(_guildId));
 
     public void Render(PlayerCardGuild? guild, Texture2D placeholder)
     {
@@ -180,5 +189,5 @@ internal sealed class GuildIconButton : XUIIconButton
         SetWidth(8).SetHeight(8);
     }
 
-    public static GuildIconButton Make(Action<GuildId>? selected = null) => new(selected);
+    public static GuildIconButton Make(Action<GuildId> selected) => new(selected);
 }

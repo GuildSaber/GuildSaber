@@ -21,6 +21,7 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
 
     private PlayerCardActionsView _actions = null!;
     private bool _active;
+    private Xp? _estimatedPassXp;
     private IPlayerCardLayout _layout = null!;
 
     private XUIVLayout _loading = null!;
@@ -78,6 +79,7 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
                 break;
             case PlayerCardState.Ready(var summary):
                 _layout.Render(summary);
+                _layout.SetPassPreview(_estimatedPassXp);
                 _screen.ScreenSize = _layout.GetSize(summary);
                 break;
             case PlayerCardState.Actions(var actions):
@@ -85,6 +87,14 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
                 _screen.ScreenSize = PlayerCardActionsView.Size;
                 break;
         }
+    }
+
+    public void SetEstimatedPassXp(Xp? amount)
+    {
+        if (_estimatedPassXp == amount) return;
+
+        _estimatedPassXp = amount;
+        if (_ready && _active) _layout.SetPassPreview(amount);
     }
 
     public void RenderTimer(PlayerCardPlayTime.TimeOnlyLite timeOnlyLite)
@@ -140,6 +150,7 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
     {
         if (_showPlayTime) _layout.RenderPlayTime(_playTime);
         if (_pendingState is { } state) Render(state);
+        else _layout.SetPassPreview(_estimatedPassXp);
         _pendingState = null;
     }
 
@@ -162,7 +173,7 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
                             .OnClick(() => Send(new PlayerCardActionMessage.OpenWebsite())),
                         XUISecondaryButton.Make("Retry")
                             .SetWidth(20).SetHeight(4)
-                            .OnClick(() => Send(new PlayerCardActionMessage.Refresh())))
+                            .OnClick(() => Send(new PlayerCardActionMessage.Retry())))
                     .SetHeight(5)
                     .SetPadding(0)
                     .SetSpacing(2)
@@ -192,6 +203,7 @@ internal interface IPlayerCardLayout : IDisposable
 {
     void Build(Transform parent);
     void Render(PlayerCardReady ready);
+    void SetPassPreview(Xp? amount);
     void RenderPlayTime(PlayerCardPlayTime.TimeOnlyLite timeOnlyLite);
     void SetPlayTimeVisible(bool visible);
     void SetActive(bool active);
@@ -201,11 +213,10 @@ internal interface IPlayerCardLayout : IDisposable
 public abstract record PlayerCardActionMessage
 {
     public sealed record OpenActions : PlayerCardActionMessage;
-    public sealed record CloseActions : PlayerCardActionMessage;
     public sealed record SelectGuild(GuildId GuildId) : PlayerCardActionMessage;
     public sealed record SelectContext(ContextId ContextId) : PlayerCardActionMessage;
     public sealed record OpenSettings : PlayerCardActionMessage;
     public sealed record OpenPlaylists : PlayerCardActionMessage;
     public sealed record OpenWebsite : PlayerCardActionMessage;
-    public sealed record Refresh : PlayerCardActionMessage;
+    public sealed record Retry : PlayerCardActionMessage;
 }

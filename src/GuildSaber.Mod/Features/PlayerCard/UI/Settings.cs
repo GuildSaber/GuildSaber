@@ -111,7 +111,7 @@ internal sealed class PlayerCardSettingsView : ViewController<PlayerCardSettings
                             .Bind(ref _gradientEnd)
                             .OnValueChanged(value => Send(new PlayerCardSettingsMessage.SetGradientEnd(value))))
                     .Bind(ref _gradientColorsLayout),
-                XUISecondaryButton.Make("Reset timer")
+                XUISecondaryButton.Make("Reset session")
                     .SetWidth(40).SetHeight(5)
                     .OnClick(() => Send(new PlayerCardSettingsMessage.ResetTimer())),
                 XUIHLayout.Make(

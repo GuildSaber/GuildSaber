@@ -14,21 +14,27 @@ public static class AchievementMappers
 {
     private static Func<Achievement, AchievementResponses.AchievementEdit>? _mapEditImpl;
 
+    private static Expression<Func<Achievement, AchievementRequests.AchievementInfo>> MapInfoExpression
+        => achievement => new AchievementRequests.AchievementInfo(
+            achievement.Info.Name, achievement.Info.Color.ToArgb());
+
     private static Expression<Func<Achievement, Requirement>> MapRequirementExpression =>
         achievement => achievement is PassAchievement
-            ? MapPassRequirement(achievement is DiffStarAchievement ? AchievementType.DiffStar
-                : achievement is AccStarAchievement ? AchievementType.AccStar : AchievementType.RankedMapList,
-                ((PassAchievement)achievement).RequiredPassCount, ((PassAchievement)achievement).PerPassXp,
-                ((PassAchievement)achievement).CategoryMatch,
-                ((PassAchievement)achievement).PoolCategories.OrderBy(x => x.Id).Select(x => x.Id).ToArray(),
-                achievement is DiffStarAchievement ? ((DiffStarAchievement)achievement).MinStar : default,
-                achievement is DiffStarAchievement ? ((DiffStarAchievement)achievement).MaxStar : null,
-                achievement is AccStarAchievement ? ((AccStarAchievement)achievement).MinStar : default,
-                achievement is AccStarAchievement ? ((AccStarAchievement)achievement).MaxStar : null)
+            ? MapPassRequirementExpression.Invoke((PassAchievement)achievement)
             : achievement is XpThresholdAchievement
                 ? new Requirement.XpThreshold(((XpThresholdAchievement)achievement).RequiredXp,
                     ((XpThresholdAchievement)achievement).RequiredXpCategoryId)
                 : new Requirement.Milestone();
+
+    private static Expression<Func<PassAchievement, Requirement.Pass>> MapPassRequirementExpression =>
+        pass => MapPassRequirement(pass is DiffStarAchievement ? AchievementType.DiffStar
+            : pass is AccStarAchievement ? AchievementType.AccStar : AchievementType.RankedMapList,
+            pass.RequiredPassCount, pass.PerPassXp, pass.CategoryMatch,
+            pass.PoolCategories.OrderBy(x => x.Id).Select(x => x.Id).ToArray(),
+            pass is DiffStarAchievement ? ((DiffStarAchievement)pass).MinStar : default,
+            pass is DiffStarAchievement ? ((DiffStarAchievement)pass).MaxStar : null,
+            pass is AccStarAchievement ? ((AccStarAchievement)pass).MinStar : default,
+            pass is AccStarAchievement ? ((AccStarAchievement)pass).MaxStar : null);
 
     internal static Expression<Func<Achievement, AchievementResponses.AchievementEditPrerequisiteGroup[]>>
         MapPrerequisiteGroupsExpression =>
@@ -43,6 +49,19 @@ public static class AchievementMappers
                     .ToArray()))
             .ToArray();
 
+    private static Expression<Func<Achievement, CompletionXpReward?>> MapCompletionRewardExpression
+        => achievement => achievement.CompletionXp > default(Xp) || achievement.CompletionXpCategoryId != null
+            ? new CompletionXpReward(achievement.CompletionXp, achievement.CompletionXpCategoryId)
+            : null;
+
+    internal static Expression<Func<PassAchievement, AchievementResponses.AchievementSummary>> MapPassSummaryExpression
+        => achievement => new AchievementResponses.AchievementSummary(
+            Id: achievement.Id,
+            Info: MapInfoExpression.Invoke(achievement),
+            Requirement: MapPassRequirementExpression.Invoke(achievement),
+            CompletionReward: MapCompletionRewardExpression.Invoke(achievement),
+            HideUntilEarned: achievement.HideUntilEarned);
+
     [Expandable(nameof(MapEditExpression))]
     public static AchievementResponses.AchievementEdit MapEdit(this Achievement self)
         => (_mapEditImpl ??= MapEditExpression().Compile())(self);
@@ -51,15 +70,13 @@ public static class AchievementMappers
         => achievement => new AchievementResponses.AchievementEdit(
             Id: achievement.Id,
             ContextId: achievement.ContextId,
-            Info: new AchievementRequests.AchievementInfo(achievement.Info.Name, achievement.Info.Color.ToArgb()),
+            Info: MapInfoExpression.Invoke(achievement),
             Requirement: MapRequirementExpression.Invoke(achievement),
             DiscordBindings: achievement.DiscordBindings.RoleId != null
                 ? new DiscordBindings(achievement.DiscordBindings.RoleId.Value)
                 : null,
             HideUntilEarned: achievement.HideUntilEarned,
-            CompletionReward: achievement.CompletionXp > default(Xp) || achievement.CompletionXpCategoryId != null
-                ? new CompletionXpReward(achievement.CompletionXp, achievement.CompletionXpCategoryId)
-                : null,
+            CompletionReward: MapCompletionRewardExpression.Invoke(achievement),
             PrerequisiteGroups: MapPrerequisiteGroupsExpression.Invoke(achievement));
 
     private static Requirement.Pass MapPassRequirement(
@@ -86,8 +103,8 @@ public static class AchievementMappers
 
     internal static Expression<Func<Achievement, bool>> VisibleTo(ServerDbContext dbContext, PlayerId? viewer)
         => achievement => !achievement.HideUntilEarned || viewer != null && dbContext.MemberAchievementStats.Any(stat =>
-            stat.ContextId == achievement.ContextId && stat.AchievementId == achievement.Id &&
-            stat.PlayerId == viewer && stat.IsEarned);
+            stat.ContextId == achievement.ContextId && stat.AchievementId == achievement.Id
+                                                    && stat.PlayerId == viewer && stat.IsEarned);
 
     internal static AchievementResponses.AchievementView ToPublic(
         this AchievementResponses.AchievementEdit achievement,

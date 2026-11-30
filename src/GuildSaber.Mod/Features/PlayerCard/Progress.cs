@@ -14,10 +14,15 @@ public abstract record PlayerCardNextCheckpoint(string Caption, string? Prerequi
     public sealed record Text(string Caption, string? Prerequisites = null)
         : PlayerCardNextCheckpoint(Caption, Prerequisites);
 
-    public sealed record XpBar(string Caption, CheckpointXpRange Range, string BalanceName, string? Prerequisites)
-        : PlayerCardNextCheckpoint(Caption, Prerequisites);
+    public sealed record XpBar(
+        string Caption,
+        CheckpointXpRange Range,
+        string BalanceName,
+        PlayerCardXpChange Change,
+        string? Prerequisites) : PlayerCardNextCheckpoint(Caption, Prerequisites);
 
-    internal static PlayerCardNextCheckpoint? Create(LineProgress? line, CategoryResponses.Category[] categories)
+    internal static PlayerCardNextCheckpoint? Create(LineProgress? line, CategoryResponses.Category[] categories,
+                                                     PlayerCardXpChange xpChange)
     {
         if (line?.Next is CheckpointProgress.Hidden)
             return new Text("Next · Hidden checkpoint");
@@ -35,7 +40,7 @@ public abstract record PlayerCardNextCheckpoint(string Caption, string? Prerequi
                        ?? $"Category #{categoryId}") + " XP"
                     : "total XP";
                 return CheckpointXpRange.Create(xp, line.NextXpStart) is { } range
-                    ? new XpBar($"Next · {name}", range, balance, prerequisites)
+                    ? new XpBar($"Next · {name}", range, balance, xpChange, prerequisites)
                     : new Text($"Next · {name} · {(float)xp.RequiredXp:#,0.##} {balance} reached", prerequisites);
             case RequirementProgress.Pass pass when pass.PassCount < pass.RequiredPassCount:
                 var remaining = pass.RequiredPassCount - pass.PassCount;

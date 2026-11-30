@@ -50,7 +50,7 @@ internal sealed class ClassicPlayerCardLayout(
 
     public void Build(Transform parent)
     {
-        _next = PlayerCardNextCheckpointView.Make();
+        _next = PlayerCardNextCheckpointView.Make(resources.BorderMaterial);
         _profileItems = PlayerCardProfileItems.Make();
         _trophies = PlayerCardTrophies.Make(resources);
         _trophies.SetHeight(7).SetPadding(2, 0, 0, 0);
@@ -110,7 +110,7 @@ internal sealed class ClassicPlayerCardLayout(
         _profileItems.SetActive(!ready.Progress.Items.IsEmpty);
         _profileItems.Render(ready.Progress, ready.Palette.Accent);
         var width = ContentWidthWithProfileItems;
-        _next.Render(ready.Next, ready.Palette.Accent, width);
+        _next.Render(ready.Next, ready.Palette.Accent, _botGold, width);
         _divider.gameObject.SetActive(ready.Trophies != default || !ready.Progress.Items.IsEmpty);
         _trophies.SetActive(ready.Trophies != default);
         _header.SetWidth(width);
@@ -121,6 +121,8 @@ internal sealed class ClassicPlayerCardLayout(
 
     public void RenderPlayTime(PlayerCardPlayTime.TimeOnlyLite time)
         => _time.SetText($"{time.Hours:00}:{time.Minutes:00}:{time.Seconds:00}");
+
+    public void SetPassPreview(Xp? amount) => _next.SetPassPreview(amount);
 
     public void SetPlayTimeVisible(bool visible) => _time.SetActive(visible);
 

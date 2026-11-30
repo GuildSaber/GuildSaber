@@ -8,6 +8,7 @@ using GuildSaber.Mod.Features.GuildSaber.Caching;
 using GuildSaber.Mod.Features.GuildSaber.Runtime;
 using GuildSaber.Mod.Features.RankedMap;
 using GuildSaber.Mod.Resources;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using Zenject;
@@ -36,6 +37,7 @@ public class RankedMapStats(
     private XUIImage _categoryIcon = null!;
     private Sprite? _categorySprite;
     private XUIText _difficultyStar = null!;
+    private XUIText _estimatedPassXp = null!;
     private XUIImage _guildIcon = null!;
     private Sprite? _guildSprite;
     private XUIText _mapCategories = null!;
@@ -46,7 +48,7 @@ public class RankedMapStats(
     public void Initialize()
     {
         logger.Info("Preparing UI");
-        rankedMapManager.OnMapSelected += OnMapSelected;
+        rankedMapManager.SelectionChanged += OnMapSelected;
 
         OnReady(element =>
         {
@@ -61,38 +63,51 @@ public class RankedMapStats(
                         .SetFontSize(5)
                         .SetAlpha(0.55f))
                 .SetSpacing(2)
+                .SetPadding(0)
                 .BuildUI(element.transform);
-
-            XUIHLayout.Make(
-                XUIText.Make(string.Empty)
-                    .Bind(ref _mapCategories)
-                    .SetFontSize(4)
-                    .SetAlpha(0.55f)
-                    .SetActive(false),
-                XUIImage.Make()
-                    .Bind(ref _categoryIcon)
-                    .SetActive(false)
-                    .SetHeight(8)
-                    .SetWidth(8)
-            ).BuildUI(element.transform);
 
             XUIImage.Make().Bind(ref _whiteMarkImage)
                 .SetWidth(3)
                 .SetHeight(3)
+                .OnReady(x => x.LElement.flexibleWidth = x.LElement.flexibleHeight = 0)
                 .SetActive(false)
-                .OnReady(i => i.LElement.ignoreLayout = true)
                 .BuildUI(element.transform);
 
-            element.SetSpacing(2);
+            XUIText.Make(string.Empty)
+                .Bind(ref _mapCategories)
+                .SetFontSize(4)
+                .SetAlign(TextAlignmentOptions.Center)
+                .SetAlpha(0.55f)
+                .SetActive(false)
+                .BuildUI(element.transform);
+            XUIImage.Make()
+                .Bind(ref _categoryIcon)
+                .SetActive(false)
+                .SetHeight(8)
+                .SetWidth(8)
+                .BuildUI(element.transform);
+
+            XUIText.Make(string.Empty)
+                .Bind(ref _estimatedPassXp)
+                .SetFontSize(3.4f)
+                .SetAlign(TextAlignmentOptions.Center)
+                .SetColor(PassXpDisplay.Color)
+                .SetWrapping(false)
+                .SetActive(false)
+                .BuildUI(element.transform);
+
+            element.SetSpacing(1);
             element.VLayoutGroup.childAlignment = TextAnchor.MiddleCenter;
-            element.CSizeFitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-            element.CSizeFitter.verticalFit = ContentSizeFitter.FitMode.MinSize;
+            element.VLayoutGroup.childForceExpandWidth = element.VLayoutGroup.childForceExpandHeight = false;
+            element.CSizeFitter.horizontalFit =
+                element.CSizeFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             // Move the ranked stats UI to the right of the levelParamsPanel.
             RTransform.offsetMin = new Vector2(80, -5);
         });
 
         BuildUI(standardLevelDetailView._levelParamsPanel.transform);
+        Refresh();
         logger.Info("UI created and attached to levelParamsPanel");
     }
 
@@ -100,23 +115,37 @@ public class RankedMapStats(
     {
         _renderVersion++;
         logger.Info("Disposing..");
-        rankedMapManager.OnMapSelected -= OnMapSelected;
+        rankedMapManager.SelectionChanged -= OnMapSelected;
         Object.Destroy(_guildSprite);
         Object.Destroy(_categorySprite);
         Object.Destroy(_markSprite);
     }
 
-    private void OnMapSelected(RankedMapEventData eventData)
-    {
-        var version = ++_renderVersion;
-        if (!config.RankedMapStats.Enabled ||
-            eventData is not { RankedMapWithScores: { } rankedMap, Snapshot: { } snapshot })
-        {
-            SetActive(false);
-            return;
-        }
+    public void Refresh() => OnMapSelected(rankedMapManager.CurrentSelection);
 
-        _ = UpdateUI(rankedMap, snapshot, version);
+    private void OnMapSelected(RankedMapEventData? eventData) => _ = RenderAsync(eventData, ++_renderVersion);
+
+    private async Task RenderAsync(RankedMapEventData? eventData, int version)
+    {
+        try
+        {
+            if (!config.RankedMapStats.Enabled
+                || eventData is not { RankedMapWithScores: { } rankedMap, Snapshot: { } snapshot })
+            {
+                SetActive(false);
+                return;
+            }
+
+            var update = UpdateUI(rankedMap, snapshot, version);
+            if (!update.IsCompleted) SetActive(false);
+            await update;
+        }
+        catch (Exception exception)
+        {
+            if (version != _renderVersion) return;
+            SetActive(false);
+            logger.Error(exception);
+        }
     }
 
     private async Task UpdateUI(
@@ -168,6 +197,9 @@ public class RankedMapStats(
         }
 
         _difficultyStar.SetText($"{(int)rankedMap.Rating.DiffStar}");
+        _estimatedPassXp.SetActive(rankedMapWithScoresOfPlayer.EstimatedPassXp.HasValue);
+        if (rankedMapWithScoresOfPlayer.EstimatedPassXp is { } xp)
+            _estimatedPassXp.SetText(PassXpDisplay.FormatGain(xp));
         SetIcon(_guildIcon, ref _guildSprite, guildIcon);
         _guildIcon.SetActive(true);
 
@@ -176,8 +208,6 @@ public class RankedMapStats(
         var isPending = rankedScores.Any(x => x is PendingRankedScore);
         var isConfirmed = rankedScores.Any(x => x is AcceptedRankedScore);
         var isDenied = rankedScores.Any(x => x is InvalidRankedScore);
-
-        _whiteMarkImage.SetActive(isGivingPoint || isRefused || isPending || isDenied);
 
         var texture = (isGivingPoint, isRefused, isDenied, isPending, isConfirmed) switch
         {
@@ -189,15 +219,8 @@ public class RankedMapStats(
             _ => null
         };
 
-        if (texture is null)
-        {
-            _whiteMarkImage.SetActive(false);
-            SetActive(true);
-            return;
-        }
-
-        SetIcon(_whiteMarkImage, ref _markSprite, texture);
-
+        _whiteMarkImage.SetActive(texture != null);
+        if (texture != null) SetIcon(_whiteMarkImage, ref _markSprite, texture);
         SetActive(true);
     }
 

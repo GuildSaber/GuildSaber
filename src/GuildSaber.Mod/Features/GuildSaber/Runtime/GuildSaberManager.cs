@@ -76,16 +76,20 @@ public sealed class GuildSaberManager(
                 : new Failed("None of the player's guilds have a selectable context.");
 
         var selected = available.FirstOrDefault(guild => guild.Guild.Id == config.GuildId) ?? available[0];
-        var contextId = selected.Contexts.Any(context => context.Id == config.ContextId)
-            ? config.ContextId
-            : selected.Contexts[0].Id;
-        return await LoadSelectionAsync(client, player, available, selected.Guild.Id, contextId, token);
+        return await LoadSelectionAsync(client, player, available, selected.Guild.Id, GetPreferredContext(selected),
+            token);
     }
 
-    public Task SelectGuildAsync(GuildResponses.GuildExtended guild)
-        => guild.Contexts is [var first, ..] ? SelectGuildAsync(guild.Guild.Id, first.Id) : Task.CompletedTask;
+    public Task SelectGuildAsync(GuildId guildId) => SelectContextAsync(guildId, null);
 
-    public async Task SelectGuildAsync(GuildId guildId, ContextId contextId)
+    public Task SelectGuildAsync(GuildId guildId, ContextId contextId) => SelectContextAsync(guildId, contextId);
+
+    private ContextId GetPreferredContext(GuildResponses.GuildExtended guild)
+        => config.GetSavedContext(guild.Guild.Id) is { } saved && guild.Contexts.Any(x => x.Id == saved)
+            ? saved
+            : guild.Contexts[0].Id;
+
+    private async Task SelectContextAsync(GuildId guildId, ContextId? requestedContext)
     {
         await UnityGame.SwitchToMainThreadAsync();
         var previous = State switch
@@ -94,17 +98,21 @@ public sealed class GuildSaberManager(
             Loading(var snapshot) => snapshot,
             _ => null
         };
-        if (_lifetime.IsCancellationRequested || previous is null ||
-            !previous.AvailableGuilds.Any(guild
-                => guild.Guild.Id == guildId && guild.Contexts.Any(x => x.Id == contextId)))
+        if (_lifetime.IsCancellationRequested || previous is null) return;
+        var guild = previous.AvailableGuilds.FirstOrDefault(x => x.Guild.Id == guildId);
+        if (guild is null || requestedContext is { } requested && guild.Contexts.All(x => x.Id != requested))
             return;
 
+        // Selecting a guild refreshes its saved context. Only reselecting a context in the dropdown is a no-op.
+        if (State is Ready && previous.CurrentGuildExtended.Guild.Id == guildId
+                           && previous.CurrentContextId == requestedContext)
+            return;
+
+        var contextId = requestedContext ?? GetPreferredContext(guild);
         // Remember a valid choice even when its first request fails, so Retry loads the requested context.
-        config.GuildId = guildId;
-        config.ContextId = contextId;
-        await RunTransitionAsync(token => LoadSelectionAsync(getClient(), previous.PlayerExtended,
-            previous.AvailableGuilds,
-            guildId, contextId, token), previous);
+        config.RememberContext(guildId, contextId);
+        await RunTransitionAsync(token => LoadSelectionAsync(
+            getClient(), previous.PlayerExtended, previous.AvailableGuilds, guildId, contextId, token), previous);
     }
 
     private static async Task<GuildSaberRuntimeState> LoadSelectionAsync(
@@ -133,8 +141,8 @@ public sealed class GuildSaberManager(
                 FetchPlayerForRefreshAsync(client, snapshot.PlayerId, token)
             ).WhenAll();
 
-            if (token.IsCancellationRequested || version != _refreshVersion || State is not Ready(var current) ||
-                !ReferenceEquals(current, snapshot))
+            if (token.IsCancellationRequested || version != _refreshVersion || State is not Ready(var current)
+                || !ReferenceEquals(current, snapshot))
                 return false;
 
             if (!playerResult.TryGetValue(out var player, out var error))
@@ -222,10 +230,7 @@ public sealed class GuildSaberManager(
             var state = await load(transition.Token);
             transition.Token.ThrowIfCancellationRequested();
             if (state is Ready(var snapshot))
-            {
-                config.GuildId = snapshot.CurrentGuildExtended.Guild.Id;
-                config.ContextId = snapshot.CurrentContextId;
-            }
+                config.RememberContext(snapshot.CurrentGuildExtended.Guild.Id, snapshot.CurrentContextId);
 
             Publish(state);
         }

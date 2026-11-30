@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using IPA.Config.Stores.Attributes;
+using IPA.Config.Stores.Converters;
 using UnityEngine;
 
 namespace GuildSaber.Mod.Features.PlayerCard;
@@ -93,4 +96,7 @@ public class PlayerCardPlayTimeConfig
 {
     public long PlayDurationSec { get; set; }
     public int Day { get; set; } = -1;
+
+    [UseConverter(typeof(ListConverter<PlayerCardSavedXp>))]
+    public List<PlayerCardSavedXp> SessionXp { get; set; } = [];
 }

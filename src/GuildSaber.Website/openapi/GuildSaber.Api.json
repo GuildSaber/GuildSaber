@@ -11449,17 +11449,42 @@
       "AchievementSummary": {
         "required": [
           "id",
-          "name"
+          "info",
+          "requirement",
+          "completionReward",
+          "hideUntilEarned"
         ],
         "type": "object",
         "properties": {
           "id": {
+            "description": "Achievement identifier, also used to look up its cover.",
             "$ref": "#/components/schemas/AchievementId"
           },
-          "name": {
-            "type": "string"
+          "info": {
+            "description": "Achievement display name and color.",
+            "$ref": "#/components/schemas/AchievementInfo"
+          },
+          "requirement": {
+            "description": "Matching pass rule, including its per-pass reward.",
+            "$ref": "#/components/schemas/Requirement"
+          },
+          "completionReward": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Separate reward for earning the achievement, if configured.",
+                "$ref": "#/components/schemas/CompletionXpReward"
+              }
+            ]
+          },
+          "hideUntilEarned": {
+            "type": "boolean",
+            "description": "True when earning this achievement revealed it to the viewer."
           }
-        }
+        },
+        "description": "A visible achievement whose pass requirement includes the ranked map."
       },
       "AchievementView": {
         "required": [
@@ -15991,6 +16016,16 @@
             "items": {
               "$ref": "#/components/schemas/RankedScore"
             }
+          },
+          "estimatedPassXp": {
+            "maximum": 3.4028235E+38,
+            "minimum": 0,
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Context XP the player's first qualifying pass would earn from visible per-pass rewards.\nAbsent when the map already counts as passed or has no visible per-pass XP.",
+            "format": "float"
           }
         }
       },
