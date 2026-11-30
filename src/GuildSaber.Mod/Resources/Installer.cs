@@ -60,6 +60,10 @@ public class ResourcesInstaller(IPALogger logger) : Installer
             .FromMethod(() => LoadTexture2DFromResource(ResourceMap.DenyShield, logger))
             .AsCached();
 
+        Container.Bind<Texture2D>().WithId(ResourceMap.ConfirmationRequiredShield)
+            .FromMethod(() => LoadTexture2DFromResource(ResourceMap.ConfirmationRequiredShield, logger))
+            .AsCached();
+
         Container.Bind<TMP_FontAsset>().WithId(ResourceMap.TekoMedium)
             .FromMethod(() =>
             {

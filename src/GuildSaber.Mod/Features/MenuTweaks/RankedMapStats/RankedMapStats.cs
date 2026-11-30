@@ -27,6 +27,7 @@ public class RankedMapStats(
     [Inject(Id = ResourceMap.QuestionMark)] Texture2D questionMarkTexture,
     [Inject(Id = ResourceMap.CheckShield)] Texture2D checkShieldTexture,
     [Inject(Id = ResourceMap.DenyShield)] Texture2D denyShieldTexture,
+    [Inject(Id = ResourceMap.ConfirmationRequiredShield)] Texture2D confirmationRequiredShieldTexture,
     GuildSaberConfig config,
     GuildAssetCache assetCache,
     RankedMapManager rankedMapManager,
@@ -216,7 +217,7 @@ public class RankedMapStats(
             (false, false, false, isPending: true, false) => questionMarkTexture,
             (isGivingPoint: true, false, false, false, isConfirmed: true) => checkShieldTexture,
             (false, isRefused: true, false, false, false) => denyShieldTexture,
-            _ => null
+            _ => rankedMap.Requirements.NeedConfirmation ? confirmationRequiredShieldTexture : null
         };
 
         _whiteMarkImage.SetActive(texture != null);

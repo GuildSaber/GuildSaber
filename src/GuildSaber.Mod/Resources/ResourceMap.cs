@@ -14,5 +14,6 @@ public static class ResourceMap
     public const string QuestionMark = "GuildSaber.Mod.Resources.UI.QuestionMark.png";
     public const string CheckShield = "GuildSaber.Mod.Resources.UI.CheckShield.png";
     public const string DenyShield = "GuildSaber.Mod.Resources.UI.DenyShield.png";
+    public const string ConfirmationRequiredShield = "GuildSaber.Mod.Resources.UI.ConfirmationRequiredShield.png";
     public const string TekoMedium = "Teko-Medium";
 }
