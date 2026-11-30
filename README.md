@@ -3,6 +3,8 @@
 A multi tenant ranking system for Beat Saber, designed to manage and provide player rankings across multiple guilds.
 This project is built using .NET 10 and uses .NET Aspire for its orchestration.
 
+[![Add to Encore](https://img.shields.io/badge/Add_to-Encore-6746c3?style=for-the-badge)](https://dev.guildsaber.com/encore) · [Encore setup](encore/README.md)
+
 ## License Information
 
 This project is primarily licensed under GNU AGPL-3.0.
