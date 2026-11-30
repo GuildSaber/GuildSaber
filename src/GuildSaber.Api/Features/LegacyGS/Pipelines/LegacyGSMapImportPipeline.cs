@@ -43,7 +43,7 @@ public class LegacyGuildSaberMapImportPipeline(
     AchievementService achievementService,
     ILogger<LegacyGuildSaberMapImportPipeline> logger)
 {
-    private const int LeaderboardScoreImportThreshold = 500;
+    private const int LeaderboardScoreImportThreshold = 1000;
 
     private readonly record struct LegacyAchievementKey(
         LegacyLevelId LegacyLevelId,
