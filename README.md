@@ -3,6 +3,8 @@
 A multi tenant ranking system for Beat Saber, designed to manage and provide player rankings across multiple guilds.
 This project is built using .NET 11 and uses .NET Aspire for its orchestration.
 
+[![Add to Encore](https://img.shields.io/badge/Add_to-Encore-6746c3?style=for-the-badge)](https://dev.guildsaber.com/encore) · [Encore setup](encore/README.md)
+
 ## Nix development environment
 
 Run `nix develop` to use the project's .NET SDK, Node.js, pnpm and Docker client.
@@ -46,8 +48,6 @@ contributions are valued and recognized. See [LICENSE-NOTICE.md](LICENSE-NOTICE.
 - **API docs (Dev)**: https://api-dev.guildsaber.com/docs
 
 # PC Mod
-
-[Add GuildSaber to Encore](encore://add-source?url=https://raw.githubusercontent.com/GuildSaber/GuildSaber/main/encore/index.json) · [Encore setup](encore/README.md)
 
 The GuildSaber Mod can be found in the [Releases](https://github.com/GuildSaber/GuildSaber/releases) section. It
 currently features the following:
