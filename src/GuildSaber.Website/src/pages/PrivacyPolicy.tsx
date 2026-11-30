@@ -35,7 +35,7 @@ const PrivacyPolicy = () => (
       <header className="space-y-4">
         <p className="text-primary text-sm font-medium tracking-wide uppercase">Legal information</p>
         <h1 className="text-4xl font-bold tracking-tight">Privacy policy</h1>
-        <p className="text-muted-foreground">Last updated: 22 July 2026</p>
+        <p className="text-muted-foreground">Last updated: 30 November 2026</p>
         <p className="text-lg leading-8">
           This policy explains how GuildSaber processes personal data when you use its website, API, game mod,
           authentication features, Discord bot, or open-source project. It also explains which information is public and
@@ -78,7 +78,12 @@ const PrivacyPolicy = () => (
           </li>
           <li>
             <a className="hover:text-foreground" href="#cookies">
-              Cookies and local storage
+              Cookies and device storage
+            </a>
+          </li>
+          <li>
+            <a className="hover:text-foreground" href="#automated-processing">
+              Rankings and automated processing
             </a>
           </li>
           <li>
@@ -126,14 +131,25 @@ const PrivacyPolicy = () => (
               Maps played, scores, modifiers, ranks, combo, misses, bad cuts, headset or controller information,
               submission times, and detailed performance statistics such as accuracy, pauses, jump distance, height,
               head position, and score progression when those fields are supplied by a ranking provider. GuildSaber uses
-              this data to calculate guild-specific rankings, points, progression, and requirement results.
+              these scores to calculate points, ranks, passes, and experience points (XP). Each guild can have several
+              contexts, each with its own ranking rules. GuildSaber tracks XP for the context and its categories,
+              progress towards achievements, and the checkpoints you have earned on each achievement line.
             </p>
           </div>
           <div>
             <h3 className="font-semibold">Guild and community activity</h3>
             <p className="text-muted-foreground mt-1">
-              Guild membership, roles, permissions, join status, progression and ranking records, and relevant Discord
-              user or server identifiers and bot interactions.
+              Guild membership, roles, permissions, join status, and Discord user and server identifiers used by the
+              bot. When you use <code>/flex</code>, the bot saves a dated snapshot of your points, ranks, and earned
+              achievements so it can show what changed since your previous use in that guild and context.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold">Map requests, votes, and reviews</h3>
+            <p className="text-muted-foreground mt-1">
+              If you propose ranking, changing, or removing a map, GuildSaber records your player ID, the proposed
+              changes, your comment, and relevant dates. It also records votes with the voter&apos;s player ID, choice,
+              and time, ranking-team explanations, review decisions, and any boosts you allocate to a request.
             </p>
           </div>
           <div>
@@ -149,14 +165,21 @@ const PrivacyPolicy = () => (
             <h3 className="font-semibold">Maps and creators</h3>
             <p className="text-muted-foreground mt-1">
               Beatmap identifiers, hashes, versions, names, artwork, song information, mapper or creator names, and
-              related metadata obtained from BeatSaver and ranking providers.
+              related metadata obtained from BeatSaver and ranking providers. Guild editors can also upload guild logos
+              and banners, category logos, and covers for achievements and achievement lines. GuildSaber stores and
+              serves these images as public artwork, including any names or likenesses they contain.
             </p>
           </div>
           <div>
             <h3 className="font-semibold">Preferences and correspondence</h3>
             <p className="text-muted-foreground mt-1">
-              The website stores your theme and selected guild locally in your browser. If you contact GuildSaber, your
-              email address, message, and any information you include are processed to handle the request.
+              If you customise your achievement profile, GuildSaber saves which achievements or lines you chose and
+              their order for that context. You can restore the guild&apos;s defaults. Browser and game mod preferences
+              are described under{" "}
+              <a className="text-primary underline" href="#cookies">
+                device storage
+              </a>
+              . If you contact GuildSaber, it uses your email address and message to handle the request.
             </p>
           </div>
           <div>
@@ -171,8 +194,9 @@ const PrivacyPolicy = () => (
         <p className="leading-7">
           This information comes from you and your browser, GuildSaber clients and the Discord bot, public or authorised
           provider APIs including BeatLeader, ScoreSaber, and BeatSaver, and GuildSaber&apos;s hosting and security
-          infrastructure. Open-source participation data comes from your activity on GitHub. GuildSaber does not receive
-          or store your provider password. OAuth access tokens used during BeatLeader or Discord authentication are not
+          infrastructure. GuildSaber can also import historical rankings and score confirmations from its legacy
+          service. Open-source participation data comes from your activity on GitHub. GuildSaber does not receive or
+          store your provider password. OAuth access tokens used during BeatLeader or Discord authentication are not
           retained after the authentication flow.
         </p>
       </Section>
@@ -198,7 +222,8 @@ const PrivacyPolicy = () => (
               </tr>
               <tr>
                 <td className="border-border border p-3">
-                  Import and display profiles, maps, scores, guild rankings, progression, and community features.
+                  Import scores, calculate XP and achievements, display player cards and guild artwork, and let the
+                  community propose, vote on, and review map rankings.
                 </td>
                 <td className="border-border border p-3">
                   Performance of the service and GuildSaber&apos;s legitimate interests in operating a public
@@ -252,6 +277,20 @@ const PrivacyPolicy = () => (
           progression. Guild and map information, including creator names, is also public.
         </p>
         <p className="leading-7">
+          You can choose which optional achievements and lines appear on your card. Other visible achievements can still
+          be looked up through the API. When a guild hides an achievement until earned, the progress API reveals its
+          details according to what the person viewing it has earned. Authorised guild editors can see the full
+          configuration. In Discord, <code>/me</code> and <code>/progress</code> let you choose a public or private
+          response. Using <code>/flex</code> posts progress in the channel and can add or remove Discord roles linked to
+          achievements.
+        </p>
+        <p className="leading-7">
+          Map proposal drafts are private to their author. Once submitted, the proposal and its review history are
+          public. Readers can see the author, comments, individual voter IDs and choices, vote times, and any published
+          review reasons. The queue also shows total votes and boost counts. Withdrawing a submitted proposal keeps its
+          history.
+        </p>
+        <p className="leading-7">
           Public information can be viewed, copied, indexed, archived, or redistributed by others outside
           GuildSaber&apos;s control. GuildSaber does not intentionally publish raw IP addresses, authentication cookies,
           OAuth tokens, or private session and browser records.
@@ -300,6 +339,17 @@ const PrivacyPolicy = () => (
             <ExternalLink href="https://discord.com/privacy">Discord privacy policy</ExternalLink>.
           </li>
           <li>
+            <strong className="text-foreground">Map and replay viewers</strong> receive a request directly from your
+            browser when you open a viewer. BeatLeader Replay or ChroViewer receives the selected score ID. ArcViewer,
+            hosted on GitHub Pages, receives the map ID, game mode, and difficulty. These requests also disclose your IP
+            address and browser request information to the host.
+          </li>
+          <li>
+            <strong className="text-foreground">Image hosting and delivery services</strong> store or serve public
+            artwork. When your browser loads an avatar, a BeatSaver map cover, a guild image, or a country flag from
+            jsDelivr, the image host receives your IP address and the image request.
+          </li>
+          <li>
             <strong className="text-foreground">GitHub</strong>, which hosts GuildSaber&apos;s public source repository
             and its contribution and collaboration features. GitHub processes your use of its platform under the{" "}
             <ExternalLink href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">
@@ -333,8 +383,14 @@ const PrivacyPolicy = () => (
             Cloudflare service plan. GuildSaber does not export those logs to another log-storage service.
           </li>
           <li>
-            Website theme and selected-guild preferences remain in browser local storage until you clear the site&apos;s
-            data.
+            The Discord bot keeps the latest 20 <code>/flex</code> snapshots per player, guild, and context. Posting a
+            new flex removes older snapshots beyond that limit. Messages already posted in Discord follow the
+            channel&apos;s own deletion and moderation practices.
+          </li>
+          <li>
+            You can delete your private map proposal draft. Published proposals, votes, and review decisions are
+            retained as the history of the ranking. GuildSaber records your current boost allocation and removes it when
+            you release it or replaces it when you move the boost.
           </li>
           <li>
             Open-source contributions and their attribution may remain in Git history for the life of the project and in
@@ -350,9 +406,9 @@ const PrivacyPolicy = () => (
         </ul>
       </Section>
 
-      <Section id="cookies" title="7. Cookies and browser storage">
+      <Section id="cookies" title="7. Cookies and device storage">
         <p className="leading-7">
-          GuildSaber currently uses only storage needed for authentication, security, and user-requested preferences. It
+          The GuildSaber website uses browser storage for authentication, security, and user-requested preferences. It
           does not use advertising cookies or non-essential analytics cookies, so GuildSaber does not currently display
           a cookie-consent banner. If that changes, consent will be requested where required.
         </p>
@@ -387,8 +443,11 @@ const PrivacyPolicy = () => (
                 <td className="border-border border p-3">Depends on the security feature and cookie.</td>
               </tr>
               <tr>
-                <td className="border-border border p-3 font-mono">theme, guilds (local storage)</td>
-                <td className="border-border border p-3">Remember your display theme and selected guild.</td>
+                <td className="border-border border p-3 font-mono">theme, guilds, replay (local storage)</td>
+                <td className="border-border border p-3">
+                  Remember your theme, selected guild, and preferred replay viewer. The replay entry saves only the
+                  viewer choice.
+                </td>
                 <td className="border-border border p-3">Until you clear the site&apos;s browser data.</td>
               </tr>
             </tbody>
@@ -401,6 +460,15 @@ const PrivacyPolicy = () => (
             cookie documentation
           </ExternalLink>
           .
+        </p>
+        <p className="leading-7">
+          The Beat Saber mod saves card settings and the last context selected for each guild on your device. It also
+          keeps a local daily play timer and XP changes for the player and context, including category XP where
+          applicable. The timer and session gains stay on your device across restarts on the same day. The mod clears
+          them on the next local day it runs, or when you choose <strong>Reset session</strong>. Resetting the session
+          preserves your earned XP on GuildSaber. When you select a map, the mod can request ranked scores and estimated
+          pass XP from the API using the map hash, your player ID, and the selected context. Playlists you download are
+          saved in your game installation.
         </p>
       </Section>
 
@@ -415,10 +483,12 @@ const PrivacyPolicy = () => (
 
       <Section id="automated-processing" title="9. Rankings and automated processing">
         <p className="leading-7">
-          GuildSaber automatically calculates rankings, points, progression, and whether scores meet guild rules. These
-          calculations affect presentation and participation within GuildSaber but are not intended to produce legal or
-          similarly significant effects as described by Article 22 GDPR. Contact GuildSaber if you believe data or a
-          calculated result about you is incorrect.
+          GuildSaber applies each context&apos;s rules to your scores and qualifying passes to calculate rankings, XP,
+          earned achievements, and eligibility for linked Discord roles. Progress can change when scores or guild rules
+          change. The XP preview for a selected map estimates a possible per-pass reward. These calculations affect
+          presentation and participation within GuildSaber but are not intended to produce legal or similarly
+          significant effects as described by Article 22 GDPR. Contact GuildSaber if you believe data or a calculated
+          result about you is incorrect.
         </p>
       </Section>
 
