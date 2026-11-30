@@ -105,6 +105,8 @@ public class RankedMapStats(
 
             // Move the ranked stats UI to the right of the levelParamsPanel.
             RTransform.offsetMin = new Vector2(80, -5);
+
+            RTransform.gameObject.AddComponent<RankedMapStatsCloneGuard>().MarkAsOriginal();
         });
 
         BuildUI(standardLevelDetailView._levelParamsPanel.transform);
