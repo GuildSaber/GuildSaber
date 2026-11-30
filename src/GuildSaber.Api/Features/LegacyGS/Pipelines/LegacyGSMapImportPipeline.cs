@@ -5,7 +5,6 @@ using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Achievements.Lines;
 using GuildSaber.Api.Features.Guilds.Achievements.Services;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
-using GuildSaber.Api.Features.LegacyGS.Http;
 using GuildSaber.Api.Features.MapRequests.Http;
 using GuildSaber.Api.Features.MapRequests.Services;
 using GuildSaber.Api.Features.RankedMaps.Http;
@@ -50,9 +49,7 @@ public class LegacyGuildSaberMapImportPipeline(
         LegacyLevelId LegacyLevelId,
         LegacyCategoryId LegacyCategoryId);
 
-    public async Task ExecuteAsync(
-        GuildId guildId, ContextId contextId, CancellationToken token,
-        LegacyGuildSaberRequests.CategoryBinding[]? categoryBindings = null)
+    public async Task ExecuteAsync(GuildId guildId, ContextId contextId, CancellationToken token)
     {
         if (!await dbContext.Contexts.AnyAsync(x => x.Id == contextId && x.GuildId == guildId
                                                                       && x.Type == Context.EContextType.Default, token))
@@ -60,7 +57,7 @@ public class LegacyGuildSaberMapImportPipeline(
 
         if (logger.IsEnabled(LogLevel.Information))
             logger.LogInformation("Starting legacy GuildSaber map import for guild {GuildId}", guildId);
-        if (await SyncLegacyDefinitionsAsync(guildId, contextId, categoryBindings ?? [], token)
+        if (await SyncLegacyDefinitionsAsync(guildId, contextId, token)
             is not { } definitions)
             return;
 
@@ -114,7 +111,7 @@ public class LegacyGuildSaberMapImportPipeline(
                     if (existingRankedMaps.Any(map => map.Categories.Any(tag => tag.LegacyCategoryId == null)))
                     {
                         logger.LogWarning(
-                            "Skipping legacy map {BeatSaverKey} in context {ContextId} because its category binding is unknown.",
+                            "Skipping legacy map {BeatSaverKey} in context {ContextId} because it has a category with no legacy ID.",
                             rankedMap.BeatSaverId.Value, contextId);
                         continue;
                     }
@@ -348,9 +345,7 @@ public class LegacyGuildSaberMapImportPipeline(
 
     internal async Task<(Dictionary<LegacyCategoryId, Category> Categories, Dictionary<LegacyLevelId, DifficultyStar>
             Ratings)?>
-        SyncLegacyDefinitionsAsync(
-            GuildId guildId, ContextId contextId, LegacyGuildSaberRequests.CategoryBinding[] categoryBindings,
-            CancellationToken token)
+        SyncLegacyDefinitionsAsync(GuildId guildId, ContextId contextId, CancellationToken token)
     {
         if (!(await legacyGuildSaberApi.GetRankingCategoriesAsync(guildId, token)).TryGetValue(out var legacyCategories,
                 out var error))
@@ -382,11 +377,11 @@ public class LegacyGuildSaberMapImportPipeline(
         }
 
         var categories = await achievementService.WithContextLockAsync(contextId,
-            (pipeline: this, guildId, contextId, legacyCategories, legacyLevels, categoryBindings),
+            (pipeline: this, guildId, contextId, legacyCategories, legacyLevels),
             static async (state, token) =>
             {
                 var categories = await state.pipeline.SyncContextCategoriesUnderLockAsync(
-                    state.guildId, state.contextId, state.legacyCategories, state.categoryBindings, token);
+                    state.guildId, state.contextId, state.legacyCategories, token);
                 if (categories is not null)
                     await state.pipeline.SyncAchievementDefinitionsAsync(state.contextId, categories,
                         state.legacyLevels,
@@ -399,57 +394,15 @@ public class LegacyGuildSaberMapImportPipeline(
 
     private async Task<Dictionary<LegacyCategoryId, Category>?> SyncContextCategoriesUnderLockAsync(
         GuildId guildId, ContextId contextId, RankingCategory[] legacyCategories,
-        LegacyGuildSaberRequests.CategoryBinding[] categoryBindings, CancellationToken token)
+        CancellationToken token)
     {
         dbContext.ChangeTracker.Clear();
-        var requestedCategoryIds = categoryBindings.Select(x => x.CategoryId).ToArray();
-        var local = await dbContext.Categories.AsTracking().Where(x => x.ContextId == contextId
-                                                                       && (x.LegacyCategoryId != null ||
-                                                                           ((IEnumerable<CategoryId>)
-                                                                               requestedCategoryIds).Contains(x.Id)))
-            .ToDictionaryAsync(x => x.Id, token);
-        var imported = local.Values.Where(x => x.LegacyCategoryId.HasValue)
+        var local = await dbContext.Categories.AsTracking().Where(x => x.ContextId == contextId).ToArrayAsync(token);
+        var imported = local.Where(x => x.LegacyCategoryId.HasValue)
             .ToDictionary(x => x.LegacyCategoryId!.Value);
-        var sourceIds = legacyCategories.Select(x => x.Id).ToHashSet();
-        var suppliedSources = new HashSet<LegacyCategoryId>();
-        var suppliedCategories = new HashSet<CategoryId>();
-        foreach (var binding in categoryBindings)
-        {
-            if (!sourceIds.Contains(binding.LegacyCategoryId)
-                || !suppliedSources.Add(binding.LegacyCategoryId)
-                || !suppliedCategories.Add(binding.CategoryId)
-                || !local.TryGetValue(binding.CategoryId, out var category)
-                || category.LegacyCategoryId is { } id && id != binding.LegacyCategoryId
-                || imported.TryGetValue(binding.LegacyCategoryId, out var existing)
-                && existing.Id != category.Id)
-            {
-                logger.LogWarning("Invalid legacy category binding in context {ContextId}: {Binding}",
-                    contextId, binding);
-                return null;
-            }
-
-            category.LegacyCategoryId = binding.LegacyCategoryId;
-            imported[binding.LegacyCategoryId] = category;
-        }
-
-        if (sourceIds.Any(id => !imported.ContainsKey(id)))
-        {
-            var boundCategories = imported.Values.Select(x => x.Id).ToArray();
-            if (await dbContext.RankedMaps.Where(x => x.ContextId == contextId && x.Thread.IsLegacyImport)
-                    .SelectMany(x => x.Categories)
-                    .AnyAsync(x => x.LegacyCategoryId == null
-                                   && !((IEnumerable<CategoryId>)boundCategories).Contains(x.Id), token))
-            {
-                logger.LogWarning(
-                    "Legacy maps in context {ContextId} have categories without recorded bindings. Supply verified category bindings before importing.",
-                    contextId);
-                return null;
-            }
-        }
-
-        var previousImports = await dbContext.Achievements.OfType<DiffStarAchievement>()
-            .Where(x => x.ContextId == contextId && x.LegacyLevelId != null && x.LegacyCategoryId != null)
-            .Select(x => x.LegacyCategoryId!.Value).Distinct().ToHashSetAsync(token);
+        var unboundByName = local.Where(x => x.LegacyCategoryId is null)
+            .ToLookup(x => x.Info.Name, StringComparer.Ordinal);
+        var legacyByName = legacyCategories.ToLookup(x => x.Name?.Trim(), StringComparer.Ordinal);
         var synced = new Dictionary<LegacyCategoryId, Category>(legacyCategories.Length);
 
         foreach (var oldCategory in legacyCategories)
@@ -467,22 +420,20 @@ public class LegacyGuildSaberMapImportPipeline(
                 return null;
             }
 
-            var category = imported.GetValueOrDefault(oldCategory.Id);
-            if (category is null)
+            if (!imported.TryGetValue(oldCategory.Id, out var category))
             {
-                if (previousImports.Contains(oldCategory.Id))
+                var matches = unboundByName[info.Name];
+                if (matches.Count() == 1 && legacyByName[info.Name].Count() == 1)
                 {
-                    logger.LogWarning(
-                        "Cannot identify previously imported legacy category {LegacyCategoryId} ({Name}) in context {ContextId}",
-                        oldCategory.Id, oldCategory.Name, contextId);
-                    return null;
+                    category = matches.Single();
+                }
+                else
+                {
+                    category = new Category { ContextId = contextId, GuildId = guildId };
+                    dbContext.Categories.Add(category);
                 }
 
-                category = new Category
-                {
-                    ContextId = contextId, GuildId = guildId, LegacyCategoryId = oldCategory.Id
-                };
-                dbContext.Categories.Add(category);
+                category.LegacyCategoryId = oldCategory.Id;
             }
 
             category.Info = info;

@@ -1,11 +1,9 @@
 using System.Net;
 using System.Text;
-using System.Text.Json;
 using AwesomeAssertions;
 using GuildSaber.Api.Features.Guilds.Achievements.Lines;
 using GuildSaber.Api.Features.Guilds.Achievements.Services;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
-using GuildSaber.Api.Features.LegacyGS.Http;
 using GuildSaber.Api.Features.LegacyGS.Pipelines;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Common.Services.BeatSaver.Models.StrongTypes;
@@ -13,10 +11,12 @@ using GuildSaber.Common.Services.LegacyGuildSaber;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Common.UnitTests.Features.PointCurves;
 using GuildSaber.Database.Contexts.Server;
+using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Context = GuildSaber.Database.Models.Server.Guilds.Context;
 using LegacyCategoryId = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingCategory.LegacyCategoryId;
 
 namespace GuildSaber.Common.UnitTests.Features.LegacyGS;
@@ -25,6 +25,9 @@ public class LegacyGuildSaberMapImportTests
 {
     private const string CategoryDefinition =
         """{"id":42,"guildId":2,"name":"Jumps","description":"","logo":""}""";
+
+    private const string OtherCategoryDefinition =
+        """{"id":43,"guildId":2,"name":"Speed","description":"","logo":""}""";
 
     private const string LegacyMapDefinition =
         """
@@ -73,15 +76,6 @@ public class LegacyGuildSaberMapImportTests
     }
 
     [Test]
-    public void CategoryBindings_ShouldRejectNullEntries()
-    {
-        var deserialize = () => JsonSerializer.Deserialize<LegacyGuildSaberRequests.MapImport>(
-            """{"categoryBindings":[null]}""", JsonSerializerOptions.Web);
-
-        deserialize.Should().Throw<JsonException>();
-    }
-
-    [Test]
     [Arguments(true)]
     [Arguments(false)]
     public async Task UnboundImportedMaps_ShouldKeepTheirCategoryWhenTheSourceHasNoCategories(bool mapStillRanked)
@@ -113,12 +107,15 @@ public class LegacyGuildSaberMapImportTests
     }
 
     [Test]
-    public async Task UnboundImportedMaps_ShouldKeepTheirCategoryUntilAnExplicitBindingIsSupplied()
+    public async Task LegacyCategories_ShouldReuseNamesInTheirContextAndCreateMissingCategories()
     {
         await using var database = await PointCurveTestDatabase.CreateAsync();
         var db = database.Context;
         await using var services = new ServiceCollection().BuildServiceProvider();
-        var source = new LegacySource { CategoriesJson = Categories(CategoryDefinition), LevelsJson = Levels(5) };
+        var source = new LegacySource
+        {
+            CategoriesJson = Categories($"{CategoryDefinition},{OtherCategoryDefinition}"), LevelsJson = Levels(5)
+        };
         using var http = new HttpClient(source);
         var (pipeline, _) = CreatePipeline(db, http, services.GetRequiredService<IServiceScopeFactory>());
         var category = new Category
@@ -127,30 +124,43 @@ public class LegacyGuildSaberMapImportTests
             GuildId = _guild,
             Info = CategoryInfo.TryCreate("Jumps", "Previously imported category").Value
         };
+        var otherContext = new ContextId(3);
+        var otherCategory = new Category
+        {
+            ContextId = otherContext,
+            GuildId = _guild,
+            Info = CategoryInfo.TryCreate("Speed", "Another context's category").Value
+        };
+        db.AddRange(new Context
+        {
+            Id = otherContext,
+            GuildId = _guild,
+            Type = Context.EContextType.Tournament,
+            Info = new ContextInfo("Other", "")
+        }, otherCategory);
         var map = await db.RankedMaps.AsTracking().Include(x => x.Categories).SingleAsync();
         map.Categories.Add(category);
         await db.SaveChangesAsync();
         await db.MapRequestThreads.ExecuteUpdateAsync(x => x.SetProperty(thread => thread.IsLegacyImport, true));
 
-        (await pipeline.SyncLegacyDefinitionsAsync(_guild, _context, [], default)).Should().BeNull();
-        (await db.Categories.SingleAsync()).LegacyCategoryId.Should().BeNull();
-        (await db.RankedMaps.SelectMany(x => x.Categories.Select(tag => tag.Id)).SingleAsync()).Should()
-            .Be(category.Id);
-
         var legacyId = new LegacyCategoryId(42);
-        (await pipeline.SyncLegacyDefinitionsAsync(_guild, _context,
-            [new LegacyGuildSaberRequests.CategoryBinding(legacyId, new CategoryId(int.MaxValue))],
-            default)).Should().BeNull();
-        var imported = await pipeline.SyncLegacyDefinitionsAsync(_guild, _context,
-            [new LegacyGuildSaberRequests.CategoryBinding(legacyId, category.Id)], default);
+        var speedId = new LegacyCategoryId(43);
+        var imported = await pipeline.SyncLegacyDefinitionsAsync(_guild, _context, default);
         imported!.Value.Categories[legacyId].Id.Should().Be(category.Id);
+        var speed = imported.Value.Categories[speedId];
+        speed.Id.Should().NotBe(otherCategory.Id);
+        speed.ContextId.Should().Be(_context);
+        (await db.Categories.SingleAsync(x => x.Id == otherCategory.Id)).LegacyCategoryId.Should().BeNull();
 
-        source.CategoriesJson = Categories(CategoryDefinition.Replace("Jumps", "Renamed jumps"));
-        var renamed = await pipeline.SyncLegacyDefinitionsAsync(_guild, _context, [], default);
-        renamed!.Value.Categories[legacyId].Id.Should().Be(category.Id);
+        var renamedCategory = CategoryDefinition.Replace("Jumps", "Renamed jumps", StringComparison.Ordinal);
+        source.CategoriesJson = Categories($"{renamedCategory},{OtherCategoryDefinition}");
+        var retried = await pipeline.SyncLegacyDefinitionsAsync(_guild, _context, default);
+        retried!.Value.Categories[legacyId].Id.Should().Be(category.Id);
+        retried.Value.Categories[speedId].Id.Should().Be(speed.Id);
+        (await db.Categories.CountAsync(x => x.ContextId == _context)).Should().Be(2);
         (await db.RankedMaps.SelectMany(x => x.Categories.Select(tag => tag.Id)).SingleAsync()).Should()
             .Be(category.Id);
-        var persisted = await db.Categories.SingleAsync();
+        var persisted = await db.Categories.SingleAsync(x => x.Id == category.Id);
         persisted.LegacyCategoryId.Should().Be(legacyId);
         persisted.Info.Name.ToString().Should().Be("Renamed jumps");
     }
@@ -164,11 +174,11 @@ public class LegacyGuildSaberMapImportTests
         var source = new LegacySource { LevelsJson = Levels(100) };
         using var http = new HttpClient(source);
         var (pipeline, achievements) = CreatePipeline(db, http, services.GetRequiredService<IServiceScopeFactory>());
-        (await pipeline.SyncLegacyDefinitionsAsync(_guild, _context, [], default)).Should().NotBeNull();
+        (await pipeline.SyncLegacyDefinitionsAsync(_guild, _context, default)).Should().NotBeNull();
         (await db.AchievementLines.AnyAsync()).Should().BeFalse();
 
         source.LevelsJson = Levels(99);
-        (await pipeline.SyncLegacyDefinitionsAsync(_guild, _context, [], default)).Should().NotBeNull();
+        (await pipeline.SyncLegacyDefinitionsAsync(_guild, _context, default)).Should().NotBeNull();
         var line = await db.AchievementLines.SingleAsync();
         (await db.ContextMainAchievementLines.SingleAsync()).LineId.Should().Be(line.Id);
         var achievement = await db.Achievements.SingleAsync();
@@ -179,7 +189,7 @@ public class LegacyGuildSaberMapImportTests
         (await achievements.DeleteAsync(_context, achievement.Id, default))
             .Should().BeOfType<AchievementService.DeletionResult.Deleted>();
 
-        (await pipeline.SyncLegacyDefinitionsAsync(_guild, _context, [], default)).Should().NotBeNull();
+        (await pipeline.SyncLegacyDefinitionsAsync(_guild, _context, default)).Should().NotBeNull();
         (await db.LegacyAchievementLineImports.SingleAsync()).LegacyCategoryId.Should().Be(new LegacyCategoryId(0));
         (await db.AchievementLines.AnyAsync()).Should().BeFalse();
         (await db.ContextMainAchievementLines.AnyAsync()).Should().BeFalse();

@@ -9536,7 +9536,7 @@
           "Debug"
         ],
         "summary": "Import ranked maps from old GuildSaber",
-        "description": "Import ranked maps into the guild's default context. Supply verified category bindings to reconnect existing categories that predate recorded legacy IDs. A 202 response confirms that the import was queued. The background job stops when a binding is invalid or is needed to identify a newly encountered legacy category.",
+        "description": "Import ranked maps into the guild's default context. The import reuses categories by legacy ID or a unique exact name match and creates missing categories. A 202 response confirms that the import was queued.",
         "operationId": "ImportOldGuildSaberMapsBackground",
         "parameters": [
           {
@@ -9548,22 +9548,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/MapImport"
-                  }
-                ]
-              }
-            }
-          }
-        },
         "responses": {
           "202": {
             "description": "Accepted",
@@ -11712,23 +11696,6 @@
           }
         }
       },
-      "CategoryBinding": {
-        "required": [
-          "legacyCategoryId",
-          "categoryId"
-        ],
-        "type": "object",
-        "properties": {
-          "legacyCategoryId": {
-            "description": "Category ID in old GuildSaber.",
-            "$ref": "#/components/schemas/LegacyCategoryId"
-          },
-          "categoryId": {
-            "description": "Existing category ID in the guild's default context.",
-            "$ref": "#/components/schemas/CategoryId"
-          }
-        }
-      },
       "CategoryFilter": {
         "required": [
           "type"
@@ -13460,10 +13427,6 @@
           ]
         }
       },
-      "LegacyCategoryId": {
-        "type": "integer",
-        "format": "int32"
-      },
       "Line": {
         "required": [
           "id",
@@ -13638,21 +13601,6 @@
           }
         },
         "description": "Optional manual star ratings. Missing values are resolved before a proposal can be submitted."
-      },
-      "MapImport": {
-        "required": [
-          "categoryBindings"
-        ],
-        "type": "object",
-        "properties": {
-          "categoryBindings": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CategoryBinding"
-            },
-            "description": "Verified category associations for an upgrade that predates recorded legacy IDs."
-          }
-        }
       },
       "MapPreview": {
         "required": [

@@ -2,7 +2,6 @@ using System.Security.Claims;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
-using GuildSaber.Api.Features.LegacyGS.Http;
 using GuildSaber.Api.Features.LegacyGS.Pipelines;
 using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.RankedMaps.Pipelines;
@@ -27,10 +26,9 @@ public class DebugEndpoints : IEndpoints
         group.MapPost("/import-old-gs-maps/{guildId}", ImportOldGuildSaberMapsBackgroundAsync)
             .WithName("ImportOldGuildSaberMapsBackground")
             .WithSummary("Import ranked maps from old GuildSaber")
-            .WithDescription("Import ranked maps into the guild's default context. Supply verified category bindings "
-                             + "to reconnect existing categories that predate recorded legacy IDs. "
-                             + "A 202 response confirms that the import was queued. The background job stops when "
-                             + "a binding is invalid or is needed to identify a newly encountered legacy category.")
+            .WithDescription("Import ranked maps into the guild's default context. The import reuses categories by "
+                             + "legacy ID or a unique exact name match and creates missing categories. "
+                             + "A 202 response confirms that the import was queued.")
             .Produces<IResult>(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .RequireManager();
@@ -349,8 +347,7 @@ public class DebugEndpoints : IEndpoints
         ServerDbContext dbContext,
         IHeavyBackgroundTaskQueue taskQueue,
         IServiceScopeFactory serviceScopeFactory,
-        CancellationToken cancellationToken,
-        LegacyGuildSaberRequests.MapImport? request = null)
+        CancellationToken cancellationToken)
     {
         var contextId = await dbContext.Contexts
             .Where(x => x.GuildId == guildId && x.Type == Context.EContextType.Default)
@@ -363,7 +360,7 @@ public class DebugEndpoints : IEndpoints
         {
             await using var scope = serviceScopeFactory.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<LegacyGuildSaberMapImportPipeline>()
-                .ExecuteAsync(guildId, contextId.Value, token, request?.CategoryBindings);
+                .ExecuteAsync(guildId, contextId.Value, token);
         }, cancellationToken);
 
         return TypedResults.Accepted((string?)null);
