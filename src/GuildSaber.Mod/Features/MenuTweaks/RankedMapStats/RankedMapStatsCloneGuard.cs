@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace GuildSaber.Mod.Features.MenuTweaks.RankedMapStats;
@@ -9,13 +10,14 @@ namespace GuildSaber.Mod.Features.MenuTweaks.RankedMapStats;
 internal sealed class RankedMapStatsCloneGuard : MonoBehaviour
 {
     // Not serialized, so clones made by Instantiate start as false.
+    [NonSerialized]
     private bool _isOriginal;
-
-    public void MarkAsOriginal() => _isOriginal = true;
 
     private void Start()
     {
         if (!_isOriginal)
             Destroy(gameObject);
     }
+
+    public void MarkAsOriginal() => _isOriginal = true;
 }
