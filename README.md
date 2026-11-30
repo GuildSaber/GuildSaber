@@ -47,6 +47,8 @@ contributions are valued and recognized. See [LICENSE-NOTICE.md](LICENSE-NOTICE.
 
 # PC Mod
 
+[Add GuildSaber to Encore](encore://add-source?url=https://raw.githubusercontent.com/GuildSaber/GuildSaber/main/encore/index.json) · [Encore setup](encore/README.md)
+
 The GuildSaber Mod can be found in the [Releases](https://github.com/GuildSaber/GuildSaber/releases) section. It
 currently features the following:
 

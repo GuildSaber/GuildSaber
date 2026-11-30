@@ -1,0 +1,530 @@
+{
+  "schemaVersion": 1,
+  "id": "com.guildsaber.mods",
+  "name": "GuildSaber",
+  "owner": "GuildSaber",
+  "contactUrl": "https://github.com/GuildSaber/GuildSaber/issues",
+  "infoUrl": "https://github.com/GuildSaber/GuildSaber",
+  "packages": [
+    {
+      "id": "guildsaber",
+      "name": "GuildSaber",
+      "summary": "View your GuildSaber PlayerCard, check ranked map status, and download playlists in Beat Saber.",
+      "sourceUrl": "https://github.com/GuildSaber/GuildSaber",
+      "issuesUrl": "https://github.com/GuildSaber/GuildSaber/issues",
+      "versions": [
+        {
+          "version": "0.8.0",
+          "gameVersions": [
+            "1.40.2",
+            "1.40.6",
+            "1.40.8"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/GuildSaber/GuildSaber/releases/download/0.8.0-beta/GuildSaberMod-0.8.0-bs1.40.2-d1b700a.zip",
+          "fileSizeBytes": 1623622,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "855bc91203288f092c35f98730114197f8ccf93a901516afed9b0c03ed5a9157"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:22",
+            "beatmods:58",
+            "beatmods:257",
+            "chatplexsdk-bs",
+            "beatmods:268",
+            "playlistmanager"
+          ],
+          "files": [
+            {
+              "path": "Plugins/GuildSaberMod.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "6c5c547578c305a2cd7faf7b1c78093b5dd7489d358c48984d4c863d0456e211"
+              }
+            }
+          ]
+        },
+        {
+          "version": "0.8.0",
+          "gameVersions": [
+            "1.42.3"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/GuildSaber/GuildSaber/releases/download/0.8.0-beta/GuildSaberMod-0.8.0-bs1.40.2-d1b700a.zip",
+          "fileSizeBytes": 1623622,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "855bc91203288f092c35f98730114197f8ccf93a901516afed9b0c03ed5a9157"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:22",
+            "beatmods:58",
+            "beatmods:257",
+            "chatplexsdk-bs",
+            "beatleader",
+            "playlistmanager"
+          ],
+          "files": [
+            {
+              "path": "Plugins/GuildSaberMod.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "6c5c547578c305a2cd7faf7b1c78093b5dd7489d358c48984d4c863d0456e211"
+              }
+            }
+          ]
+        },
+        {
+          "version": "0.8.0",
+          "gameVersions": [
+            "1.44.0",
+            "1.44.1"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/GuildSaber/GuildSaber/releases/download/0.8.0-beta/GuildSaberMod-0.8.0-bs1.44.0-d1b700a.zip",
+          "fileSizeBytes": 1623649,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "c4eb67e6147642390e841b9599577667e6103e16bc7d402ced3d43ff66f56994"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:22",
+            "beatmods:58",
+            "beatmods:257",
+            "chatplexsdk-bs",
+            "beatleader",
+            "playlistmanager"
+          ],
+          "files": [
+            {
+              "path": "Plugins/GuildSaberMod.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "51304297cf421bda819b27580255d4b05eebaec0f40bf96f7d0edaa96dae45a7"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chatplexsdk-bs",
+      "name": "ChatPlex SDK",
+      "sourceUrl": "https://github.com/hardcpp/ChatPlexSDK_BS",
+      "versions": [
+        {
+          "version": "6.4.5",
+          "gameVersions": [
+            "1.40.2",
+            "1.40.6",
+            "1.40.8"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/hardcpp/BeatSaberPlus/releases/download/V6.4.5/BeatSaberPlus_v6.4.5-bs-1.40.0-to-1.40.8.zip",
+          "fileSizeBytes": 1583038,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "fa5cd2d510868662e912a625e4cc67d193168fd49808ac698d1d9137c50dca18"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:58"
+          ],
+          "files": [
+            {
+              "path": "Plugins/ChatPlexSDK_BS.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "a6fe168ae8daabbc57eb8d0a1094d763ba6ccf282fb09317a97b1daae2b931f1"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.BeatSaberMarkupLanguage.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "7d23adbc1369746ee5ed66517660e76c271366040a3c9791a0ba01a5d563ed7a"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.ChatCore.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "59281f716b9bb90841918e87c48742b662ddab27c34e243da6dbd856877db1d8"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.EnhancedStreamChat-V3.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "53b96b9493028c079027921b7f1de08772d906da85cf3f9052cd36a452bd5198"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.Mirror.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "02b2b0fa1ca30eb28053a992cba70833ad009eca0733909fb72b03aef6e74f36"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.websocket-sharp.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "dcc7c84d6081acbf368c199a9be21208a9e6ddd74fe260f0946dabc6f63e0e54"
+              }
+            }
+          ]
+        },
+        {
+          "version": "6.4.5",
+          "gameVersions": [
+            "1.42.3"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/hardcpp/BeatSaberPlus/releases/download/V6.4.5/BeatSaberPlus_v6.4.5-bs-1.42.0-1.42.3.zip",
+          "fileSizeBytes": 1611620,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "0287b7ba53d77205a9238bf0c587196eefbc7eb2f329475c58fda91c2aa8de70"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:58"
+          ],
+          "files": [
+            {
+              "path": "Plugins/ChatPlexSDK_BS.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "30b317e01f19b526e58c31f824505db35370475c67411a18702bbbb22cbb29df"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.BeatSaberMarkupLanguage.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "7d23adbc1369746ee5ed66517660e76c271366040a3c9791a0ba01a5d563ed7a"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.ChatCore.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "59281f716b9bb90841918e87c48742b662ddab27c34e243da6dbd856877db1d8"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.EnhancedStreamChat-V3.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "53b96b9493028c079027921b7f1de08772d906da85cf3f9052cd36a452bd5198"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.Mirror.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "02b2b0fa1ca30eb28053a992cba70833ad009eca0733909fb72b03aef6e74f36"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.websocket-sharp.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "dcc7c84d6081acbf368c199a9be21208a9e6ddd74fe260f0946dabc6f63e0e54"
+              }
+            }
+          ]
+        },
+        {
+          "version": "6.4.5",
+          "gameVersions": [
+            "1.44.0",
+            "1.44.1"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/hardcpp/BeatSaberPlus/releases/download/V6.4.5/BeatSaberPlus_v6.4.5-bs-1.44.0.zip",
+          "fileSizeBytes": 1611703,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "21ad51edea5703485779b851e7e86aac11c3d6e3b1de2460b2c3c3b4b5704657"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:58"
+          ],
+          "files": [
+            {
+              "path": "Plugins/ChatPlexSDK_BS.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "1386fe84aa4b39d0be257bef39c1f0250a2ba44f9cb607a4b26a21c01f3b29e3"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.BeatSaberMarkupLanguage.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "7d23adbc1369746ee5ed66517660e76c271366040a3c9791a0ba01a5d563ed7a"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.ChatCore.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "59281f716b9bb90841918e87c48742b662ddab27c34e243da6dbd856877db1d8"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.EnhancedStreamChat-V3.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "53b96b9493028c079027921b7f1de08772d906da85cf3f9052cd36a452bd5198"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.Mirror.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "02b2b0fa1ca30eb28053a992cba70833ad009eca0733909fb72b03aef6e74f36"
+              }
+            },
+            {
+              "path": "Plugins/LICENSE.websocket-sharp.txt",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "dcc7c84d6081acbf368c199a9be21208a9e6ddd74fe260f0946dabc6f63e0e54"
+              }
+            }
+          ]
+        }
+      ],
+      "summary": "ChatPlex SDK from the BeatSaberPlus release."
+    },
+    {
+      "id": "beatleader",
+      "name": "BeatLeader",
+      "summary": "BeatLeader and the runtime files from its upstream release.",
+      "sourceUrl": "https://github.com/BeatLeader/beatleader-mod",
+      "versions": [
+        {
+          "version": "0.10.666",
+          "gameVersions": [
+            "1.42.3",
+            "1.44.0",
+            "1.44.1"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/BeatLeader/beatleader-mod/releases/download/v0.10.666/BeatLeader-0.10.666-1.42.0-1.44.1.zip",
+          "fileSizeBytes": 15717302,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "918ee8d89ddfa89e73f9ec59872a63a95dd80c0af61c69b7dec6a6ed54c4d981"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:22",
+            "beatmods:58",
+            "beatmods:96",
+            "beatmods:130",
+            "beatmods:243",
+            "beatmods:303",
+            "beatmods:304"
+          ],
+          "files": [
+            {
+              "path": "Plugins/BeatLeader.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "0192324d8e88848e73a3cfc0ed4cc21a89a7c42e7271fd9778d661c5bb5e3081"
+              }
+            },
+            {
+              "path": "Plugins/BeatLeader.pdb",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "8bf5162db28c9e1852b0eee6f77a848ba45ea010aed7c242a1df039aa636c3bf"
+              }
+            },
+            {
+              "path": "Plugins/ModifiersCore.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "268568a5bd1e5cfac8511a5e00e1b34ad319b5c2d927434a062c752cb7c31518"
+              }
+            },
+            {
+              "path": "Plugins/ModifiersCore.pdb",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "e0d246b3c348448fd52c9018095b978bf558875eb86ad2cf9152e7193f4964f8"
+              }
+            },
+            {
+              "path": "Plugins/Reactive.BeatSaber.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "1dc92fd481ec2e1459cd95bad39575c902549becee99e57e8180ee57d6cc2924"
+              }
+            },
+            {
+              "path": "Plugins/Reactive.BeatSaber.pdb",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "af12ac1618df425bb56749220142313500f32a127d1628963844c39f8fd5ae30"
+              }
+            },
+            {
+              "path": "Libs/Reactive.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "e6626bb1e5cf010a62bd0841932a8e33251f67f277049e7e1d0476fda99981bc"
+              }
+            },
+            {
+              "path": "Libs/Reactive.pdb",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "af6593b17127136a99f8da67873d30c4a83e5d5001328da4c7685c8f1bed716d"
+              }
+            },
+            {
+              "path": "Libs/Reactive.Components.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "a3f5744b0e8453924cc2d3ce253e9a1892c6d17c8cdc2516790371457891c7d5"
+              }
+            },
+            {
+              "path": "Libs/Reactive.Components.pdb",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "0b871a616bc3c17196d5c6f8e9d26c947a9592a27b2c2f2bf8f4c3fabd7b453a"
+              }
+            },
+            {
+              "path": "Plugins/Yoga.manifest",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "89ebf5a62509142f2e22e1ebc0a74475fbfe9e3d81450590bae1753783a2d72b"
+              }
+            },
+            {
+              "path": "Libs/Native/yoga.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "41684ee62da765c046f56922e7cb9f2e3bbb87e09df01badc679559f36f03232"
+              }
+            },
+            {
+              "path": "Libs/Native/arm64/yoga.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "daab6b5f99f2d361ce4e2884e19b88c6ff2e82029ca3289ac88917331b46439b"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "playlistmanager",
+      "name": "PlaylistManager",
+      "summary": "Playlist folders and covers in the Beat Saber song list.",
+      "sourceUrl": "https://github.com/Kuurama/PlaylistManager",
+      "issuesUrl": "https://github.com/Kuurama/PlaylistManager/issues",
+      "versions": [
+        {
+          "version": "1.8.0",
+          "gameVersions": [
+            "1.40.2",
+            "1.40.6",
+            "1.40.8",
+            "1.42.3"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/Kuurama/PlaylistManager/releases/download/1.8.0/PlaylistManager-1.8.0-bs1.40.2%2B-d8cbc348.zip",
+          "fileSizeBytes": 900458,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "d4ea436c4b9001f3fef81c63bf86d1a53786f56ca4a3c1db662f22d3e8ef2b22"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:58",
+            "beatmods:96",
+            "beatmods:130",
+            "beatmods:176",
+            "beatmods:101",
+            "beatmods:304",
+            "beatmods:303"
+          ],
+          "files": [
+            {
+              "path": "Plugins/PlaylistManager.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "e378b0e2db8e8e46fe2b09951bc5ad15ec84f76e9ce22aad05858e1f3a5f248f"
+              }
+            }
+          ]
+        },
+        {
+          "version": "1.8.0",
+          "gameVersions": [
+            "1.44.0",
+            "1.44.1"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/Kuurama/PlaylistManager/releases/download/1.8.0/PlaylistManager-1.8.0-bs1.44.0-b16bf8f4.zip",
+          "fileSizeBytes": 900141,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "3159f7fc73928380e43553a1beba12bb034dccaf3e1a6be0f7182fcbdd310262"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:58",
+            "beatmods:96",
+            "beatmods:130",
+            "beatmods:176",
+            "beatmods:101",
+            "beatmods:304",
+            "beatmods:303"
+          ],
+          "files": [
+            {
+              "path": "Plugins/PlaylistManager.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "e07fb76666066a7af470c04d617d607d12a6dfb9b41a2841c7edc50e994b9dfa"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
