@@ -15,6 +15,8 @@ New flake files must be added to Git before Nix can see them in a Git checkout.
 Inside the shell, restore dependencies with `dotnet restore`, `dotnet tool restore`, and
 `pnpm --dir src/GuildSaber.Website install --frozen-lockfile`.
 Run Aspire with `dotnet tool run aspire`. Docker still needs a running daemon.
+The local AppHost starts with the Aspire dashboard disabled. To enable it and its telemetry for a run, use
+`GUILDSABER_ASPIRE_DASHBOARD=true dotnet tool run aspire run` or set the same variable in your Rider run configuration.
 The mod also needs your local Beat Saber installation and mod assemblies configured in its `.csproj.user` file.
 
 For Rider, create the `.direnv` directory with `mkdir -p .direnv`, then run

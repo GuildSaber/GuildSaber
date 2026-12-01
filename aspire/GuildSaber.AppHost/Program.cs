@@ -1,6 +1,14 @@
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Docker.Resources.ComposeNodes;
 
-var builder = DistributedApplication.CreateBuilder(args);
+var enableDashboard = string.Equals(
+    Environment.GetEnvironmentVariable("GUILDSABER_ASPIRE_DASHBOARD"), "true", StringComparison.OrdinalIgnoreCase);
+var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+{
+    Args = args,
+    DisableDashboard = !enableDashboard
+});
+
 var environment = builder.ExecutionContext.IsRunMode
     ? builder.AddParameter("ASPNETCORE-ENVIRONMENT",
         Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Development")
@@ -148,6 +156,12 @@ if (builder.ExecutionContext.IsPublishMode)
     ]);
     BindParameters(discordBot, ["DiscordBotOptions:Token"], secret: true);
 }
+
+// Aspire configures resource exporters even when its dashboard is disabled.
+if (builder.ExecutionContext.IsRunMode && !enableDashboard)
+    foreach (var resource in builder.Resources)
+        foreach (var exporter in resource.Annotations.OfType<OtlpExporterAnnotation>().ToArray())
+            resource.Annotations.Remove(exporter);
 
 builder.Build().Run();
 return;
