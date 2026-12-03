@@ -1,6 +1,6 @@
 namespace GuildSaber.Api.Features.Auth.Sessions;
 
-public sealed class SessionCookieService(IHostEnvironment environment)
+public sealed class SessionCookieService(IHostEnvironment environment, bool allowLocalHttp)
 {
     public string CookieName => environment.IsDevelopment()
         ? SessionCookieDefaults.DevelopmentCookieName
@@ -26,7 +26,7 @@ public sealed class SessionCookieService(IHostEnvironment environment)
 
     private CookieOptions CreateCookieOptions(HttpResponse response, DateTimeOffset? expiresAt)
     {
-        var secure = !environment.IsDevelopment() || response.HttpContext.Request.IsHttps;
+        var secure = !allowLocalHttp || response.HttpContext.Request.IsHttps;
 
         return new CookieOptions
         {

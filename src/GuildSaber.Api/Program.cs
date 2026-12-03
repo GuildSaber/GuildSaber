@@ -36,20 +36,6 @@ builder.Services
     .AddHttpUserAgentParser()
     .AddHttpUserAgentParserAccessor();
 
-var configuredWebsiteOrigins =
-    builder
-        .Configuration
-        .GetSection($"{AuthSettings.AuthSettingsSectionKey}:{nameof(AuthSettings.Redirect)}")
-        .Get<RedirectSettings>()?.AllowedOriginUrls
-    ?? [];
-
-builder.Services.AddCors(options => options
-    .AddDefaultPolicy(policy => policy
-        .SetIsOriginAllowed(origin => OriginPolicy.IsAllowed(origin, configuredWebsiteOrigins))
-        .AllowAnyMethod()
-        .AllowAnyHeader()
-        .AllowCredentials()));
-
 builder.Services
     .AddPlayersFeature()
     .AddScoresFeature()

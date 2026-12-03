@@ -1,4 +1,3 @@
-using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Docker.Resources.ComposeNodes;
 
 var enableDashboard = string.Equals(
@@ -72,6 +71,9 @@ var apiService = builder.AddDotnetProject("api", "../../src/GuildSaber.Api",
         // Add to dokploy-network for traefik routing
         service.Networks.Add("dokploy-network");
     });
+
+if (builder.ExecutionContext.IsRunMode)
+    apiService.WithEnvironment("AuthSettings__AllowLocalHttp", "true");
 
 BindParameters(apiService, ["S3Settings:Endpoint", "S3Settings:BucketName"], useServiceSettingsWhenUnset: true);
 BindParameters(apiService, ["S3Settings:AccessKeyId", "S3Settings:SecretAccessKey"], secret: true,
@@ -160,8 +162,8 @@ if (builder.ExecutionContext.IsPublishMode)
 // Aspire configures resource exporters even when its dashboard is disabled.
 if (builder.ExecutionContext.IsRunMode && !enableDashboard)
     foreach (var resource in builder.Resources)
-        foreach (var exporter in resource.Annotations.OfType<OtlpExporterAnnotation>().ToArray())
-            resource.Annotations.Remove(exporter);
+    foreach (var exporter in resource.Annotations.OfType<OtlpExporterAnnotation>().ToArray())
+        resource.Annotations.Remove(exporter);
 
 builder.Build().Run();
 return;

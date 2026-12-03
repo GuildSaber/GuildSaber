@@ -6,6 +6,8 @@ public class AuthSettings
 {
     public const string AuthSettingsSectionKey = "AuthSettings";
 
+    public bool AllowLocalHttp { get; init; }
+
     [Required] public required SessionSettings Session { get; init; }
     [Required] public required SessionCookieAuthSettings SessionCookie { get; init; }
     [Required] public required BeatLeaderAuthSettings BeatLeader { get; init; }

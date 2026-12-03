@@ -9,7 +9,7 @@ namespace GuildSaber.Common.UnitTests.Features.Auth.Sessions;
 
 public class SessionCookieServiceTests
 {
-    private readonly SessionCookieService _service = new(new TestHostEnvironment());
+    private readonly SessionCookieService _service = new(new TestHostEnvironment(), allowLocalHttp: true);
 
     private sealed class TestHostEnvironment : IHostEnvironment
     {
@@ -49,7 +49,7 @@ public class SessionCookieServiceTests
         var service = new SessionCookieService(new TestHostEnvironment
         {
             EnvironmentName = Environments.Production
-        });
+        }, allowLocalHttp: false);
         var response = CreateResponse("http");
 
         service.Append(response, "token", DateTimeOffset.UtcNow.AddHours(1));

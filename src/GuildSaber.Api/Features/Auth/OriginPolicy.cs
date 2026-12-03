@@ -1,37 +1,33 @@
 using System.Net;
+using Microsoft.Extensions.Options;
 
 namespace GuildSaber.Api.Features.Auth;
 
-internal static class OriginPolicy
+internal sealed class OriginPolicy(IOptionsMonitor<RedirectSettings> settings, bool allowLocalHttp)
 {
-    public static bool IsAllowed(string? url, IEnumerable<string> configuredOrigins)
+    public bool IsAllowed(string? url)
     {
-        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || uri is not { Scheme: "http" or "https", Host.Length: > 0, UserInfo.Length: 0 }
+            || !uri.IsWellFormedOriginalString())
             return false;
 
-        if (IsLocalOrigin(uri))
+        if (allowLocalHttp && IsLocalOrigin(uri))
             return true;
 
         var origin = uri.GetLeftPart(UriPartial.Authority);
 
-        return configuredOrigins.Any(configuredOrigin =>
-            Uri.TryCreate(configuredOrigin, UriKind.Absolute, out var configuredUri) &&
-            string.Equals(configuredUri.GetLeftPart(UriPartial.Authority), origin,
+        return settings.CurrentValue.AllowedOriginUrls.Any(configuredOrigin =>
+            Uri.TryCreate(configuredOrigin, UriKind.Absolute, out var configuredUri)
+            && string.Equals(configuredUri.GetLeftPart(UriPartial.Authority), origin,
                 StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool IsLocalOrigin(Uri uri)
     {
-        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        if (string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase))
+        if (uri.IsLoopback)
             return true;
 
-        if (!IPAddress.TryParse(uri.Host.Trim('[', ']'), out var address))
-            return false;
-
-        return IPAddress.IsLoopback(address) || address.GetAddressBytes() is [192, 168, _, _];
+        return IPAddress.TryParse(uri.Host, out var address) && address.GetAddressBytes() is [192, 168, _, _];
     }
 }

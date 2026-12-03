@@ -10,7 +10,6 @@ using GuildSaber.Api.Queuing;
 using GuildSaber.Api.Transformers;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.Extensions.Options;
 
 namespace GuildSaber.Api.Features.Auth.Http;
 
@@ -180,9 +179,9 @@ public class AuthEndpoints : IEndpoints
         HandleDiscordLinkCallbackWithRedirectAsync(
             HttpContext httpContext, ClaimsPrincipal claimsPrincipal, AuthService authService,
             [FromQuery] string returnUrl,
-            IOptionsSnapshot<RedirectSettings> redirectSettings)
+            OriginPolicy origins)
     {
-        if (!IsValidRedirectUrl(returnUrl, redirectSettings.Value))
+        if (!origins.IsAllowed(returnUrl))
             return TypedResults.Problem("Invalid return URL. Please ensure the URL is allowed.",
                 statusCode: StatusCodes.Status400BadRequest);
 
@@ -233,9 +232,9 @@ public class AuthEndpoints : IEndpoints
 
     private static async Task<Results<RedirectHttpResult, ProblemHttpResult>> HandleDiscordCallbackWithRedirectAsync(
         HttpContext httpContext, AuthService authService, [FromQuery] string returnUrl,
-        IOptionsSnapshot<RedirectSettings> redirectSettings)
+        OriginPolicy origins)
     {
-        if (!IsValidRedirectUrl(returnUrl, redirectSettings.Value))
+        if (!origins.IsAllowed(returnUrl))
             return TypedResults.Problem("Invalid return URL. Please ensure the URL is allowed.",
                 statusCode: StatusCodes.Status400BadRequest);
 
@@ -252,9 +251,9 @@ public class AuthEndpoints : IEndpoints
     private static async Task<Results<RedirectHttpResult, ProblemHttpResult>> HandleBeatLeaderCallbackWithRedirectAsync(
         HttpContext httpContext, AuthService authService, [FromQuery] string returnUrl,
         IBackgroundTaskQueue taskQueue, IServiceScopeFactory scopeFactory,
-        IOptionsSnapshot<RedirectSettings> redirectSettings)
+        OriginPolicy origins)
     {
-        if (!IsValidRedirectUrl(returnUrl, redirectSettings.Value))
+        if (!origins.IsAllowed(returnUrl))
             return TypedResults.Problem("Invalid return URL. Please ensure the URL is allowed.",
                 statusCode: StatusCodes.Status400BadRequest);
 
@@ -375,9 +374,6 @@ public class AuthEndpoints : IEndpoints
                 => Success((principal, properties))
         };
 
-    private static bool IsValidRedirectUrl(string returnUrl, RedirectSettings redirectSettings)
-        => OriginPolicy.IsAllowed(returnUrl, redirectSettings.AllowedOriginUrls);
-
     private static async Task<NoContent> HandleLogoutAsync(
         HttpContext httpContext, ClaimsPrincipal claimsPrincipal, AuthService authService)
     {
@@ -396,9 +392,9 @@ public class AuthEndpoints : IEndpoints
 
     private static async Task<Results<RedirectHttpResult, ProblemHttpResult>> HandleLogoutWithRedirectAsync(
         HttpContext httpContext, ClaimsPrincipal claimsPrincipal, AuthService authService,
-        IOptionsSnapshot<RedirectSettings> redirectSettings, [FromQuery] string returnUrl)
+        OriginPolicy origins, [FromQuery] string returnUrl)
     {
-        if (!IsValidRedirectUrl(returnUrl, redirectSettings.Value))
+        if (!origins.IsAllowed(returnUrl))
             return TypedResults.Problem("Invalid return URL. Please ensure the URL is allowed.",
                 statusCode: StatusCodes.Status400BadRequest);
 
@@ -410,9 +406,9 @@ public class AuthEndpoints : IEndpoints
 
     private static async Task<Results<RedirectHttpResult, ProblemHttpResult>> HandleLogoutAllWithRedirectAsync(
         HttpContext httpContext, ClaimsPrincipal claimsPrincipal, AuthService authService,
-        IOptionsSnapshot<RedirectSettings> redirectSettings, [FromQuery] string returnUrl)
+        OriginPolicy origins, [FromQuery] string returnUrl)
     {
-        if (!IsValidRedirectUrl(returnUrl, redirectSettings.Value))
+        if (!origins.IsAllowed(returnUrl))
             return TypedResults.Problem("Invalid return URL. Please ensure the URL is allowed.",
                 statusCode: StatusCodes.Status400BadRequest);
 
