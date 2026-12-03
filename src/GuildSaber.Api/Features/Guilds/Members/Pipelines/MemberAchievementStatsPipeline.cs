@@ -14,13 +14,13 @@ public sealed class MemberAchievementStatsPipeline(
     ServerDbContext dbContext,
     ILogger<MemberAchievementStatsPipeline> logger)
 {
-    private const string _lockMemberSql = $$"""
-                                            SELECT 1 FROM "{{nameof(ServerDbContext.ContextMembers)}}"
-                                            WHERE "{{nameof(ContextMember.GuildId)}}" = {0}
-                                              AND "{{nameof(ContextMember.ContextId)}}" = {1}
-                                              AND "{{nameof(ContextMember.PlayerId)}}" = {2}
-                                            FOR UPDATE
-                                            """;
+    private const string LockMemberSql = $$"""
+                                           SELECT 1 FROM "{{nameof(ServerDbContext.ContextMembers)}}"
+                                           WHERE "{{nameof(ContextMember.GuildId)}}" = {0}
+                                             AND "{{nameof(ContextMember.ContextId)}}" = {1}
+                                             AND "{{nameof(ContextMember.PlayerId)}}" = {2}
+                                           FOR UPDATE
+                                           """;
 
     private sealed record ProgressionRule(
         AchievementId Id,
@@ -45,40 +45,63 @@ public sealed class MemberAchievementStatsPipeline(
     private async Task RecalculateAsync(PlayerId playerId, GuildId guildId, ContextId contextId,
                                         CancellationToken token)
     {
-        logger.LogDebug("Recalculating progression for player {PlayerId} in context {ContextId}", playerId, contextId);
+        if (logger.IsEnabled(LogLevel.Debug))
+            logger.LogDebug("Recalculating progression for player {PlayerId} in context {ContextId}", playerId,
+                contextId);
 
         await using var transaction =
             await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         dbContext.ChangeTracker.Clear();
         await dbContext.Database.ExecuteSqlAsync(
-            FormattableStringFactory.Create(_lockMemberSql, guildId.Value, contextId.Value, playerId.Value), token);
+            FormattableStringFactory.Create(LockMemberSql, guildId.Value, contextId.Value, playerId.Value), token);
 
-        var member = await dbContext.ContextMembers.AsTracking().Include(x => x.CategoryXp)
+        var member = await dbContext.ContextMembers
+            .AsTracking()
+            .Include(x => x.CategoryXp)
             .SingleOrDefaultAsync(x => x.GuildId == guildId && x.ContextId == contextId && x.PlayerId == playerId,
                 token);
         if (member is null)
             return;
 
-        var contextAchievements = dbContext.Achievements.Where(x => x.ContextId == contextId);
-        var eligibleScores = dbContext.RankedScores.Where(RankedScoreExtensions.IsValidPassesExpression)
-            .Where(x => x.ContextId == contextId && x.PlayerId == playerId);
+        // Several scores or point types can qualify the same map. Read its ID once across all achievement pools.
+        var passedMapIds = await dbContext.RankedScores
+            .Where(RankedScoreExtensions.IsValidPassesExpression)
+            .Where(x => x.ContextId == contextId && x.PlayerId == playerId)
+            .Select(x => x.RankedMapId)
+            .Distinct()
+            .ToArrayAsync(token);
         var passedMaps = dbContext.RankedMaps
-            .Where(map => map.ContextId == contextId && eligibleScores.Any(x => x.RankedMapId == map.Id));
+            .Where(map => map.ContextId == contextId && ((IEnumerable<RankedMapId>)passedMapIds).Contains(map.Id));
+        var contextAchievements = dbContext.Achievements.Where(x => x.ContextId == contextId);
+
+        var matchedPasses =
+            from achievement in contextAchievements.OfType<PassAchievement>()
+            from map in passedMaps.Where(map => AchievementMapPool.Matches.Invoke(achievement, map))
+            select new { Achievement = achievement, Map = map };
+        var passCounts = matchedPasses
+            .GroupBy(pass => pass.Achievement.Id)
+            .Select(passes => new { AchievementId = passes.Key, Count = (int?)passes.Count() });
 
         // Prerequisites are nested within their groups, with no sibling collections to multiply the rows.
-        var achievements = await contextAchievements.AsSingleQuery()
-            .OrderBy(x => x.Id)
-            .Select(x => new ProgressionRule(x.Id, x.CompletionXp, x.CompletionXpCategoryId,
-                x.PrerequisiteGroups.Select(group => new PrerequisiteGroup(group.RequiredCount,
-                        group.Prerequisites.Select(prerequisite => prerequisite.RequiredAchievementId).ToArray()))
+        var achievements = await contextAchievements
+            .LeftJoin(passCounts, achievement => achievement.Id, count => count.AchievementId,
+                (achievement, count) => new { Achievement = achievement, PassCount = count!.Count ?? 0 })
+            .OrderBy(x => x.Achievement.Id)
+            .Select(x => new ProgressionRule(
+                x.Achievement.Id, x.Achievement.CompletionXp, x.Achievement.CompletionXpCategoryId,
+                x.Achievement.PrerequisiteGroups
+                    .Select(g => new PrerequisiteGroup(g.RequiredCount, g.Prerequisites
+                        .Select(prerequisite => prerequisite.RequiredAchievementId)
+                        .ToArray()))
                     .ToArray(),
-                x is PassAchievement ? ((PassAchievement)x).PerPassXp : null,
-                x is XpThresholdAchievement ? ((XpThresholdAchievement)x).RequiredXp : null,
-                x is XpThresholdAchievement ? ((XpThresholdAchievement)x).RequiredXpCategoryId : null,
-                x is PassAchievement ? ((PassAchievement)x).RequiredPassCount : null,
-                contextAchievements.OfType<PassAchievement>().Where(pass => pass.Id == x.Id)
-                    .Select(pass => passedMaps.Count(map => AchievementMapPool.Matches.Invoke(pass, map)))
-                    .FirstOrDefault()))
+                x.Achievement is PassAchievement ? ((PassAchievement)x.Achievement).PerPassXp : null,
+                x.Achievement is XpThresholdAchievement ? ((XpThresholdAchievement)x.Achievement).RequiredXp : null,
+                x.Achievement is XpThresholdAchievement
+                    ? ((XpThresholdAchievement)x.Achievement).RequiredXpCategoryId
+                    : null,
+                x.Achievement is PassAchievement ? ((PassAchievement)x.Achievement).RequiredPassCount : null,
+                x.PassCount))
+            .AsSingleQuery()
             .ToArrayAsync(token);
 
         var stats = await dbContext.MemberAchievementStats.AsTracking()
@@ -86,14 +109,13 @@ public sealed class MemberAchievementStatsPipeline(
             .ToDictionaryAsync(x => x.AchievementId, token);
 
         var rewardedCategories =
-            achievements.Any(achievement => achievement.PerPassXp.HasValue && achievement.PassCount > 0)
+            achievements.Any(achievement => achievement is { PerPassXp: not null, PassCount: > 0 })
                 ? await (
-                        from achievement in contextAchievements.OfType<PassAchievement>()
-                        where achievement.PerPassXp != null
-                        from map in passedMaps.Where(map => AchievementMapPool.Matches.Invoke(achievement, map))
-                        from category in map.Categories.Where(category =>
-                            AchievementMapPool.RewardsCategory.Invoke(achievement, category))
-                        group category by new { AchievementId = achievement.Id, CategoryId = category.Id }
+                        from pass in matchedPasses
+                        where pass.Achievement.PerPassXp != null
+                        from category in pass.Map.Categories.Where(category =>
+                            AchievementMapPool.RewardsCategory.Invoke(pass.Achievement, category))
+                        group category by new { AchievementId = pass.Achievement.Id, CategoryId = category.Id }
                         into passes
                         select new { passes.Key.AchievementId, passes.Key.CategoryId, PassCount = passes.Count() })
                     .ToArrayAsync(token)
