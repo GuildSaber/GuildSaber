@@ -22,22 +22,30 @@
     <UsingTask TaskName="GuildSaberNormalizeJsonLineEndings"
                TaskFactory="RoslynCodeTaskFactory"
                AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
-        <ParameterGroup>
-            <FilePath ParameterType="System.String" Required="true" />
-        </ParameterGroup>
         <Task>
-            <Using Namespace="System" />
-            <Using Namespace="System.IO" />
-            <Using Namespace="System.Text" />
-            <Code Type="Fragment" Language="cs"><![CDATA[
-                var contents = File.ReadAllText(FilePath);
-                var normalizedContents = contents
-                    .Replace("\\r\\n", "\\n")
-                    .Replace("\r\n", "\n")
-                    .Replace("\r", "\n");
+            <Code Type="Class" Language="cs"><![CDATA[
+                using System;
+                using System.IO;
+                using System.Text;
+                using Microsoft.Build.Framework;
+                using Microsoft.Build.Utilities;
 
-                if (!string.Equals(contents, normalizedContents, StringComparison.Ordinal))
-                    File.WriteAllText(FilePath, normalizedContents, new UTF8Encoding(false));
+                [MSBuildMultiThreadableTask]
+                public sealed class GuildSaberNormalizeJsonLineEndings : Task
+                {
+                    [Required]
+                    public string FilePath { get; set; }
+
+                    public override bool Execute()
+                    {
+                        var contents = File.ReadAllText(FilePath);
+                        var normalized = contents.Replace("\\r\\n", "\\n").Replace("\r\n", "\n").Replace("\r", "\n");
+                        if (!string.Equals(contents, normalized, StringComparison.Ordinal))
+                            File.WriteAllText(FilePath, normalized, new UTF8Encoding(false));
+
+                        return true;
+                    }
+                }
             ]]></Code>
         </Task>
     </UsingTask>
