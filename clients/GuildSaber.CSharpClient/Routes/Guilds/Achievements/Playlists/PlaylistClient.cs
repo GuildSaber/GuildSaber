@@ -40,12 +40,17 @@ public sealed class PlaylistClient(
             $"achievements/{achievementId}/playlist?filter={filter}{(playerId is null ? "" : $"&playerId={playerId}")}");
         message.Headers.Authorization = authenticationHeader;
         using var response = await httpClient.SendAsync(message, cancellationToken).ConfigureAwait(false);
-        return response.StatusCode switch
+        return response switch
         {
-            HttpStatusCode.NotFound => Success<Playlist?>(null),
-            _ when response.IsSuccessStatusCode => await TryAsync(() => response.Content
+            { StatusCode: HttpStatusCode.NotFound } => Success<Playlist?>(null),
+            { IsSuccessStatusCode: true, Content: var content } => (await TryAsync(() => content
                     .ReadFromJsonAsync<Playlist?>(jsonOptions, cancellationToken), cancellationToken)
-                .ConfigureAwait(false),
+                .ConfigureAwait(false)).Map(static (playlist, source) =>
+                // A loopback sync URL points back to the headset. Use the address that served this playlist.
+                source is not null && playlist is { CustomData.SyncURL: { } syncUrl } value
+                                   && Uri.TryCreate(syncUrl, UriKind.Absolute, out var sync) && sync.IsLoopback
+                    ? value with { CustomData = new PlaylistCustomData(source.AbsoluteUri) }
+                    : playlist, message.RequestUri),
             _ => Failure<Playlist?>(
                 $"Failed to retrieve playlist for achievement {achievementId}: {(int)response.StatusCode} ({response.ReasonPhrase})")
         };
