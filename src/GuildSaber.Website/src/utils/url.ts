@@ -1,13 +1,23 @@
 export const getApiUrl = (): string => {
-  if (import.meta.env.VITE_API_URL) {
-    return import.meta.env.VITE_API_URL
+  const { origin, protocol, hostname } = window.location
+  const apiUrl = import.meta.env.VITE_API_URL
+  const loopback = ["localhost", "127.0.0.1", "[::1]"]
+
+  if (
+    import.meta.env.DEV &&
+    !loopback.includes(hostname) &&
+    (!apiUrl || loopback.includes(new URL(apiUrl, origin).hostname))
+  ) {
+    return `${origin}/api`
   }
 
-  const { protocol, hostname } = window.location
+  if (apiUrl) {
+    return apiUrl
+  }
 
   // Local
-  if (hostname === "localhost") {
-    return `${protocol}//localhost:5042`
+  if (loopback.includes(hostname)) {
+    return `${protocol}//${hostname}:5042`
   }
 
   // Developpement
@@ -25,8 +35,8 @@ export const getCdnUrl = (path: string): string => {
   const { protocol, hostname } = window.location
 
   // Developpement
-  if (hostname === "localhost" || hostname.startsWith("dev.")) {
-    return `${protocol}//cdn-dev.guildsaber.com/${path}`
+  if (import.meta.env.DEV || hostname === "localhost" || hostname.startsWith("dev.")) {
+    return `https://cdn-dev.guildsaber.com/${path}`
   }
 
   // Production
