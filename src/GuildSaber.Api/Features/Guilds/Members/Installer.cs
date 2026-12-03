@@ -10,6 +10,5 @@ public static class GuildMembersInstaller
         .AddScoped<MemberAchievementProgressService>()
         .AddTransient<MemberPointStatsPipeline>()
         .AddTransient<MemberAchievementStatsPipeline>()
-        .AddTransient<MemberStatsPipeline>()
-        .AddTransient<MemberJoinPipeline>();
+        .AddTransient<MemberStatsPipeline>();
 }

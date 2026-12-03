@@ -1,8 +1,7 @@
 using Discord;
 using Discord.Interactions;
 using Discord.WebSocket;
-using GuildSaber.Api.Features.RankedScores.Http;
-using GuildSaber.Api.Shared;
+using GuildSaber.Api.Features.Guilds.ScoreVerdicts.Http;
 using GuildSaber.Common.Result;
 using GuildSaber.DiscordBot.Core.AutocompleteHandlers;
 
@@ -15,11 +14,8 @@ public partial class ScoringTeamModuleSlash
     public async Task ScoringTeamMenu([Autocomplete<ContextAutocompleteHandler>] ContextId contextId)
     {
         var guild = await GetGuildAsync();
-        var pendingCount = (await Client.Value.RankedScores.GetAsync(contextId,
-                new RankedScoreRequests.Filters(RankedScoreRequests.ERankedScoreType.Pending),
-                new PaginatedRequestOptions<RankedScoreRequests.ERankedScoreSorter>(Page: 1, PageSize: 1)))
-            .Unwrap()
-            .TotalCount;
+        var pendingCount = (await Client.Value.Scores.GetReviewsAsync(
+            contextId, ScoreVerdictRequests.ReviewStatus.Pending, pageSize: 1).Unwrap()).TotalCount;
 
         var component = new ComponentBuilderV2()
             .WithContainer(container => container

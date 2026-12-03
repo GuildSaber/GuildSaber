@@ -9,6 +9,7 @@ using GuildSaber.Database.Models.Server.Guilds.Boosts;
 using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.Guilds.Members;
 using GuildSaber.Database.Models.Server.Guilds.Points;
+using GuildSaber.Database.Models.Server.Guilds.ScoreVerdicts;
 using GuildSaber.Database.Models.Server.Hardware;
 using GuildSaber.Database.Models.Server.MapRequests;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals;
@@ -76,6 +77,7 @@ public class ServerDbContext : DbContext
     public DbSet<MapProposalAchievement> MapProposalAchievements { get; set; }
     public DbSet<MapProposalVote> MapProposalVotes { get; set; }
 
+    public DbSet<GuildScoreVerdict> GuildScoreVerdicts { get; set; }
     public DbSet<AbstractScore> Scores { get; set; }
     public DbSet<ScoreSaberScore> ScoreSaberScores { get; set; }
     public DbSet<BeatLeaderScore> BeatLeaderScores { get; set; }

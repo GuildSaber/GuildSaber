@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -198,84 +197,6 @@ public class RankedScoreClient(
                         $"Failed to retrieve ranked scores with ranked maps for context ID {contextId} (@me), status code: {(int)statusCode} ({reasonPhrase})"),
                 var response => await TryAsync(() => response.Content
                         .ReadFromJsonAsync<PagedList<RankedScoreWithRankedMap>>(jsonOptions, token), token)
-                    .ConfigureAwait(false)
-            };
-
-    /// <summary>
-    /// Sets all pending-compatible ranked scores for an underlying score as confirmed.
-    /// </summary>
-    /// <param name="contextId">The context identifier.</param>
-    /// <param name="scoreId">The underlying score identifier.</param>
-    /// <param name="token">Cancellation token.</param>
-    /// <returns>A result containing the updated ranked scores, or null if none were found.</returns>
-    public async Task<Result<RankedScore[]?>> SetConfirmedAsync(
-        ContextId contextId,
-        ScoreId scoreId,
-        CancellationToken token = default)
-        => await httpClient.SendAsync(new HttpRequestMessage(HttpMethod.Post,
-                $"contexts/{contextId}/ranked-scores/scores/{scoreId}/set-confirmed")
-            {
-                Headers = { Authorization = authenticationHeader }
-            }, token).ConfigureAwait(false) switch
-            {
-                { StatusCode: HttpStatusCode.NotFound } => Success<RankedScore[]?>(null),
-                { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                    => Failure<RankedScore[]?>(
-                        $"Failed to confirm ranked scores from score ID {scoreId} for context ID {contextId}, status code: {(int)statusCode} ({reasonPhrase})"),
-                var response => await TryAsync(() => response.Content
-                        .ReadFromJsonAsync<RankedScore[]>(jsonOptions, cancellationToken: token), token)
-                    .ConfigureAwait(false)
-            };
-
-    /// <summary>
-    /// Sets all pending-compatible ranked scores for an underlying score as refused.
-    /// </summary>
-    /// <param name="contextId">The context identifier.</param>
-    /// <param name="scoreId">The underlying score identifier.</param>
-    /// <param name="token">Cancellation token.</param>
-    /// <returns>A result containing the updated ranked scores, or null if none were found.</returns>
-    public async Task<Result<RankedScore[]?>> SetRefusedAsync(
-        ContextId contextId,
-        ScoreId scoreId,
-        CancellationToken token = default)
-        => await httpClient.SendAsync(new HttpRequestMessage(HttpMethod.Post,
-                $"contexts/{contextId}/ranked-scores/scores/{scoreId}/set-refused")
-            {
-                Headers = { Authorization = authenticationHeader }
-            }, token).ConfigureAwait(false) switch
-            {
-                { StatusCode: HttpStatusCode.NotFound } => Success<RankedScore[]?>(null),
-                { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                    => Failure<RankedScore[]?>(
-                        $"Failed to refuse ranked scores from score ID {scoreId} for context ID {contextId}, status code: {(int)statusCode} ({reasonPhrase})"),
-                var response => await TryAsync(() => response.Content
-                        .ReadFromJsonAsync<RankedScore[]>(jsonOptions, cancellationToken: token), token)
-                    .ConfigureAwait(false)
-            };
-
-    /// <summary>
-    /// Reverts all pending-compatible ranked scores for an underlying score back to pending.
-    /// </summary>
-    /// <param name="contextId">The context identifier.</param>
-    /// <param name="scoreId">The underlying score identifier.</param>
-    /// <param name="token">Cancellation token.</param>
-    /// <returns>A result containing the updated ranked scores, or null if none were found.</returns>
-    public async Task<Result<RankedScore[]?>> RevertToPendingAsync(
-        ContextId contextId,
-        ScoreId scoreId,
-        CancellationToken token = default)
-        => await httpClient.SendAsync(new HttpRequestMessage(HttpMethod.Post,
-                $"contexts/{contextId}/ranked-scores/scores/{scoreId}/revert-to-pending")
-            {
-                Headers = { Authorization = authenticationHeader }
-            }, token).ConfigureAwait(false) switch
-            {
-                { StatusCode: HttpStatusCode.NotFound } => Success<RankedScore[]?>(null),
-                { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                    => Failure<RankedScore[]?>(
-                        $"Failed to revert ranked scores from score ID {scoreId} for context ID {contextId} to pending, status code: {(int)statusCode} ({reasonPhrase})"),
-                var response => await TryAsync(() => response.Content
-                        .ReadFromJsonAsync<RankedScore[]>(jsonOptions, cancellationToken: token), token)
                     .ConfigureAwait(false)
             };
 

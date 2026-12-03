@@ -52,6 +52,91 @@
         ]
       }
     },
+    "/contexts/{contextId}/score-reviews": {
+      "get": {
+        "tags": [
+          "Guild.ScoreVerdicts"
+        ],
+        "summary": "List plays to review or already reviewed in this context.",
+        "description": "Returns each play once across point types and ranked maps. Reviewed plays show the current guild verdict immediately.",
+        "operationId": "GetContextScoreReviews",
+        "parameters": [
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContextId"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "default": "Pending",
+              "$ref": "#/components/schemas/ReviewStatus"
+            }
+          },
+          {
+            "name": "scoreId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfScoreReview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
     "/scores/{scoreId}/statistics": {
       "get": {
         "tags": [
@@ -268,268 +353,6 @@
           { },
           {
             "SessionCookie": [ ]
-          },
-          {
-            "Basic": [ ]
-          }
-        ]
-      }
-    },
-    "/contexts/{contextId}/ranked-scores/scores/{scoreId}/set-confirmed": {
-      "post": {
-        "tags": [
-          "Context.RankedScores"
-        ],
-        "summary": "Confirm all pending-compatible ranked scores from their underlying scoreId",
-        "description": "Set all pending-compatible ranked scores from their underlying scoreId as confirmed by the scoring team.",
-        "operationId": "SetRankedScoresFromScoreIdToConfirmed",
-        "parameters": [
-          {
-            "name": "contextId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ContextId"
-            }
-          },
-          {
-            "name": "scoreId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ScoreId"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/RankedScore"
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-                  "title": "Bad Request",
-                  "status": 400,
-                  "detail": null,
-                  "instance": "POST contexts/{contextId}/ranked-scores/scores/{scoreId}/set-confirmed",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
-                  "title": "Not Found",
-                  "status": 404,
-                  "instance": "POST contexts/{contextId}/ranked-scores/scores/{scoreId}/set-confirmed",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "SessionCookie": [ ],
-            "X-GuildSaber-Request": [ ]
-          },
-          {
-            "Basic": [ ]
-          }
-        ]
-      }
-    },
-    "/contexts/{contextId}/ranked-scores/scores/{scoreId}/set-refused": {
-      "post": {
-        "tags": [
-          "Context.RankedScores"
-        ],
-        "summary": "Refuse all pending-compatible ranked scores from their underlying scoreId",
-        "description": "Set all pending-compatible ranked scores from their underlying scoreId as refused by the scoring team.",
-        "operationId": "SetRankedScoreFromScoreIdToRefused",
-        "parameters": [
-          {
-            "name": "contextId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ContextId"
-            }
-          },
-          {
-            "name": "scoreId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ScoreId"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/RankedScore"
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-                  "title": "Bad Request",
-                  "status": 400,
-                  "detail": null,
-                  "instance": "POST contexts/{contextId}/ranked-scores/scores/{scoreId}/set-refused",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
-                  "title": "Not Found",
-                  "status": 404,
-                  "instance": "POST contexts/{contextId}/ranked-scores/scores/{scoreId}/set-refused",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "SessionCookie": [ ],
-            "X-GuildSaber-Request": [ ]
-          },
-          {
-            "Basic": [ ]
-          }
-        ]
-      }
-    },
-    "/contexts/{contextId}/ranked-scores/scores/{scoreId}/revert-to-pending": {
-      "post": {
-        "tags": [
-          "Context.RankedScores"
-        ],
-        "summary": "Revert all pending-compatible ranked scores from their underlying scoreId back to pending",
-        "description": "Set all pending-compatible ranked scores from their underlying scoreId back to pending.",
-        "operationId": "RevertRankedScoresFromScoreIdToPending",
-        "parameters": [
-          {
-            "name": "contextId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ContextId"
-            }
-          },
-          {
-            "name": "scoreId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ScoreId"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/RankedScore"
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-                  "title": "Bad Request",
-                  "status": 400,
-                  "detail": null,
-                  "instance": "POST contexts/{contextId}/ranked-scores/scores/{scoreId}/revert-to-pending",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": null,
-                  "instance": "POST contexts/{contextId}/ranked-scores/scores/{scoreId}/revert-to-pending",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "SessionCookie": [ ],
-            "X-GuildSaber-Request": [ ]
           },
           {
             "Basic": [ ]
@@ -5665,6 +5488,245 @@
         }
       }
     },
+    "/guilds/{guildId}/scores/{scoreId}/verdict": {
+      "get": {
+        "tags": [
+          "Guild.ScoreVerdicts"
+        ],
+        "summary": "Get the guild's decision for a score.",
+        "operationId": "GetGuildScoreVerdict",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GuildId"
+            }
+          },
+          {
+            "name": "scoreId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ScoreId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoreVerdict"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET guilds/{guildId}/scores/{scoreId}/verdict/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Guild.ScoreVerdicts"
+        ],
+        "summary": "Create or replace the guild's decision for a score.",
+        "description": "Changes queue recalculation across the guild. Send If-None-Match: * to decide an unreviewed score only.",
+        "operationId": "SetGuildScoreVerdict",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GuildId"
+            }
+          },
+          {
+            "name": "scoreId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ScoreId"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetScoreVerdict"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT guilds/{guildId}/scores/{scoreId}/verdict/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT guilds/{guildId}/scores/{scoreId}/verdict/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.13",
+                  "title": "Precondition Failed",
+                  "status": 412,
+                  "detail": null,
+                  "instance": "PUT guilds/{guildId}/scores/{scoreId}/verdict/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Guild.ScoreVerdicts"
+        ],
+        "summary": "Reopen a score for review throughout the guild.",
+        "description": "Removes the verdict and queues recalculation under each ranked map's requirements.",
+        "operationId": "DeleteGuildScoreVerdict",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GuildId"
+            }
+          },
+          {
+            "name": "scoreId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ScoreId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "DELETE guilds/{guildId}/scores/{scoreId}/verdict/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
     "/guilds/{guildId}/members": {
       "get": {
         "tags": [
@@ -9592,7 +9654,7 @@
           "Debug"
         ],
         "summary": "Copy ranked maps and categories into another context.",
-        "description": "The contexts must belong to the same guild. The target must have no categories, ranked maps, or map request threads. The copy creates new category IDs and ranking history. Existing scores are evaluated against the target's points and rules in the background.",
+        "description": "The contexts must belong to the same guild. The target must have no categories, ranked maps, or map request threads. The copy creates new category IDs and ranking history. Existing scores are evaluated using guild-wide verdicts and the target's rules in the background.",
         "operationId": "CopyContextRankings",
         "parameters": [
           {
@@ -10012,11 +10074,27 @@
         "tags": [
           "Debug"
         ],
-        "summary": "Import all admin confirmations from the old GuildSaber system.",
-        "description": "Imports all admin confirmations from the old GuildSaber system for all players and guilds. USE WITH CAUTION!",
+        "summary": "Import legacy score approvals and refusals.",
+        "description": "Queues a legacy verdict backfill for stored plays on confirmation maps in each guild's default context. Optionally limit the import by guild and player. Existing verdicts are preserved.",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "playerId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "202": {
+            "description": "Accepted"
           }
         },
         "security": [
@@ -14424,6 +14502,55 @@
           }
         }
       },
+      "PagedListOfScoreReview": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoreReview"
+            }
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "totalPages": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "hasPreviousPage": {
+            "type": "boolean"
+          },
+          "hasNextPage": {
+            "type": "boolean"
+          }
+        }
+      },
       "PagedListOfThreadMatch": {
         "type": "object",
         "properties": {
@@ -16868,6 +16995,12 @@
           }
         }
       },
+      "ReviewStatus": {
+        "enum": [
+          "Pending",
+          "Reviewed"
+        ]
+      },
       "Sample": {
         "required": [
           "x",
@@ -17094,6 +17227,28 @@
         "type": "integer",
         "format": "int32"
       },
+      "ScoreReview": {
+        "required": [
+          "entry",
+          "verdict"
+        ],
+        "type": "object",
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/RankedScoreWithRankedMap"
+          },
+          "verdict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ScoreVerdict"
+              }
+            ]
+          }
+        }
+      },
       "ScoreSaberScoreId": {
         "type": "integer",
         "format": "int32"
@@ -17220,6 +17375,36 @@
           }
         }
       },
+      "ScoreVerdict": {
+        "required": [
+          "guildId",
+          "scoreId",
+          "decision",
+          "decidedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "guildId": {
+            "$ref": "#/components/schemas/GuildId"
+          },
+          "scoreId": {
+            "$ref": "#/components/schemas/ScoreId"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ScoreVerdictDecision"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ScoreVerdictDecision": {
+        "enum": [
+          "Accepted",
+          "Refused"
+        ]
+      },
       "Selection": {
         "required": [
           "items"
@@ -17232,6 +17417,18 @@
               "$ref": "#/components/schemas/Item"
             },
             "description": "Ordered profile items. An empty list hides all optional items."
+          }
+        }
+      },
+      "SetScoreVerdict": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "description": "The scoring team's decision for this score throughout the guild.",
+            "$ref": "#/components/schemas/ScoreVerdictDecision"
           }
         }
       },
@@ -18370,11 +18567,15 @@
     },
     {
       "name": "Context.RankedScores",
-      "description": "Endpoints for managing ranked scores from their underlying scoreIds."
+      "description": "Endpoints for managing guild context ranked scores."
     },
     {
       "name": "Debug",
       "description": "Endpoints for debugging and testing purposes"
+    },
+    {
+      "name": "Guild.ScoreVerdicts",
+      "description": "Scoring team decisions shared by the guild's contexts."
     },
     {
       "name": "Guilds",

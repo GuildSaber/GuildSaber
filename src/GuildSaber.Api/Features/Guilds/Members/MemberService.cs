@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using CSharpFunctionalExtensions;
-using GuildSaber.Api.Features.Guilds.Members.Pipelines;
+using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Common.Services.BeatLeader;
 using GuildSaber.Common.Services.BeatLeader.Models.Responses;
@@ -72,7 +72,7 @@ public class MemberService(
                     .ExecuteInTransactionAsync((member, dbContext),
                         operation: static async (state, cancellationToken) =>
                         {
-                            var inserted = await state.dbContext.AddAndSaveAsync(state.member);
+                            var inserted = await state.dbContext.AddAndSaveAsync(state.member, cancellationToken);
                             if (state.member.JoinState == Member.EJoinState.Requested)
                                 return inserted;
 
@@ -101,9 +101,9 @@ public class MemberService(
                     Trace.Assert(member.JoinState == Member.EJoinState.Joined);
                     await taskQueue.QueueBackgroundWorkItemAsync(async token =>
                     {
-                        using var scope = serviceScopeFactory.CreateScope();
-                        await scope.ServiceProvider.GetRequiredService<MemberJoinPipeline>()
-                            .ExecuteAsync(member.GuildId, member.PlayerId, token);
+                        await using var scope = serviceScopeFactory.CreateAsyncScope();
+                        await scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>()
+                            .RecalculatePlayerScoresAsync(member.PlayerId, token);
                     });
 
                     return new Success(member);

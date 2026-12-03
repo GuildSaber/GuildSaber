@@ -12,15 +12,15 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GuildSaber.Database.Contexts.DiscordBot.Migrations;
 
 [DbContext(typeof(DiscordBotDbContext))]
-[Migration("20261026220138_Initial")]
-partial class _20261026220138_Initial
+[Migration("20261203024007_Initial")]
+partial class _20261203024007_Initial
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.0-rc.2.26504.105")
+            .HasAnnotation("ProductVersion", "11.0.0")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -35,6 +35,9 @@ partial class _20261026220138_Initial
 
                 b.Property<int>("ContextId")
                     .HasColumnType("integer");
+
+                b.PrimitiveCollection<int[]>("EarnedAchievementIds")
+                    .HasColumnType("integer[]");
 
                 b.Property<int?>("GlobalAchievementId")
                     .HasColumnType("integer");

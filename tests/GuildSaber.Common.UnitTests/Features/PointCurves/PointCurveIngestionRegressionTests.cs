@@ -1,8 +1,8 @@
 using System.Data.Common;
 using AwesomeAssertions;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
+using GuildSaber.Api.Features.Guilds.ScoreVerdicts;
 using GuildSaber.Api.Features.PointCurves;
-using GuildSaber.Api.Features.RankedScores.Pipelines;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Common.Services.BeatLeader.Models.StrongTypes;
@@ -97,7 +97,8 @@ public class PointCurveIngestionRegressionTests
             .AddScoped<PointCurveService>()
             .AddTransient<ScoreAddOrUpdatePipeline>()
             .AddTransient<MapPointCurvePipeline>()
-            .AddTransient<RankedScoreConfirmationPipeline>()
+            .AddScoped<ScoreVerdictService>()
+            .AddSingleton<IBackgroundTaskQueue>(new BackgroundTaskQueue(16))
             .AddTransient<MemberPointStatsPipeline>()
             .AddTransient<MemberStatsPipeline>()
             .AddTransient<MemberAchievementStatsPipeline>()
@@ -141,11 +142,7 @@ public class PointCurveIngestionRegressionTests
         await using var provider = Services(database, queue, commands);
         await using var scope = provider.CreateAsyncScope();
         var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
-        using var cancellation = new CancellationTokenSource();
-
-        await cancellation.CancelAsync();
-
-        Func<Task> ingest = () => scores.ExecuteAsync(score, token: cancellation.Token);
+        Func<Task> ingest = () => scores.ExecuteAsync(score, token: new CancellationToken(canceled: true));
 
         await ingest.Should().ThrowAsync<OperationCanceledException>();
 
@@ -153,6 +150,25 @@ public class PointCurveIngestionRegressionTests
         (await database.Context.Scores.AnyAsync()).Should().BeFalse();
         (await database.Context.RankedScores.AnyAsync()).Should().BeFalse();
         queue.Count.Should().Be(0);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task EqualScoreOnALaterPlay_ShouldKeepItsOwnIdentityAndVerdict(bool beatLeader)
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var original = await database.AddScoreAsync(1, 600, beatLeader: beatLeader);
+        await database.AddVerdictAsync(original.Id);
+        var later = await database.AddScoreAsync(120, 600, beatLeader: beatLeader);
+        await database.Context.Scores.Where(x => x.Id == later.Id).ExecuteDeleteAsync();
+        await using var provider = Services(database, new Queue(), new Commands());
+        await using var scope = provider.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>().ExecuteAsync(later);
+
+        (await database.Context.Scores.CountAsync()).Should().Be(2);
+        (await database.Context.AcceptedRankedScores.SingleAsync()).ScoreId.Should().Be(original.Id);
+        (await database.Context.ValidRankedScores.SingleAsync()).ScoreId.Should().Be(later.Id);
     }
 
     [Test]
@@ -451,6 +467,8 @@ public class PointCurveIngestionRegressionTests
         await SeedAsync(database, scope.ServiceProvider);
         await database.Context.RankedMaps
             .ExecuteUpdateAsync(x => x.SetProperty(map => map.Requirements.NeedConfirmation, true));
+        for (var id = 1; id <= 5; id++)
+            await database.AddVerdictAsync(new ScoreId(id));
         await database.Context.Database.ExecuteSqlRawAsync("UPDATE \"RankedScores\" SET \"Type\" = 3");
         var score = await database.AddScoreAsync(6, 950, playerId: 5);
         var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
@@ -459,8 +477,7 @@ public class PointCurveIngestionRegressionTests
         {
             await scores.RecalculatePlayerScoresForMapAsync(
                 _map, _point, new PlayerId(5), token: CancellationToken.None);
-            await database.Context.Database.ExecuteSqlRawAsync(
-                "UPDATE \"RankedScores\" SET \"Type\" = 4 WHERE \"ScoreId\" = 6");
+            await database.AddVerdictAsync(score.Id, ScoreVerdictDecision.Refused);
         }
 
         commands.Reset();
@@ -484,6 +501,8 @@ public class PointCurveIngestionRegressionTests
         await SeedAsync(database, scope.ServiceProvider);
         await database.Context.RankedMaps
             .ExecuteUpdateAsync(x => x.SetProperty(map => map.Requirements.NeedConfirmation, true));
+        for (var id = 1; id <= 5; id++)
+            await database.AddVerdictAsync(new ScoreId(id));
         await database.Context.Database.ExecuteSqlRawAsync("UPDATE \"RankedScores\" SET \"Type\" = 3");
 
         if (accepted)
@@ -494,14 +513,14 @@ public class PointCurveIngestionRegressionTests
                 .RefreshAsync(_map, _point, CancellationToken.None);
         }
 
-        var rankedScoreId = (await database.Context.RankedScores
-            .SingleAsync(x => x.PlayerId == new PlayerId(1))).Id;
-
-        await database.Context.Database.ExecuteSqlAsync($"""
-                                                         UPDATE "RankedScores" SET "Type" = {(accepted ? 3 : 4)} WHERE "PlayerId" = 1
-                                                         """);
-        await scope.ServiceProvider.GetRequiredService<RankedScoreConfirmationPipeline>()
-            .ExecuteAsync(new ContextId(2), rankedScoreId, CancellationToken.None);
+        var verdicts = scope.ServiceProvider.GetRequiredService<ScoreVerdictService>();
+        if (accepted)
+            await database.Context.GuildScoreVerdicts.Where(x => x.ScoreId == new ScoreId(1)).ExecuteDeleteAsync();
+        await verdicts.SetAsync(new GuildId(2), new ScoreId(1),
+            accepted ? ScoreVerdictDecision.Accepted : ScoreVerdictDecision.Refused, false, CancellationToken.None);
+        var work = await scope.ServiceProvider.GetRequiredService<IBackgroundTaskQueue>()
+            .DequeueAsync(CancellationToken.None);
+        await work(CancellationToken.None);
 
         queue.Count.Should().Be(1);
         await queue.DrainAsync();

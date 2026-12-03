@@ -10,7 +10,6 @@ using GuildSaber.Database.Models.Server.RankedScores;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ServerRankedScore = GuildSaber.Database.Models.Server.RankedScores.RankedScore;
-using ConfirmationResponse = GuildSaber.Api.Features.RankedScores.RankedScoreService.ConfirmationResponse;
 using static GuildSaber.Api.Features.RankedScores.Http.RankedScoreRequests;
 using static GuildSaber.Api.Features.RankedScores.Http.RankedScoreResponses;
 
@@ -28,34 +27,6 @@ public class RankedScoreEndpoints : IEndpoints
             .WithName("GetRankedScores")
             .WithSummary("Get all ranked scores paginated")
             .WithDescription("Get all ranked scores of a specific context by its Id, with optional sorting.");
-
-        var withScoreGroup = group.MapGroup("/scores")
-            .WithTag("Context.RankedScores",
-                description: "Endpoints for managing ranked scores from their underlying scoreIds.");
-
-        withScoreGroup.MapPost("/{scoreId}/set-confirmed", SetConfirmedRankedScoresFromScoreIdAsync)
-            .WithName("SetRankedScoresFromScoreIdToConfirmed")
-            .WithSummary("Confirm all pending-compatible ranked scores from their underlying scoreId")
-            .WithDescription(
-                "Set all pending-compatible ranked scores from their underlying scoreId as confirmed by the scoring team.")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .RequireGuildPermission(EPermission.ScoringTeam);
-
-        withScoreGroup.MapPost("/{scoreId}/set-refused", SetRefusedRankedScoresFromScoreIdAsync)
-            .WithName("SetRankedScoreFromScoreIdToRefused")
-            .WithSummary("Refuse all pending-compatible ranked scores from their underlying scoreId")
-            .WithDescription(
-                "Set all pending-compatible ranked scores from their underlying scoreId as refused by the scoring team.")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .RequireGuildPermission(EPermission.ScoringTeam);
-
-        withScoreGroup.MapPost("/{scoreId}/revert-to-pending", RevertRankedScoresFromScoreIdToPendingAsync)
-            .WithName("RevertRankedScoresFromScoreIdToPending")
-            .WithSummary("Revert all pending-compatible ranked scores from their underlying scoreId back to pending")
-            .WithDescription("Set all pending-compatible ranked scores from their underlying scoreId back to pending.")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .RequireGuildPermission(EPermission.ScoringTeam);
 
         var fromPlayerGroup = endpoints.MapGroup("/players")
             .WithTag("Players.RankedScores", description: "Endpoints for managing players' ranked scores.");
@@ -93,12 +64,13 @@ public class RankedScoreEndpoints : IEndpoints
     public static async Task<Ok<PagedList<RankedScoreWithRankedMap>>> GetRankedScoresAsync(
         [FromRoute] ContextId contextId,
         ServerDbContext dbContext,
-        ClaimsPrincipal principal, CancellationToken token,
+        ClaimsPrincipal principal,
         [AsParameters] Filters filters,
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, 100)] int pageSize = 10,
         ERankedScoreSorter sortBy = ERankedScoreSorter.Points,
-        EOrder order = EOrder.Desc)
+        EOrder order = EOrder.Desc,
+        CancellationToken token = default)
         => TypedResults.Ok(await dbContext.RankedScores.AsSplitQuery().AsExpandable()
             .Where(x => x.ContextId == contextId && x.IsSelected)
             .ApplyFilters(filters)
@@ -115,9 +87,10 @@ public class RankedScoreEndpoints : IEndpoints
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, 100)] int pageSize = 10,
         ERankedScoreSorter sortBy = ERankedScoreSorter.Points,
-        EOrder order = EOrder.Desc)
+        EOrder order = EOrder.Desc,
+        CancellationToken token = default)
         => await GetPlayerRankedScoresAsync(claimsPrincipal.GetPlayerId()!.Value, contextId, dbContext, filters, page,
-            pageSize, sortBy, order);
+            pageSize, sortBy, order, token);
 
     public static async Task<Ok<PagedList<RankedScoreResponses.RankedScore>>> GetPlayerRankedScoresAsync(
         [FromRoute] PlayerId playerId,
@@ -127,37 +100,39 @@ public class RankedScoreEndpoints : IEndpoints
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, 100)] int pageSize = 10,
         ERankedScoreSorter sortBy = ERankedScoreSorter.Points,
-        EOrder order = EOrder.Desc)
+        EOrder order = EOrder.Desc,
+        CancellationToken token = default)
         => TypedResults.Ok(await dbContext.RankedScores
             .Where(x => x.PlayerId == playerId && x.ContextId == contextId && x.IsSelected)
             .ApplyFilters(filters)
             .ApplySortOrder(sortBy, order)
             .Select(RankedScoreMappers.MapRankedScoreExpression())
-            .ToPagedListAsync(page, pageSize));
+            .ToPagedListAsync(page, pageSize, token));
 
     public static async Task<Ok<PagedList<RankedScoreWithRankedMap>>> GetPlayerRankedScoresWithRankedMapAtMeAsync(
         ClaimsPrincipal claimsPrincipal,
         [FromRoute] ContextId contextId,
         ServerDbContext dbContext,
-        CancellationToken token,
         [AsParameters] Filters filters,
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, 100)] int pageSize = 10,
         ERankedScoreSorter sortBy = ERankedScoreSorter.Points,
-        EOrder order = EOrder.Desc)
+        EOrder order = EOrder.Desc,
+        CancellationToken token = default)
         => await GetPlayerRankedScoresWithRankedMapAsync(claimsPrincipal.GetPlayerId()!.Value, contextId, dbContext,
-            claimsPrincipal, token, filters, page, pageSize, sortBy, order);
+            claimsPrincipal, filters, page, pageSize, sortBy, order, token);
 
     public static async Task<Ok<PagedList<RankedScoreWithRankedMap>>> GetPlayerRankedScoresWithRankedMapAsync(
         [FromRoute] PlayerId playerId,
         [FromRoute] ContextId contextId,
         ServerDbContext dbContext,
-        ClaimsPrincipal principal, CancellationToken token,
+        ClaimsPrincipal principal,
         [AsParameters] Filters filters,
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, 100)] int pageSize = 10,
         ERankedScoreSorter sortBy = ERankedScoreSorter.Points,
-        EOrder order = EOrder.Desc)
+        EOrder order = EOrder.Desc,
+        CancellationToken token = default)
         => TypedResults.Ok(await dbContext.RankedScores.AsSplitQuery().AsExpandable()
             .Where(x => x.PlayerId == playerId && x.ContextId == contextId && x.IsSelected)
             .ApplyFilters(filters)
@@ -165,40 +140,6 @@ public class RankedScoreEndpoints : IEndpoints
             .Select(RankedScoreMappers.MapRankedScoreWithRankedMapExpression(
                 AchievementMappers.VisibleTo(dbContext, principal.GetPlayerId())))
             .ToPagedListAsync(page, pageSize, token));
-
-    private static Task<Results<Ok<RankedScoreResponses.RankedScore[]>, NotFound, ProblemHttpResult>>
-        SetConfirmedRankedScoresFromScoreIdAsync(
-            [FromRoute] ContextId contextId,
-            [FromRoute] ScoreId scoreId,
-            RankedScoreService rankedScoreService,
-            CancellationToken token)
-        => HandleConfirmationResponseAsync(rankedScoreService.SetConfirmedAsync(contextId, scoreId, token));
-
-    private static Task<Results<Ok<RankedScoreResponses.RankedScore[]>, NotFound, ProblemHttpResult>>
-        SetRefusedRankedScoresFromScoreIdAsync(
-            [FromRoute] ContextId contextId,
-            [FromRoute] ScoreId scoreId,
-            RankedScoreService rankedScoreService,
-            CancellationToken token)
-        => HandleConfirmationResponseAsync(rankedScoreService.SetRefusedAsync(contextId, scoreId, token));
-
-    private static Task<Results<Ok<RankedScoreResponses.RankedScore[]>, NotFound, ProblemHttpResult>>
-        RevertRankedScoresFromScoreIdToPendingAsync(
-            [FromRoute] ContextId contextId,
-            [FromRoute] ScoreId scoreId,
-            RankedScoreService rankedScoreService,
-            CancellationToken token)
-        => HandleConfirmationResponseAsync(rankedScoreService.RevertToPendingAsync(contextId, scoreId, token));
-
-    private static async Task<Results<Ok<RankedScoreResponses.RankedScore[]>, NotFound, ProblemHttpResult>>
-        HandleConfirmationResponseAsync(Task<ConfirmationResponse> responseTask)
-        => await responseTask switch
-        {
-            ConfirmationResponse.Success(var rankedScores) => TypedResults.Ok(rankedScores.Select(x => x.Map())
-                .ToArray()),
-            ConfirmationResponse.NotFound => TypedResults.NotFound(),
-            _ => throw new ArgumentOutOfRangeException(nameof(responseTask), "Unexpected confirmation response.")
-        };
 }
 
 public static class RankedScoreEndpointExtensions

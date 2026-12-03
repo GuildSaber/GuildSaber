@@ -16,8 +16,6 @@ namespace GuildSaber.Api.Features.Debug.Http;
 
 public class DebugEndpoints : IEndpoints
 {
-    private readonly record struct PlayerIdWithGuildIds(PlayerId PlayerId, GuildId[] GuildIds);
-
     public static void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/debug")
@@ -38,7 +36,8 @@ public class DebugEndpoints : IEndpoints
             .WithSummary("Copy ranked maps and categories into another context.")
             .WithDescription("The contexts must belong to the same guild. The target must have no categories, ranked " +
                              "maps, or map request threads. The copy creates new category IDs and ranking history. " +
-                             "Existing scores are evaluated against the target's points and rules in the background.")
+                             "Existing scores are evaluated using guild-wide verdicts and the target's rules " +
+                             "in the background.")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireManager();
@@ -106,10 +105,10 @@ public class DebugEndpoints : IEndpoints
                 "Refetches all player scores for all players in the database from BeatLeader and ScoreSaber. USE WITH CAUTION!")
             .RequireManager();
 
-        group.MapPost("/import-all-admin-conf", ImportAllAdminConf)
-            .WithSummary("Import all admin confirmations from the old GuildSaber system.")
+        group.MapPost("/import-all-admin-conf", ImportLegacyScoreVerdictsAsync)
+            .WithSummary("Import legacy score approvals and refusals.")
             .WithDescription(
-                "Imports all admin confirmations from the old GuildSaber system for all players and guilds. USE WITH CAUTION!")
+                "Queues a legacy verdict backfill for stored plays on confirmation maps in each guild's default context. Optionally limit the import by guild and player. Existing verdicts are preserved.")
             .RequireManager();
 
         group.MapPost("/delete-member-point-stats/{playerId}", async (PlayerId playerId, ServerDbContext dbContext) =>
@@ -163,34 +162,21 @@ public class DebugEndpoints : IEndpoints
         return TypedResults.Ok();
     }
 
-    private static async Task<Ok> ImportAllAdminConf(
-        ServerDbContext dbContext,
+    private static async Task<Accepted> ImportLegacyScoreVerdictsAsync(
         IHeavyBackgroundTaskQueue taskQueue,
-        IServiceScopeFactory serviceScopeFactory)
+        IServiceScopeFactory serviceScopeFactory,
+        GuildId? guildId = null,
+        PlayerId? playerId = null,
+        CancellationToken cancellationToken = default)
     {
-        var playersWithGuilds = await dbContext.Players
-            .Select(p => new PlayerIdWithGuildIds(p.Id, p.Members.Select(x => x.GuildId).ToArray()))
-            .ToArrayAsync();
-
         await taskQueue.QueueBackgroundWorkItemAsync(async token =>
         {
             await using var scope = serviceScopeFactory.CreateAsyncScope();
+            var pipeline = scope.ServiceProvider.GetRequiredService<LegacyGuildSaberScoreVerdictImportPipeline>();
+            await pipeline.ExecuteAsync(guildId, playerId, token);
+        }, cancellationToken);
 
-            var playerScoresPipeline = scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>();
-            var adminConfPipeline = scope.ServiceProvider.GetRequiredService<LegacyGSImportAdminConfPipeline>();
-
-            foreach (var playerWithGuilds in playersWithGuilds)
-            {
-                var importedAny = false;
-                foreach (var guildId in playerWithGuilds.GuildIds)
-                    importedAny |= await adminConfPipeline.ExecuteAsync(guildId, playerWithGuilds.PlayerId, token);
-
-                if (importedAny)
-                    await playerScoresPipeline.RecalculatePlayerScoresAsync(playerWithGuilds.PlayerId, token);
-            }
-        });
-
-        return TypedResults.Ok();
+        return TypedResults.Accepted((string?)null);
     }
 
     private static async Task<Ok> RefetchAllPlayerScoresFromBLandSS(
@@ -235,24 +221,24 @@ public class DebugEndpoints : IEndpoints
     }
 
     private static async Task<Ok> RecalculateMemberPointStats(
-        PlayerId playerId, ServerDbContext dbContext,
+        PlayerId playerId,
+        ServerDbContext dbContext,
         IBackgroundTaskQueue taskQueue,
-        IServiceScopeFactory serviceScopeFactory)
+        IServiceScopeFactory serviceScopeFactory,
+        CancellationToken token)
     {
-        var contextIds = await dbContext.ContextMembers.Where(x => x.PlayerId == playerId)
-            .Select(x => x.ContextId)
-            .ToListAsync();
-        var contextsWithPoints = await dbContext.Contexts.Where(x => contextIds.Contains(x.Id) && x.Points.Any())
+        var contextsWithPoints = await dbContext.Contexts
+            .Where(x => x.Points.Any() && x.ContextMembers.Any(member => member.PlayerId == playerId))
             .Include(x => x.Points)
-            .ToListAsync();
+            .ToListAsync(token);
 
-        await taskQueue.QueueBackgroundWorkItemAsync(async _ =>
+        await taskQueue.QueueBackgroundWorkItemAsync(async workerToken =>
         {
             await using var scope = serviceScopeFactory.CreateAsyncScope();
             var memberPointStatsPipeline = scope.ServiceProvider.GetRequiredService<MemberPointStatsPipeline>();
 
             foreach (var context in contextsWithPoints)
-                await memberPointStatsPipeline.ExecuteAsync(playerId, context);
+                await memberPointStatsPipeline.ExecuteAsync(playerId, context, workerToken);
         });
 
         return TypedResults.Ok();
@@ -390,7 +376,7 @@ public class DebugEndpoints : IEndpoints
             await using var scope = scopeFactory.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<CopyContextRankingsPipeline>()
                 .RefreshScoresAsync(targetContextId, cancellationToken);
-        });
+        }, CancellationToken.None);
 
         return TypedResults.Ok(summary);
     }

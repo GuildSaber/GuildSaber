@@ -2,6 +2,7 @@
 using System.Text;
 using CSharpFunctionalExtensions;
 using Discord;
+using GuildSaber.Api.Features.Guilds.ScoreVerdicts.Http;
 using GuildSaber.Api.Features.Players.Http;
 using GuildSaber.Api.Features.RankedMaps.Http;
 using GuildSaber.Api.Features.RankedScores.Http;
@@ -9,7 +10,6 @@ using GuildSaber.Api.Features.Scores.Http;
 using GuildSaber.Database.Models.StrongTypes;
 using GuildSaber.DiscordBot.Settings;
 using Microsoft.Extensions.Options;
-using static GuildSaber.Api.Features.RankedScores.Http.RankedScoreResponses.RankedScore;
 
 namespace GuildSaber.DiscordBot.Core.Extensions;
 
@@ -21,20 +21,18 @@ public static class RankedScoreExtensions
             PlayerResponses.Player player,
             RankedMapResponses.RankedMap rankedMap,
             ScoreResponses.ScoreStatistics? scoreStatistic,
-            DateTimeOffset? editedAt,
+            ScoreVerdictResponses.ScoreVerdict? verdict,
             IOptions<EmojiSettings> emojiSettings)
         {
             var builder = new SectionBuilder();
             var stringBuilder = new StringBuilder();
 
             var score = self.Score;
-            stringBuilder.Append(self switch
+            stringBuilder.Append(verdict?.Decision switch
             {
-                InvalidRankedScore => ":x: ",
-                PendingRankedScore => ":hourglass: ",
-                AcceptedRankedScore => emojiSettings.Value.Confirmed,
-                RefusedRankedScore => emojiSettings.Value.Refused,
-                ValidRankedScore => ":white_check_mark: ",
+                ScoreVerdictDecision.Accepted => emojiSettings.Value.Confirmed,
+                ScoreVerdictDecision.Refused => emojiSettings.Value.Refused,
+                null => ":hourglass: ",
                 _ => throw new UnreachableException()
             }).Append(Accuracy.From(
                     BaseScore.CreateUnsafe(score.BaseScore).Value,
@@ -53,11 +51,11 @@ public static class RankedScoreExtensions
             stringBuilder.AppendLine(TimestampTag
                 .FormatFromDateTimeOffset(score.SetAt, TimestampTagStyles.ShortDateTime));
 
-            if (editedAt is not null)
+            if (verdict is not null)
             {
-                stringBuilder.Append("Edited On: ");
+                stringBuilder.Append("Reviewed: ");
                 stringBuilder.AppendLine(TimestampTag
-                    .FormatFromDateTimeOffset(editedAt.Value, TimestampTagStyles.ShortDateTime));
+                    .FormatFromDateTimeOffset(verdict.DecidedAt, TimestampTagStyles.ShortDateTime));
             }
 
             var mods = score.Modifiers;

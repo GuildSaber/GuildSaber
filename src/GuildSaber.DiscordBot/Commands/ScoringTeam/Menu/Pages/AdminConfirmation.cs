@@ -1,11 +1,10 @@
-﻿using CSharpFunctionalExtensions;
-using Discord;
+﻿using Discord;
 using Discord.Interactions;
 using Discord.WebSocket;
 using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
+using GuildSaber.Api.Features.Guilds.ScoreVerdicts.Http;
 using GuildSaber.Api.Features.RankedScores.Http;
 using GuildSaber.Api.Features.Scores.Http;
-using GuildSaber.Api.Shared;
 using GuildSaber.Common.Helpers;
 using GuildSaber.Common.Result;
 using GuildSaber.CSharpClient;
@@ -13,32 +12,19 @@ using GuildSaber.DiscordBot.Core.Extensions;
 using GuildSaber.DiscordBot.Settings;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Options;
-using static GuildSaber.Api.Features.RankedScores.Http.RankedScoreRequests;
+using static GuildSaber.Api.Features.Guilds.ScoreVerdicts.Http.ScoreVerdictRequests;
 
 namespace GuildSaber.DiscordBot.Commands.ScoringTeam;
 
 public partial class ScoringTeamModuleSlash
 {
-    public enum AcceptOrRefuse { Accept, Refuse }
-
     [ComponentInteraction("scoring_admin_conf:*,*")]
     public async Task UpdateCurrentMessageToAdminConfirmationPagedMenu(ContextId contextId, int page)
     {
-        var guildId = await GetGuildIdAsync();
-        var categories = await Cache.GetGuildCategoriesAsync(guildId, Client.Value);
+        var categories = await Cache.GetContextCategoriesAsync(contextId, Client.Value);
 
-        var filter = new Filters(RankedScoreTypes: ERankedScoreType.Pending);
-        var sorter = new PaginatedRequestOptions<ERankedScoreSorter>
-        {
-            Page = page,
-            PageSize = 3,
-            SortBy = ERankedScoreSorter.EditTime,
-            Order = EOrder.Asc
-        };
-
-        var pendingScores = await Client.Value.RankedScores
-            .GetAsync(contextId, filter, sorter)
-            .Unwrap();
+        var pendingScores = await Client.Value.Scores
+            .GetReviewsAsync(contextId, ReviewStatus.Pending, page, pageSize: 3).Unwrap();
 
         var component = (await ScoringTeamMenuView
                 .BuildComponent(contextId, pendingScores.Data, categories, EmojiSettings, Client.Value, Cache))
@@ -61,21 +47,17 @@ public partial class ScoringTeamModuleSlash
     }
 
     [ComponentInteraction("scoring-team-menu:score:accept:*,*")]
-    public Task AcceptScore(ContextId contextId, ScoreId id) => AcceptOrDenyScore(AcceptOrRefuse.Accept, contextId, id);
+    public Task AcceptScore(ContextId contextId, ScoreId id)
+        => AcceptOrDenyScore(ScoreVerdictDecision.Accepted, contextId, id);
 
     [ComponentInteraction("scoring-team-menu:score:refuse:*,*")]
-    public Task RefuseScore(ContextId contextId, ScoreId id) => AcceptOrDenyScore(AcceptOrRefuse.Refuse, contextId, id);
+    public Task RefuseScore(ContextId contextId, ScoreId id)
+        => AcceptOrDenyScore(ScoreVerdictDecision.Refused, contextId, id);
 
-    public async Task AcceptOrDenyScore(AcceptOrRefuse action, ContextId contextId, ScoreId id)
+    public async Task AcceptOrDenyScore(ScoreVerdictDecision decision, ContextId contextId, ScoreId id)
     {
-        var (guild, rankedScores) = await (
-            GetGuildAsync().AsTask(),
-            action is AcceptOrRefuse.Accept
-                ? Client.Value.RankedScores.SetConfirmedAsync(contextId, id).Unwrap()
-                : Client.Value.RankedScores.SetRefusedAsync(contextId, id).Unwrap()
-        ).WhenAll();
-
-        if (rankedScores is null)
+        var guild = await GetGuildAsync();
+        if (!await Client.Value.Scores.SetVerdictAsync(guild.Id, id, decision, createOnly: true).Unwrap())
         {
             await UpdateCurrentMessageToAdminConfirmationPagedMenu(contextId, page: 1);
             await Context.Interaction.FollowupAsync(":x: Data was stale (or already handled), refreshing to page 1.");
@@ -83,7 +65,7 @@ public partial class ScoringTeamModuleSlash
         }
 
         IMessageChannel? feedChannel = null;
-        var feedChannelId = action is AcceptOrRefuse.Accept
+        var feedChannelId = decision is ScoreVerdictDecision.Accepted
             ? guild.DiscordInfo.ConfirmedScoreFeedChannelId
             : guild.DiscordInfo.RefusedScoreFeedChannelId;
 
@@ -101,47 +83,39 @@ public partial class ScoringTeamModuleSlash
         await UpdateCurrentMessageToAdminConfirmationPagedMenu(contextId, page: 1);
         feedChannel ??= (IMessageChannel)await Context.Interaction.GetChannelAsync();
 
-        IUserMessage? firstFeedMessage = null;
-        foreach (var group in rankedScores.GroupBy(x => x.RankedMapId))
-        {
-            // Only display the first ranked score for a map because we don't yet show all scores per points.
-            var first = group.First();
-
-            var groupMessage = await feedChannel
-                .SendMessageAsync(components: (await ScoringTeamMenuView
-                    .MakeScoresComponent(first, Client.Value, Cache, EmojiSettings)).Build());
-
-            firstFeedMessage ??= groupMessage;
-        }
-
-        if (firstFeedMessage != null)
-            await Context.Interaction.FollowupAsync(
-                $"{(action == AcceptOrRefuse.Accept ? EmojiSettings.Value.Confirmed : EmojiSettings.Value.Refused)} {firstFeedMessage.Link}",
-                ephemeral: true);
+        var reviews = await Client.Value.Scores.GetReviewsAsync(contextId, ReviewStatus.Reviewed, scoreId: id).Unwrap();
+        if (reviews.Data.FirstOrDefault() is not { Verdict: { } verdict } review
+            || verdict.Decision != decision) return;
+        var feedMessage = await feedChannel.SendMessageAsync(components: (await ScoringTeamMenuView
+            .MakeScoresComponent(review.Entry, verdict, Client.Value, Cache, EmojiSettings)).Build());
+        await Context.Interaction.FollowupAsync(
+            $"{(verdict.Decision == ScoreVerdictDecision.Accepted ? EmojiSettings.Value.Confirmed : EmojiSettings.Value.Refused)} {feedMessage.Link}",
+            ephemeral: true);
     }
 }
 
 file static class ScoringTeamMenuView
 {
     public static async Task<ComponentBuilderV2> MakeScoresComponent(
-        RankedScoreResponses.RankedScore rankedScore, GuildSaberClient client, HybridCache cache,
+        RankedScoreResponses.RankedScoreWithRankedMap data, ScoreVerdictResponses.ScoreVerdict verdict,
+        GuildSaberClient client, HybridCache cache,
         IOptions<EmojiSettings> emojiSettings)
     {
-        var (player, rankedMap, scoreStatistics) = await (
+        var (rankedScore, rankedMap) = data;
+        var (player, scoreStatistics) = await (
             cache.GetPlayerByIdAsync(rankedScore.PlayerId, client).AsTask(),
-            client.RankedMaps.GetByIdAsync(rankedScore.RankedMapId).EnsureNotNull("Map not found").Unwrap(),
             client.Scores.GetStatisticsAsync(rankedScore.Score.Id).Unwrap()
         ).WhenAll();
 
         if (player is null)
             throw new InvalidOperationException("Player not found.");
 
-        var categories = await cache.GetGuildCategoriesAsync(rankedMap.GuildId, client);
+        var categories = await cache.GetContextCategoriesAsync(new ContextId(rankedMap.ContextId), client);
         var blScoreId = (rankedScore.Score as ScoreResponses.Score.BeatLeaderScore)?.BeatLeaderScoreId;
 
         return new ComponentBuilderV2()
             .WithContainer(rankedMap.ToContainerBuilder([], categories, emojiSettings))
-            .WithSection(rankedScore.ToSection(player, rankedMap, scoreStatistics, rankedScore.EditedAt, emojiSettings))
+            .WithSection(rankedScore.ToSection(player, rankedMap, scoreStatistics, verdict, emojiSettings))
             .WithActionRow(x => x.WithButton(
                 label: "View Replay",
                 url: $"https://replay.beatleader.com/?scoreId={blScoreId}",
@@ -151,7 +125,7 @@ file static class ScoringTeamMenuView
 
     public static async Task<ComponentBuilderV2> BuildComponent(
         ContextId contextId,
-        RankedScoreResponses.RankedScoreWithRankedMap[] pendingScores,
+        ScoreVerdictResponses.ScoreReview[] pendingScores,
         CategoryResponses.Category[] categories,
         IOptions<EmojiSettings> emojiSettings,
         GuildSaberClient client,
@@ -162,7 +136,7 @@ file static class ScoringTeamMenuView
         if (pendingScores.Length == 0)
             return builder.WithTextDisplay("No pending scores found.");
 
-        foreach (var data in pendingScores)
+        foreach (var (data, verdict) in pendingScores)
         {
             var (player, scoreStatistics) = await (
                 cache.GetPlayerByIdAsync(data.RankedScore.PlayerId, client).AsTask(),
@@ -176,7 +150,7 @@ file static class ScoringTeamMenuView
             builder.WithContainer(data.RankedMap.ToContainerBuilder([], categories, emojiSettings)
                 .WithSeparator()
                 .WithSection(data.RankedScore.ToSection(player, data.RankedMap, scoreStatistics,
-                    data.RankedScore.EditedAt, emojiSettings))
+                    verdict, emojiSettings))
                 .WithActionRow(y => y
                     .WithButton(
                         label: "Accept",

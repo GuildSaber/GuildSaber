@@ -28,6 +28,7 @@ public sealed class AchievementLineConfiguration : IEntityTypeConfiguration<Achi
         builder.Property(x => x.Id).HasConversion(id => id.Value, value => new AchievementLineId(value))
             .ValueGeneratedOnAdd();
         builder.Property(x => x.Name).HasMaxLength(64);
+        builder.Property(x => x.SyncLegacyCheckpoints).HasDefaultValue(false);
 
         builder.HasOne<Context>()
             .WithMany(x => x.AchievementLines)

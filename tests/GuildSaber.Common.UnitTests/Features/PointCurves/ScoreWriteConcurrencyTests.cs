@@ -3,7 +3,6 @@ using AwesomeAssertions;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.PointCurves.Http;
-using GuildSaber.Api.Features.RankedScores;
 using GuildSaber.Api.Features.RankedScores.Pipelines;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Queuing;
@@ -183,7 +182,7 @@ public class ScoreWriteConcurrencyTests
         var writing = writerScope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>()
             .RecalculatePlayerScoresForMapAsync(_map, _point, new PlayerId(1), token: timeout.Token);
         Task<bool>? reading = null;
-        Task<int>? confirming = null;
+        Task? confirming = null;
 
         try
         {
@@ -195,9 +194,7 @@ public class ScoreWriteConcurrencyTests
             probe.CandidateReads.Should().Be(0);
             reading.IsCompleted.Should().BeFalse();
 
-            confirming = RankedScoreService.UpdateRankedScoreConfirmationStateAsync(
-                initialScope.ServiceProvider.GetRequiredService<ServerDbContext>(), TimeProvider.System,
-                new ContextId(2), raw.Id, RankedScore.ERankedScoreType.Accepted, timeout.Token);
+            confirming = database.AddVerdictAsync(raw.Id);
         }
         finally
         {

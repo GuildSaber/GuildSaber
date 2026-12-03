@@ -48,7 +48,7 @@ public static class ScoringUtils
             };
 
     public static RankedScore.ERankedScoreType RecalculateRankedScoreType(
-        RankedScore? rankedScore,
+        ScoreVerdictDecision? verdict,
         AbstractScore score,
         RankedMapRequirements requirements,
         SongDifficultyStats songDifficultyStats,
@@ -59,10 +59,10 @@ public static class ScoringUtils
         if (invalidReason != EInvalidReason.Unspecified)
             return RankedScore.ERankedScoreType.Invalid;
 
-        return rankedScore switch
+        return verdict switch
         {
-            AcceptedRankedScore => RankedScore.ERankedScoreType.Accepted,
-            RefusedRankedScore => RankedScore.ERankedScoreType.Refused,
+            ScoreVerdictDecision.Accepted => RankedScore.ERankedScoreType.Accepted,
+            ScoreVerdictDecision.Refused => RankedScore.ERankedScoreType.Refused,
             _ when requirements.NeedConfirmation => RankedScore.ERankedScoreType.Pending,
             _ => RankedScore.ERankedScoreType.Valid
         };

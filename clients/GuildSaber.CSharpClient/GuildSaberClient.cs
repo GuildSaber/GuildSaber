@@ -153,7 +153,7 @@ public class GuildSaberClient : IDisposable
     /// Gets the score client for interacting with score endpoints.
     /// </summary>
     public ScoreClient Scores
-        => field ??= new ScoreClient(HttpClient, _jsonOptions);
+        => field ??= new ScoreClient(HttpClient, _authenticationHeader, _jsonOptions);
 
     /// <summary>
     /// Gets the playlist client for interacting with playlist endpoints.

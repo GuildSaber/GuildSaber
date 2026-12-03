@@ -18,7 +18,7 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128215635_Initial";
+    public override string LastMigrationId => "20261203024256_Initial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -210,7 +210,9 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(64)");
 
                 b.Property<bool>("SyncLegacyCheckpoints")
-                    .HasColumnType("boolean");
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
 
                 b.HasKey("Id");
 
@@ -305,7 +307,9 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 b.Property<bool>("IsLegacyImport")
-                    .HasColumnType("boolean");
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
 
                 b.Property<int>("RequiredCount")
                     .HasColumnType("integer");
@@ -889,6 +893,30 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("GuildId");
 
                 b.ToTable("Points");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.ScoreVerdicts.GuildScoreVerdict", b =>
+            {
+                b.Property<int>("GuildId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("ScoreId")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("DecidedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<byte>("Decision")
+                    .HasColumnType("smallint");
+
+                b.HasKey("GuildId", "ScoreId");
+
+                b.HasIndex("ScoreId");
+
+                b.ToTable("GuildScoreVerdicts", t =>
+                    {
+                        t.HasCheckConstraint("CK_GuildScoreVerdicts_Decision", "\"Decision\" IN (1, 2)");
+                    });
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Hardware.Controller", b =>
@@ -2706,6 +2734,21 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.ScoreVerdicts.GuildScoreVerdict", b =>
+            {
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Guild", null)
+                    .WithMany()
+                    .HasForeignKey("GuildId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GuildSaber.Database.Models.Server.Scores.AbstractScore", null)
+                    .WithMany("Verdicts")
+                    .HasForeignKey("ScoreId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("GuildSaber.Database.Models.Server.MapRequests.MapRequestThread", b =>
             {
                 b.HasOne("GuildSaber.Database.Models.Server.Players.Player", "Author")
@@ -3184,6 +3227,11 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("MapVersions");
 
                 b.Navigation("RankedScores");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Scores.AbstractScore", b =>
+            {
+                b.Navigation("Verdicts");
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Songs.Song", b =>

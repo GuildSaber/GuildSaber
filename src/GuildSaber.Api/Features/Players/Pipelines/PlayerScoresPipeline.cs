@@ -55,7 +55,7 @@ public sealed class PlayerScoresPipeline(
 
             foreach (var score in scores)
             {
-                var pipelineResult = await addOrUpdatePipeline.ExecuteAsync(score, refreshCurveBenchmarks: true, token);
+                var pipelineResult = await addOrUpdatePipeline.RecalculateAsync(score, guildId: null, token);
                 count++;
                 foreach (var context in pipelineResult.ImpactedContextsWithPoints)
                     contextsWithPoints.TryAdd(context.Id, context);

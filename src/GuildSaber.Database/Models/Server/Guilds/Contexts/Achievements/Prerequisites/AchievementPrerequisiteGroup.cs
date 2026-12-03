@@ -24,6 +24,7 @@ public sealed class AchievementPrerequisiteGroupConfiguration
         builder.Property(x => x.Id)
             .HasConversion(id => id.Value, value => new AchievementPrerequisiteGroupId(value))
             .ValueGeneratedOnAdd();
+        builder.Property(x => x.IsLegacyImport).HasDefaultValue(false);
 
         builder.ToTable(table => table.HasCheckConstraint(
             "CK_AchievementPrerequisiteGroups_RequiredCount", "\"RequiredCount\" > 0"));

@@ -1,6 +1,7 @@
 using System.Data.Common;
 using AwesomeAssertions;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
+using GuildSaber.Api.Features.Guilds.ScoreVerdicts;
 using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.RankedMaps.Pipelines;
@@ -13,6 +14,7 @@ using GuildSaber.Common.Services.ScoreSaber;
 using GuildSaber.Common.Services.ScoreSaber.Models.StrongTypes;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Common.UnitTests.Features.PointCurves;
+using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
@@ -21,6 +23,7 @@ using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals.Types;
 using GuildSaber.Database.Models.Server.RankedScores;
+using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -104,6 +107,8 @@ public class MemberStatsPipelineTests
             .AddHybridCache()
             .Services
             .AddSingleton(TimeProvider.System)
+            .AddSingleton<IBackgroundTaskQueue>(new BackgroundTaskQueue(16))
+            .AddScoped<ScoreVerdictService>()
             .AddSingleton<IHeavyBackgroundTaskQueue>(new UnusedQueue())
             .AddSingleton(_ => new HttpClient())
             .AddTransient<BeatLeaderApi>()
@@ -125,10 +130,13 @@ public class MemberStatsPipelineTests
             .BuildServiceProvider();
 
     [Test]
-    public async Task ContextRankingCopy_ShouldRemapCategoriesAndEvaluateStoredScoresInTarget()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ContextRankingCopy_ShouldRemapCategoriesAndEvaluateStoredScoresInTarget(bool needsApproval)
     {
         await using var database = await PointCurveTestDatabase.CreateAsync();
-        await database.AddScoreAsync(1, 800);
+        var play = await database.AddScoreAsync(1, 800);
+        if (needsApproval) await database.AddScoreAsync(2, 650);
         var db = database.Context;
         var guildId = new GuildId(2);
         var sourceId = new ContextId(2);
@@ -142,6 +150,7 @@ public class MemberStatsPipelineTests
             GuildId = guildId, ContextId = sourceId, Info = CategoryInfo.TryCreate("Jumps", "Jump maps").Value
         };
         source.Categories.Add(category);
+        source.Requirements = source.Requirements with { NeedConfirmation = needsApproval };
         db.AddRange(
             new Context
             {
@@ -154,22 +163,31 @@ public class MemberStatsPipelineTests
                 DifficultyStar.CreateUnsafe(0), 1) { PerPassXp = Xp.TryCreate(10).Value });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
-        await db.Database.ExecuteSqlRawAsync("""
-                                             SELECT setval(pg_get_serial_sequence('"RankedMaps"', 'Id'), (SELECT MAX("Id") FROM "RankedMaps"));
-                                             SELECT setval(pg_get_serial_sequence('"MapRequestThreads"', 'Id'), (SELECT MAX("Id") FROM "MapRequestThreads"));
-                                             """);
+        await ResetSeededRankingSequencesAsync(db);
 
         await using var provider = Services(database, new StatsQueries());
         await using var scope = provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
+        if (needsApproval)
+        {
+            await services.GetRequiredService<ScoreAddOrUpdatePipeline>()
+                .RecalculatePlayerScoresForMapAsync(source.Id, point.Id, playerId);
+            await database.AddVerdictAsync(play.Id);
+        }
+
         var pipeline = services.GetRequiredService<CopyContextRankingsPipeline>();
         (await pipeline.ExecuteAsync(sourceId, sourceId, playerId, CancellationToken.None)).Error.Should()
             .BeOfType<CopyContextRankingsPipeline.CopyError.InvalidTarget>();
-        (await pipeline.ExecuteAsync(sourceId, targetId, playerId, CancellationToken.None)).Value.Should()
-            .Be(new CopyContextRankingsPipeline.CopySummary(1, 1));
+        var rankings = (await pipeline.ExecuteAsync(sourceId, targetId, playerId, CancellationToken.None)).Value;
+        rankings.Should().Be(new CopyContextRankingsPipeline.CopySummary(1, 1));
 
-        var copy = await db.RankedMaps.Where(x => x.ContextId == targetId).Include(x => x.Categories)
-            .Include(x => x.MapVersions).Include(x => x.Thread).AsSplitQuery().SingleAsync();
+        var copy = await db.RankedMaps
+            .Where(x => x.ContextId == targetId)
+            .Include(x => x.Categories)
+            .Include(x => x.MapVersions)
+            .Include(x => x.Thread)
+            .AsSplitQuery()
+            .SingleAsync();
         copy.Requirements.Should().Be(source.Requirements);
         copy.Rating.Should().Be(source.Rating);
         copy.Thread.IsLegacyImport.Should().BeFalse();
@@ -188,8 +206,22 @@ public class MemberStatsPipelineTests
 
         (await pipeline.ExecuteAsync(sourceId, targetId, playerId, CancellationToken.None)).Error.Should()
             .BeOfType<CopyContextRankingsPipeline.CopyError.TargetNotEmpty>();
+        if (needsApproval)
+            (await db.GuildScoreVerdicts.SingleAsync()).ScoreId.Should().Be(play.Id);
+
         await pipeline.RefreshScoresAsync(targetId, CancellationToken.None);
-        var score = await db.RankedScores.OfType<PointGivingRankedScore>().SingleAsync();
+        var score = await db.RankedScores.OfType<PointGivingRankedScore>().SingleAsync(x => x.ContextId == targetId);
+        if (needsApproval)
+        {
+            score.Should().BeOfType<AcceptedRankedScore>();
+            score.ScoreId.Should().Be(play.Id);
+            var pending = await db.PendingRankedScores
+                .Where(x => x.ContextId == targetId)
+                .Select(x => x.ScoreId)
+                .ToArrayAsync();
+            pending.Should().Equal(new ScoreId(2));
+        }
+
         score.RankedMapId.Should().Be(copy.Id);
         var categoryStats = await db.MemberPointStats.SingleAsync(x => x.ContextId == targetId
                                                                        && x.PlayerId == playerId
@@ -200,6 +232,174 @@ public class MemberStatsPipelineTests
         (await db.ContextMembers.SingleAsync(x => x.ContextId == sourceId)).Xp.Should().BeNull();
         (await db.RankedMaps.CountAsync()).Should().Be(2);
     }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task GuildVerdict_ShouldApplyToPointsAndMembersAddedAfterTheCopy(bool playerJoinsLater)
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        await using var provider = Services(database, new StatsQueries());
+        await using var scope = provider.CreateAsyncScope();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+        var copy = scope.ServiceProvider.GetRequiredService<CopyContextRankingsPipeline>();
+        var db = database.Context;
+        var sourceId = new ContextId(2);
+        var targetId = new ContextId(3);
+        var guildId = new GuildId(2);
+        var playerId = new PlayerId(1);
+        var play = await database.AddScoreAsync(1, 800);
+
+        await db.RankedMaps.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.Requirements.NeedConfirmation, true));
+        await scores.RecalculatePlayerScoresForMapAsync(_map, _point, playerId);
+        await database.AddVerdictAsync(play.Id);
+
+        // A second point can be enabled after moderation of the first one.
+        var source = await db.Contexts
+            .AsTracking()
+            .Include(x => x.Points)
+            .SingleAsync();
+        var point = source.Points.Single();
+        var otherPoint = new Point
+        {
+            Id = new Point.PointId(4),
+            GuildId = guildId,
+            Info = PointInfo.TryCreate("CPP", "Independent confirmation").Value,
+            CurveSettings = point.CurveSettings
+        };
+        source.Points.Add(otherPoint);
+        var target = new Context
+        {
+            Id = targetId,
+            GuildId = guildId,
+            Info = new ContextInfo("Target", ""),
+            Points = [otherPoint]
+        };
+        var member = new ContextMember { ContextId = targetId, GuildId = guildId, PlayerId = playerId };
+        if (playerJoinsLater)
+            target.Points.Add(point);
+        else
+            db.Add(member);
+
+        db.Add(target);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await scores.RecalculatePlayerScoresForMapAsync(_map, otherPoint.Id, playerId);
+        (await db.AcceptedRankedScores.AnyAsync(x => x.PointId == otherPoint.Id && x.ScoreId == play.Id))
+            .Should().BeTrue();
+
+        await ResetSeededRankingSequencesAsync(db);
+        (await copy.ExecuteAsync(sourceId, targetId, playerId, CancellationToken.None)).IsSuccess.Should().BeTrue();
+        var targetMap = await db.RankedMaps
+            .Where(x => x.ContextId == targetId)
+            .Select(x => x.Id)
+            .SingleAsync();
+        await scores.RecalculatePlayerScoresForMapAsync(targetMap, _point, playerId);
+        var verdicts = scope.ServiceProvider.GetRequiredService<ScoreVerdictService>();
+        (await verdicts.SetAsync(guildId, play.Id, ScoreVerdictDecision.Refused, false, CancellationToken.None))
+            .Value.Should().Be(ScoreVerdictService.WriteOutcome.Updated);
+        if (playerJoinsLater)
+        {
+            db.Add(member);
+        }
+        else
+        {
+            target = await db.Contexts
+                .AsTracking()
+                .Include(x => x.Points)
+                .SingleAsync(x => x.Id == targetId);
+            target.Points.Add(await db.Points.AsTracking().SingleAsync(x => x.Id == _point));
+        }
+
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        if (playerJoinsLater)
+            await scores.ExecuteAsync(play);
+        else
+            await copy.RefreshScoresAsync(targetId, CancellationToken.None);
+
+        var refused = await db.RefusedRankedScores
+            .Where(x => x.ContextId == targetId)
+            .Select(x => x.PointId)
+            .ToArrayAsync();
+        refused.Should().BeEquivalentTo([_point, otherPoint.Id]);
+        (await db.GuildScoreVerdicts.CountAsync()).Should().Be(1);
+    }
+
+    [Test]
+    public async Task GuildVerdict_ShouldSurviveMapRequirementChangesAndReopenAcrossContexts()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        await using var provider = Services(database, new StatsQueries());
+        await using var scope = provider.CreateAsyncScope();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+        var copy = scope.ServiceProvider.GetRequiredService<CopyContextRankingsPipeline>();
+        var db = database.Context;
+        var sourceId = new ContextId(2);
+        var intermediateId = new ContextId(3);
+        var targetId = new ContextId(4);
+        var playerId = new PlayerId(1);
+        var guildId = new GuildId(2);
+        var play = await database.AddScoreAsync(1, 800);
+        var invalidPlay = await database.AddScoreAsync(2, 650);
+
+        await db.RankedMaps.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.Requirements.NeedConfirmation, true));
+        await scores.RecalculatePlayerScoresForMapAsync(_map, _point, playerId);
+        foreach (var approved in new[] { play, invalidPlay })
+            await database.AddVerdictAsync(approved.Id);
+        await db.RankedMaps.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.Requirements.NeedConfirmation, false));
+        await scores.RecalculatePlayerScoresForMapAsync(_map, _point, playerId);
+
+        db.AddRange(
+            new Context { Id = intermediateId, GuildId = guildId, Info = new ContextInfo("Intermediate", "") },
+            new Context
+            {
+                Id = targetId, GuildId = guildId, Info = new ContextInfo("Target", ""),
+                Points = [await db.Points.AsTracking().SingleAsync()]
+            },
+            new ContextMember { ContextId = targetId, GuildId = guildId, PlayerId = playerId });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await ResetSeededRankingSequencesAsync(db);
+        (await copy.ExecuteAsync(sourceId, intermediateId, playerId, CancellationToken.None)).IsSuccess.Should()
+            .BeTrue();
+        (await copy.ExecuteAsync(intermediateId, targetId, playerId, CancellationToken.None)).IsSuccess.Should()
+            .BeTrue();
+
+        var maps = db.RankedMaps.Where(x => x.ContextId == targetId);
+        var targetMap = await maps.Select(x => x.Id).SingleAsync();
+        await maps.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.Requirements.MinAccuracy, Accuracy.TryCreate(75).Value));
+        await scores.RecalculatePlayerScoresForMapAsync(targetMap, _point, playerId);
+        (await db.AcceptedRankedScores.SingleAsync(x => x.ContextId == targetId)).ScoreId.Should().Be(play.Id);
+        (await db.InvalidRankedScores.SingleAsync(x => x.ContextId == targetId)).ScoreId.Should().Be(invalidPlay.Id);
+
+        await maps.ExecuteUpdateAsync(setters => setters
+            .SetProperty(x => x.Requirements.MinAccuracy, (Accuracy?)null)
+            .SetProperty(x => x.Requirements.NeedConfirmation, true));
+        await scores.RecalculatePlayerScoresForMapAsync(targetMap, _point, playerId);
+        (await db.AcceptedRankedScores.CountAsync(x => x.ContextId == targetId)).Should().Be(2);
+
+        var verdicts = scope.ServiceProvider.GetRequiredService<ScoreVerdictService>();
+        var queue = scope.ServiceProvider.GetRequiredService<IBackgroundTaskQueue>();
+        (await verdicts.SetAsync(guildId, play.Id, ScoreVerdictDecision.Refused, false, CancellationToken.None))
+            .Value.Should().Be(ScoreVerdictService.WriteOutcome.Updated);
+        await (await queue.DequeueAsync(CancellationToken.None))(CancellationToken.None);
+        (await db.RefusedRankedScores.CountAsync(x => x.ScoreId == play.Id)).Should().Be(2);
+        (await verdicts.RemoveAsync(guildId, play.Id, CancellationToken.None)).Should().BeTrue();
+        await (await queue.DequeueAsync(CancellationToken.None))(CancellationToken.None);
+        (await db.PendingRankedScores.SingleAsync(x => x.ScoreId == play.Id)).ContextId.Should().Be(targetId);
+        (await db.ValidRankedScores.SingleAsync(x => x.ScoreId == play.Id)).ContextId.Should().Be(sourceId);
+    }
+
+    private static Task<int> ResetSeededRankingSequencesAsync(ServerDbContext db)
+        => db.Database.ExecuteSqlRawAsync("""
+                                          SELECT setval(pg_get_serial_sequence('"RankedMaps"', 'Id'), (SELECT MAX("Id") FROM "RankedMaps"));
+                                          SELECT setval(pg_get_serial_sequence('"MapRequestThreads"', 'Id'), (SELECT MAX("Id") FROM "MapRequestThreads"));
+                                          """);
 
     [Test]
     [Arguments(false, true)]
@@ -321,7 +521,7 @@ public class MemberStatsPipelineTests
             await Task.WhenAll(first, second);
         }
 
-        (await database.Context.MemberAchievementStats.SingleAsync()).IsEarned.Should().BeTrue();
+        (await database.Context.MemberAchievementStats.SingleAsync(token)).IsEarned.Should().BeTrue();
     }
 
     [Test]

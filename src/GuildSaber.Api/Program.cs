@@ -9,7 +9,6 @@ using GuildSaber.Api.Features.MapRequests;
 using GuildSaber.Api.Features.Players;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.RankedMaps;
-using GuildSaber.Api.Features.RankedScores;
 using GuildSaber.Api.Features.Scores;
 using GuildSaber.Api.Features.Songs;
 using GuildSaber.Api.Features.Website;
@@ -58,7 +57,6 @@ builder.Services
     .AddGuildsFeature()
     .AddGuildMembersFeature()
     .AddLegacyGuildSaberFeature()
-    .AddRankedScoresFeature()
     .AddRankedMapsFeature()
     .AddMapRequestsFeature()
     .AddPointCurvesFeature()

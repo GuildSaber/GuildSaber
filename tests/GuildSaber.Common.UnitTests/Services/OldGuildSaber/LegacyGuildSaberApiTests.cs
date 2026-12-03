@@ -100,7 +100,7 @@ public class LegacyGuildSaberApiTests
     }
 
     [Test]
-    public async Task GetRankedScoreStateAsync_ShouldReturnFailure_WhenScoreIsInvalid()
+    public async Task GetRankedScoreStateAsync_ShouldReturnNoDecision_WhenScoreIsMissing()
     {
         var guildId = _validGuildId;
         var beatLeaderId = BeatLeaderId.TryCreate(76561198126131670).Value;
@@ -114,6 +114,6 @@ public class LegacyGuildSaberApiTests
             guildId, beatLeaderId, scoreSaberId, blid, ssid, unmodifiedScore);
 
         // Assert
-        result.Should().Fail("because the score is invalid and shouldn't be found on LegacyGuildSaber");
+        result.Value.Should().BeNull();
     }
 }

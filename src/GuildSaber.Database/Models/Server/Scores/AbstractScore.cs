@@ -1,4 +1,5 @@
 using GuildSaber.Database.Extensions;
+using GuildSaber.Database.Models.Server.Guilds.ScoreVerdicts;
 using GuildSaber.Database.Models.Server.Hardware;
 using GuildSaber.Database.Models.Server.Players;
 using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
@@ -32,6 +33,8 @@ public abstract class AbstractScore
     public Hmd? Hmd { get; set; }
     public Controller? LeftController { get; set; }
     public Controller? RightController { get; set; }
+
+    public List<GuildScoreVerdict> Verdicts { get; init; } = [];
 
     public EScoreType Type { get; private init; }
     public enum EScoreType : byte { ScoreSaber = 0, BeatLeader = 1 }

@@ -7,10 +7,8 @@ namespace GuildSaber.Api.Features.LegacyGS;
 public static class LegacyGuildSaberInstaller
 {
     public static IServiceCollection AddLegacyGuildSaberFeature(this IServiceCollection services) => services
-        .AddTransient<LegacyGSImportAdminConfPipeline>()
+        .AddTransient<LegacyGuildSaberScoreVerdictImportPipeline>()
         .AddTransient<LegacyGuildSaberMapImportPipeline>()
         .AddCronJob<ImportLegacyGuildSaberMapsJob>(
-            "0 0 5 * * *", static (job, token) => job.DoWorkAsync(token))
-        .AddCronJob<ImportLegacyGuildSaberAdminConfirmationsJob>(
-            "0 0 10 * * *", static (job, token) => job.DoWorkAsync(token));
+            "0 0 5 * * *", static (job, token) => job.DoWorkAsync(token));
 }

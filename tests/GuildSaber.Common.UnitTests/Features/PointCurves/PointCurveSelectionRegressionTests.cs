@@ -237,10 +237,7 @@ public class PointCurveSelectionRegressionTests
 
         await scores.RecalculatePlayerScoresForMapAsync(_map, _point, new PlayerId(1), token: CancellationToken.None);
 
-        await db.Database.ExecuteSqlAsync($"""
-                                           UPDATE "RankedScores" SET "Type" = 3
-                                           WHERE "PointId" = {_point.Value} AND "ScoreId" = 1
-                                           """);
+        await database.AddVerdictAsync(new ScoreId(1));
 
         await scores.RecalculatePlayerScoresForMapAsync(_map, _point, new PlayerId(1), token: CancellationToken.None);
         await achievements.ExecuteAsync(new PlayerId(1), _guild, _context);

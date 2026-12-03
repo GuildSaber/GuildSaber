@@ -7,6 +7,7 @@ using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Members;
 using GuildSaber.Database.Models.Server.Guilds.Points;
+using GuildSaber.Database.Models.Server.Guilds.ScoreVerdicts;
 using GuildSaber.Database.Models.Server.MapRequests;
 using GuildSaber.Database.Models.Server.Players;
 using GuildSaber.Database.Models.Server.RankedMaps;
@@ -87,6 +88,19 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
 
             throw;
         }
+    }
+
+    public async Task AddVerdictAsync(ScoreId scoreId, ScoreVerdictDecision decision = ScoreVerdictDecision.Accepted)
+    {
+        Context.GuildScoreVerdicts.Add(new GuildScoreVerdict
+        {
+            GuildId = new GuildId(2),
+            ScoreId = scoreId,
+            Decision = decision,
+            DecidedAt = DateTimeOffset.UtcNow
+        });
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
     }
 
     private static async Task SeedAsync(ServerDbContext db)

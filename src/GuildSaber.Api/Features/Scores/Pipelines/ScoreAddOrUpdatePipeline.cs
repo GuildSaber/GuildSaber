@@ -53,7 +53,7 @@ public sealed class ScoreAddOrUpdatePipeline(
             => dbContext.BeatLeaderScores.FirstOrDefault(x =>
                 x.PlayerId == playerId
                 && x.SongDifficultyId == songDifficultyId
-                && x.SetAt - setAt < TimeSpan.FromSeconds(2)
+                && x.SetAt > setAt.AddSeconds(-2) && x.SetAt < setAt.AddSeconds(2)
                 && x.BaseScore == baseScore));
 
     private static readonly Func<ServerDbContext, PlayerId, SongDifficultyId, DateTimeOffset, BaseScore,
@@ -64,7 +64,7 @@ public sealed class ScoreAddOrUpdatePipeline(
         => dbContext.ScoreSaberScores.FirstOrDefault(x =>
             x.PlayerId == playerId
             && x.SongDifficultyId == songDifficultyId
-            && x.SetAt - setAt < TimeSpan.FromSeconds(2)
+            && x.SetAt > setAt.AddSeconds(-2) && x.SetAt < setAt.AddSeconds(2)
             && x.BaseScore == baseScore));
 
     private record ScoreRankingContext(
@@ -97,7 +97,8 @@ public sealed class ScoreAddOrUpdatePipeline(
         SongDifficulty SongDifficulty,
         Point Point,
         AbstractScore Score,
-        CustomCurve? AccuracyCurve
+        CustomCurve? AccuracyCurve,
+        ScoreVerdictDecision? Verdict
     );
 
     public readonly record struct PipelineResult(Context[] ImpactedContextsWithPoints);
@@ -115,27 +116,41 @@ public sealed class ScoreAddOrUpdatePipeline(
         if (!(await UpdateScoreIfChangedAsync(scoreToAdd, dbContext, token)).TryGetValue(out var score))
             score = await dbContext.AddAndSaveAsync(scoreToAdd, static score => new ScoreUpdate(score, null), token);
 
+        return await RankScoreAsync(score, null, refreshCurveBenchmarks, token);
+    }
+
+    public Task<PipelineResult> RecalculateAsync(AbstractScore score, GuildId? guildId, CancellationToken token)
+        => RankScoreAsync(new ScoreUpdate(score, score), guildId, refreshCurveBenchmarks: true, token);
+
+    private async Task<PipelineResult> RankScoreAsync(
+        ScoreUpdate score, GuildId? guildId, bool refreshCurveBenchmarks, CancellationToken token)
+    {
         var (rankingContext, rankedScores) = await dbContext.Database
             .CreateExecutionStrategy()
-            .ExecuteAsync((score, dbContext, scopeFactory, cache, pointCurves), static (state, token) =>
-                    RecalculateRankedScoresAsync(state.score, state.dbContext, state.scopeFactory, state.cache,
-                        state.pointCurves, token),
+            .ExecuteAsync((score, guildId, dbContext, scopeFactory, cache, pointCurves), static (state, token) =>
+                    RecalculateRankedScoresAsync(state.score, state.guildId, state.dbContext, state.scopeFactory,
+                        state.cache, state.pointCurves, token),
                 token);
 
         await MaybeQueueCurveRefreshesAsync(rankingContext, rankedScores, refreshCurveBenchmarks, pointCurves, token);
 
-        return new PipelineResult(rankingContext.ContextsWithPoints);
+        return new PipelineResult(guildId is null
+            ? rankingContext.ContextsWithPoints
+            : rankingContext.ContextsWithPoints
+                .Where(context => rankingContext.RankedMapsWithVersionsWithSongDifficulty
+                    .Any(map => map.ContextId == context.Id))
+                .ToArray());
     }
 
     private static async Task<(ScoreRankingContext rankingContext, RankedScore[] rankedScores)>
         RecalculateRankedScoresAsync(
-            ScoreUpdate update, ServerDbContext dbContext,
+            ScoreUpdate update, GuildId? guildId, ServerDbContext dbContext,
             IServiceScopeFactory scopeFactory, HybridCache cache,
             PointCurveService pointCurves, CancellationToken token)
     {
         var settingsVersion = pointCurves.SettingsVersion;
         var (contextsWithPoints, rankedMapIds) = await GetScoreRankingTargetsAsync(
-            update.Score, settingsVersion, dbContext, scopeFactory, cache, token
+            update.Score, guildId, settingsVersion, dbContext, scopeFactory, cache, token
         );
 
         if (rankedMapIds.Length == 0)
@@ -161,11 +176,7 @@ public sealed class ScoreAddOrUpdatePipeline(
             var rankingContext = await PrepareScoreRankingContextAsync(
                 update, rankedMapIds, contextsWithPoints, dbContext, token);
 
-            var rankedScores = SetStateForBestRankedScorePerGroup(
-                    IterateRankedScoresWithTransform(rankingContext, RecalculateRankedScore))
-                .ToArray();
-
-            await SaveRankedScoresAsync(rankedScores, dbContext, token);
+            var rankedScores = await RankAndSaveScoresAsync(rankingContext, dbContext, token);
             await RankedScoreUpdateRankPipeline.UpdateLockedMapRanksAsync(
                 rankingContext.RankedMapsWithVersionsWithSongDifficulty.Select(x => x.Id), dbContext, null, token);
 
@@ -194,12 +205,15 @@ public sealed class ScoreAddOrUpdatePipeline(
     }
 
     private static async Task<(Context[] ContextsWithPoints, RankedMapId[] RankedMapIds)> GetScoreRankingTargetsAsync(
-        AbstractScore score, long settingsVersion, ServerDbContext dbContext, IServiceScopeFactory scopeFactory,
+        AbstractScore score, GuildId? guildId, long settingsVersion, ServerDbContext dbContext,
+        IServiceScopeFactory scopeFactory,
         HybridCache cache, CancellationToken token)
     {
         var contextsWithPoints = await GetContextWithPointsForPlayerAsync(
             score.PlayerId, settingsVersion, cache, scopeFactory, token);
 
+        if (guildId.HasValue)
+            contextsWithPoints = contextsWithPoints.Where(x => x.GuildId == guildId).ToArray();
         if (contextsWithPoints.Length == 0)
             return (contextsWithPoints, []);
 
@@ -232,7 +246,7 @@ public sealed class ScoreAddOrUpdatePipeline(
                 {
                     await RankedScoreUpdateRankPipeline.LockMapsAsync([state.mapId], state.dbContext, token);
 
-                    var passChanged = await RecalculateRankedScoresAsync(
+                    var passChanged = await RecalculateLockedMapScoresAsync(
                         state.mapId, state.pointId, state.playerId, state.updateRanks,
                         state.dbContext, token);
 
@@ -246,7 +260,8 @@ public sealed class ScoreAddOrUpdatePipeline(
                 }
             }, token);
 
-    private static async Task<bool> RecalculateRankedScoresAsync(
+    /// <remarks>The caller owns the transaction and exclusive access to this map.</remarks>
+    private static async Task<bool> RecalculateLockedMapScoresAsync(
         RankedMapId mapId, Point.PointId pointId, PlayerId playerId, bool updateRanks,
         ServerDbContext dbContext, CancellationToken token)
     {
@@ -275,11 +290,7 @@ public sealed class ScoreAddOrUpdatePipeline(
             .Select(x => x.SongDifficultyId)
             .ToArray();
 
-        var scores = await dbContext.Scores
-            .Where(x =>
-                x.PlayerId == playerId
-                && ((IEnumerable<SongDifficultyId>)difficultyIds).Contains(x.SongDifficultyId))
-            .ToArrayAsync(token);
+        var scores = await GetScoresForRankingAsync(playerId, difficultyIds, [map.GuildId], dbContext, token);
 
         var existing = await dbContext.RankedScores
             .Where(x =>
@@ -301,12 +312,8 @@ public sealed class ScoreAddOrUpdatePipeline(
             if (curve is not null) curves.Add((mapId, pointId), curve);
         }
 
-        var rankingContext = new ScoreRankingContext([map], existing, [context], scores, curves);
-        var rankedScores = SetStateForBestRankedScorePerGroup(
-                IterateRankedScoresWithTransform(rankingContext, RecalculateRankedScore))
-            .ToArray();
-
-        await SaveRankedScoresAsync(rankedScores, dbContext, token);
+        var rankedScores = await RankAndSaveScoresAsync(
+            new ScoreRankingContext([map], existing, [context], scores, curves), dbContext, token);
 
         if (updateRanks)
             await RankedScoreUpdateRankPipeline.UpdateLockedMapRanksAsync([mapId], dbContext, pointId, token);
@@ -314,16 +321,20 @@ public sealed class ScoreAddOrUpdatePipeline(
         return hadAchievementPass != rankedScores.Any(x => x is PointGivingRankedScore);
     }
 
-    private static Task SaveRankedScoresAsync(
-        RankedScore[] rankedScores, ServerDbContext dbContext, CancellationToken token)
+    private static async Task<RankedScore[]> RankAndSaveScoresAsync(
+        ScoreRankingContext context, ServerDbContext dbContext, CancellationToken token)
     {
+        var rankedScores = SetStateForBestRankedScorePerGroup(RecalculateRankedScores(context))
+            .ToArray();
+
         // Raw scores are saved separately. Keep their navigation properties out of the tracked graph.
         foreach (var rankedScore in rankedScores)
             rankedScore.Score = null!;
 
         dbContext.RankedScores.UpdateRange(rankedScores);
 
-        return dbContext.SaveChangesAsync(token);
+        await dbContext.SaveChangesAsync(token);
+        return rankedScores;
     }
 
     /// <summary>
@@ -454,12 +465,11 @@ public sealed class ScoreAddOrUpdatePipeline(
         var songDifficultyIds = rankedMaps
             .SelectMany(x => x.MapVersions)
             .Select(x => x.SongDifficultyId)
-            .ToArray() as IEnumerable<SongDifficultyId>;
+            .ToArray();
 
-        // We grab all the scores that are related to the Ranked maps, not just the ranked map version.
-        var scores = await dbContext.Scores
-            .Where(x => x.PlayerId == playerId && songDifficultyIds.Contains(x.SongDifficultyId))
-            .ToArrayAsync(token);
+        // Every version can contribute the selected score for a ranked map.
+        var scores = await GetScoresForRankingAsync(playerId, songDifficultyIds,
+            rankedMaps.Select(x => x.GuildId).Distinct().ToArray(), dbContext, token);
 
         var pointIds = contextsWithPointsForPlayer
             .SelectMany(x => x.Points)
@@ -480,6 +490,15 @@ public sealed class ScoreAddOrUpdatePipeline(
         return new ScoreRankingContext(rankedMaps, rankedScores, contextsWithPointsForPlayer, scores,
             curves, previousScore);
     }
+
+    private static Task<AbstractScore[]> GetScoresForRankingAsync(
+        PlayerId playerId, IEnumerable<SongDifficultyId> difficultyIds, IEnumerable<GuildId> guildIds,
+        ServerDbContext dbContext, CancellationToken token)
+        => dbContext.Scores
+            .Where(x => x.PlayerId == playerId && difficultyIds.Contains(x.SongDifficultyId))
+            .Include(x => x.Verdicts.Where(verdict => guildIds.Contains(verdict.GuildId)))
+            .AsSingleQuery()
+            .ToArrayAsync(token);
 
     private static bool ShouldRefreshCurve(
         ScoreRankingContext context,
@@ -573,9 +592,8 @@ public sealed class ScoreAddOrUpdatePipeline(
     private static SongDifficulty? FindDifficulty(RankedMap map, SongDifficultyId difficultyId)
         => map.MapVersions.FirstOrDefault(x => x.SongDifficultyId == difficultyId)?.SongDifficulty;
 
-    private static IEnumerable<RankedScore> IterateRankedScoresWithTransform(
-        ScoreRankingContext rankingContext,
-        Func<RankedScoreTransformContext, RankedScore?, RankedScore> transform)
+    private static IEnumerable<RankedScore> RecalculateRankedScores(
+        ScoreRankingContext rankingContext)
     {
         foreach (var rankedMap in rankingContext.RankedMapsWithVersionsWithSongDifficulty)
             // Ranked-score matching doesn't include play modes, so we process each difficulty once per ranked map.
@@ -588,7 +606,8 @@ public sealed class ScoreAddOrUpdatePipeline(
                 mapVersion.SongDifficulty,
                 point,
                 score,
-                rankingContext.Curves.GetValueOrDefault((rankedMap.Id, point.Id))?.Curve
+                rankingContext.Curves.GetValueOrDefault((rankedMap.Id, point.Id))?.Curve,
+                score.Verdicts.Find(x => x.GuildId == rankedMap.GuildId)?.Decision
             );
 
             var rankedScores = rankingContext.ExistingRankedScores.Where(y =>
@@ -603,11 +622,11 @@ public sealed class ScoreAddOrUpdatePipeline(
             foreach (var rankedScore in rankedScores)
             {
                 anyRankedScores = true;
-                yield return transform(transformContext, rankedScore);
+                yield return RecalculateRankedScore(transformContext, rankedScore);
             }
 
             if (!anyRankedScores)
-                yield return transform(transformContext, null);
+                yield return RecalculateRankedScore(transformContext, null);
         }
     }
 
@@ -620,7 +639,7 @@ public sealed class ScoreAddOrUpdatePipeline(
         );
 
         var type = ScoringUtils.RecalculateRankedScoreType(
-            rankedScore,
+            context.Verdict,
             context.Score,
             context.Map.Requirements,
             context.SongDifficulty.Stats,
@@ -636,7 +655,7 @@ public sealed class ScoreAddOrUpdatePipeline(
             context.AccuracyCurve
         );
 
-        return type switch
+        RankedScore result = type switch
         {
             RankedScore.ERankedScoreType.Valid => CreateValidRankedScore(context, rankedScore, effectiveScore,
                 rawPoints),
@@ -650,6 +669,10 @@ public sealed class ScoreAddOrUpdatePipeline(
                 invalidReason),
             _ => throw new UnreachableException()
         };
+        if (rankedScore is not null && rankedScore.Type != type)
+            result.EditedAt = DateTimeOffset.UtcNow;
+
+        return result;
     }
 
     private static ValidRankedScore CreateValidRankedScore(

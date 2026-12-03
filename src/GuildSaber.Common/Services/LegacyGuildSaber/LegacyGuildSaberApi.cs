@@ -41,10 +41,13 @@ public class LegacyGuildSaberApi(HttpClient httpClient)
         public static readonly PaginatedRequestOptions<TSortBy> Default = new();
     }
 
+    private readonly record struct LeaderboardScore(EState State, int BaseScore, string UnixTimeSet);
+    private readonly record struct MapLeaderboard(LeaderboardScore? PlayerScore);
+
     private static Uri GetRankedDifficultiesUrl(int guildId, PaginatedRequestOptions<RankedMapsSortBy> requestOptions)
         => new(
-            $"{ApiLink}rankedmaps/data/all?guild-id={guildId}&page={requestOptions.Page}&countperpage={requestOptions.PageSize}" +
-            $"&sort={(int)requestOptions.SortBy}&reverse={requestOptions.Reverse}",
+            $"{ApiLink}rankedmaps/data/all?guild-id={guildId}&page={requestOptions.Page}"
+            + $"&countperpage={requestOptions.PageSize}&sort={(int)requestOptions.SortBy}&reverse={requestOptions.Reverse}",
             UriKind.Absolute
         );
 
@@ -186,21 +189,46 @@ public class LegacyGuildSaberApi(HttpClient httpClient)
         }
     }
 
-    public async Task<Result<EState>> GetRankedScoreStateAsync(
-        GuildId guildId, BeatLeaderId beatLeaderId, ScoreSaberId? scoreSaberId,
-        string? blId, int? ssId, int unmodifiedScore)
-        => await httpClient.GetAsync(
-                new Uri(
-                    $"{ApiLink}rankeddifficultyscores/state/by-identifiable-fields/{guildId}/{beatLeaderId}/{(string.IsNullOrEmpty(blId) ? "0" : blId)}/{unmodifiedScore}" +
-                    $"{(scoreSaberId.HasValue ? $"?scoresaberid={scoreSaberId.Value}" : string.Empty)}" +
-                    $"{(ssId.HasValue ? $"{(scoreSaberId.HasValue ? "&" : "?")}ssid={ssId.Value}" : string.Empty)}",
-                    UriKind.Absolute))
-            switch
-            {
-                { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                    => Failure<EState>(
-                        $"Failed to retrieve ranked score state for BeatLeaderId {beatLeaderId}, BLId {blId}, SSID {ssId}, UnmodifiedScore {unmodifiedScore}: {statusCode} {reasonPhrase}"
-                    ),
-                var response => await Try(() => response.Content.ReadFromJsonAsync<EState>(_jsonOptions))
-            };
+    public Task<Result<EState?>> GetRankedScoreStateAsync(
+        GuildId guildId, BeatLeaderId? beatLeaderId, ScoreSaberId? scoreSaberId,
+        string? blId, int? ssId, int unmodifiedScore, CancellationToken token = default)
+        => GetOptionalAsync<EState>(
+            $"{ApiLink}rankeddifficultyscores/state/by-identifiable-fields/{guildId}/{(ulong?)beatLeaderId ?? 0}/{blId ?? "0"}/{unmodifiedScore}"
+            + $"?scoresaberid={scoreSaberId}&ssid={ssId}", token);
+
+    // The state lookup only identifies a play by player, chart and score value. The leaderboard also supplies its timestamp.
+    public async Task<Result<EState?>> GetRankedScoreStateByTimeAsync(
+        GuildId guildId, BeatLeaderId? beatLeaderId, ScoreSaberId? scoreSaberId, SongHash hash, EDifficulty difficulty,
+        string gameMode, int baseScore, DateTimeOffset setAt, CancellationToken token)
+        => (await GetOptionalAsync<MapLeaderboard>(
+                $"{ApiLink}leaderboards/map/by-hash/{hash}/{(int)difficulty}/{Uri.EscapeDataString(gameMode)}"
+                + $"?guild-id={guildId}&page=1&countperpage=1&playerblid={beatLeaderId}&playerssid={scoreSaberId}",
+                token))
+            .Map(page =>
+                page?.PlayerScore is { } play
+                && play.BaseScore == baseScore
+                && long.TryParse(play.UnixTimeSet, out var timestamp)
+                && timestamp == setAt.ToUnixTimeSeconds()
+                    ? play.State
+                    : (EState?)null);
+
+    private async Task<Result<T?>> GetOptionalAsync<T>(string url, CancellationToken token) where T : struct
+    {
+        try
+        {
+            using var response = await httpClient.GetAsync(url, token);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return Success<T?>(null);
+            if (!response.IsSuccessStatusCode)
+                return Failure<T?>($"{response.StatusCode} {response.ReasonPhrase}");
+
+            return Success(await response.Content.ReadFromJsonAsync<T?>(_jsonOptions, token));
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or IOException
+                                          || exception is OperationCanceledException && !token.IsCancellationRequested)
+        {
+            token.ThrowIfCancellationRequested();
+            return Failure<T?>(exception.Message);
+        }
+    }
 }

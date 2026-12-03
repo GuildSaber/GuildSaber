@@ -14,8 +14,8 @@ using NpgsqlTypes;
 namespace GuildSaber.Database.Contexts.Server.Migrations;
 
 [DbContext(typeof(ServerDbContext))]
-[Migration("20261128215635_Initial")]
-partial class _20261128215635_Initial
+[Migration("20261203024256_Initial")]
+partial class _20261203024256_Initial
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -208,7 +208,9 @@ partial class _20261128215635_Initial
                     .HasColumnType("character varying(64)");
 
                 b.Property<bool>("SyncLegacyCheckpoints")
-                    .HasColumnType("boolean");
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
 
                 b.HasKey("Id");
 
@@ -303,7 +305,9 @@ partial class _20261128215635_Initial
                     .HasColumnType("integer");
 
                 b.Property<bool>("IsLegacyImport")
-                    .HasColumnType("boolean");
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
 
                 b.Property<int>("RequiredCount")
                     .HasColumnType("integer");
@@ -887,6 +891,30 @@ partial class _20261128215635_Initial
                 b.HasIndex("GuildId");
 
                 b.ToTable("Points");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.ScoreVerdicts.GuildScoreVerdict", b =>
+            {
+                b.Property<int>("GuildId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("ScoreId")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("DecidedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<byte>("Decision")
+                    .HasColumnType("smallint");
+
+                b.HasKey("GuildId", "ScoreId");
+
+                b.HasIndex("ScoreId");
+
+                b.ToTable("GuildScoreVerdicts", t =>
+                    {
+                        t.HasCheckConstraint("CK_GuildScoreVerdicts_Decision", "\"Decision\" IN (1, 2)");
+                    });
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Hardware.Controller", b =>
@@ -2704,6 +2732,21 @@ partial class _20261128215635_Initial
                     .IsRequired();
             });
 
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.ScoreVerdicts.GuildScoreVerdict", b =>
+            {
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Guild", null)
+                    .WithMany()
+                    .HasForeignKey("GuildId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GuildSaber.Database.Models.Server.Scores.AbstractScore", null)
+                    .WithMany("Verdicts")
+                    .HasForeignKey("ScoreId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("GuildSaber.Database.Models.Server.MapRequests.MapRequestThread", b =>
             {
                 b.HasOne("GuildSaber.Database.Models.Server.Players.Player", "Author")
@@ -3182,6 +3225,11 @@ partial class _20261128215635_Initial
                 b.Navigation("MapVersions");
 
                 b.Navigation("RankedScores");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Scores.AbstractScore", b =>
+            {
+                b.Navigation("Verdicts");
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Songs.Song", b =>

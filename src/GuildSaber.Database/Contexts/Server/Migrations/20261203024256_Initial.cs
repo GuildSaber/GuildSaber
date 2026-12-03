@@ -9,7 +9,7 @@ using NpgsqlTypes;
 namespace GuildSaber.Database.Contexts.Server.Migrations;
 
 /// <inheritdoc />
-public partial class _20261128215635_Initial : Migration
+public partial class _20261203024256_Initial : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -767,6 +767,33 @@ public partial class _20261128215635_Initial : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "GuildScoreVerdicts",
+            columns: table => new
+            {
+                GuildId = table.Column<int>(type: "integer", nullable: false),
+                ScoreId = table.Column<int>(type: "integer", nullable: false),
+                Decision = table.Column<byte>(type: "smallint", nullable: false),
+                DecidedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_GuildScoreVerdicts", x => new { x.GuildId, x.ScoreId });
+                table.CheckConstraint("CK_GuildScoreVerdicts_Decision", "\"Decision\" IN (1, 2)");
+                table.ForeignKey(
+                    name: "FK_GuildScoreVerdicts_Guilds_GuildId",
+                    column: x => x.GuildId,
+                    principalTable: "Guilds",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_GuildScoreVerdicts_Scores_ScoreId",
+                    column: x => x.ScoreId,
+                    principalTable: "Scores",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
             name: "AchievementLineCheckpoints",
             columns: table => new
             {
@@ -1488,6 +1515,11 @@ public partial class _20261128215635_Initial : Migration
             unique: true);
 
         migrationBuilder.CreateIndex(
+            name: "IX_GuildScoreVerdicts_ScoreId",
+            table: "GuildScoreVerdicts",
+            column: "ScoreId");
+
+        migrationBuilder.CreateIndex(
             name: "IX_Hmds_BeatLeaderHmdId",
             table: "Hmds",
             column: "BeatLeaderHmdId",
@@ -1909,6 +1941,9 @@ public partial class _20261128215635_Initial : Migration
 
         migrationBuilder.DropTable(
             name: "ContextProfileItems");
+
+        migrationBuilder.DropTable(
+            name: "GuildScoreVerdicts");
 
         migrationBuilder.DropTable(
             name: "LegacyAchievementLineImports");

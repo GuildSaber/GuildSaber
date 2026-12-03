@@ -221,7 +221,7 @@ public class PointCurveIntegrationTests
     }
 
     [Test]
-    public async Task Confirmation_ShouldRemainPerPointAndFollowExistingRequirementInvalidation()
+    public async Task GuildVerdict_ShouldApplyAcrossPointsAndSurviveTemporaryInvalidation()
     {
         await using var database = await PointCurveTestDatabase.CreateAsync();
 
@@ -235,8 +235,8 @@ public class PointCurveIntegrationTests
 
         await database.AddScoreAsync(1, 600);
         await scores.RecalculatePlayerScoresForMapAsync(_map, _point, new PlayerId(1), token: CancellationToken.None);
-        await database.Context.Database.ExecuteSqlRawAsync(
-            "UPDATE \"RankedScores\" SET \"Type\" = 3 WHERE \"PointId\" = 3");
+        await database.AddVerdictAsync(new ScoreId(1));
+        await scores.RecalculatePlayerScoresForMapAsync(_map, _point, new PlayerId(1));
 
         var other = new Point
         {
@@ -262,7 +262,7 @@ public class PointCurveIntegrationTests
 
         await scores.RecalculatePlayerScoresForMapAsync(_map, other.Id, new PlayerId(1), token: CancellationToken.None);
         (await database.Context.RankedScores
-            .SingleAsync(x => x.PointId == other.Id)).Should().BeOfType<PendingRankedScore>();
+            .SingleAsync(x => x.PointId == other.Id)).Should().BeOfType<AcceptedRankedScore>();
         (await database.Context.RankedScores
             .SingleAsync(x => x.PointId == _point)).Should().BeOfType<AcceptedRankedScore>();
 
@@ -276,7 +276,7 @@ public class PointCurveIntegrationTests
             .ExecuteUpdateAsync(x => x.SetProperty(m => m.Requirements.NeedFullCombo, false));
         await scores.RecalculatePlayerScoresForMapAsync(_map, _point, new PlayerId(1), token: CancellationToken.None);
         (await database.Context.RankedScores
-            .SingleAsync(x => x.PointId == _point)).Should().BeOfType<PendingRankedScore>();
+            .SingleAsync(x => x.PointId == _point)).Should().BeOfType<AcceptedRankedScore>();
     }
 
     [Test]
@@ -412,6 +412,10 @@ public class PointCurveIntegrationTests
             await scores.RecalculatePlayerScoresForMapAsync(
                 _map, _point, new PlayerId(player), token: CancellationToken.None);
         }
+
+        foreach (var id in new[] { 1, 2, 4, 5 })
+            await database.AddVerdictAsync(new ScoreId(id),
+                id == 4 ? ScoreVerdictDecision.Refused : ScoreVerdictDecision.Accepted);
 
         await database.Context.Database.ExecuteSqlRawAsync("""
                                                            UPDATE "RankedScores" SET "Type" = CASE WHEN "PlayerId" IN (1,2,5) THEN 3 WHEN "PlayerId" = 4 THEN 4 ELSE 2 END;
