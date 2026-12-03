@@ -29,9 +29,10 @@ internal sealed class PlayerCardSessionXp
 
     public PlayerCardXpChange Displayed { get; private set; }
 
-    public void Observe(ApiEnv environment, GuildSaberSnapshot snapshot)
+    public void Observe(GuildSaberServer server, GuildSaberSnapshot snapshot)
     {
-        var key = new PlayerCardXpBalanceKey(environment, snapshot.PlayerId, snapshot.CurrentContextId, null);
+        var key = new PlayerCardXpBalanceKey(server.Environment, snapshot.PlayerId, snapshot.CurrentContextId, null)
+            { CustomApiUrl = server.CustomApiUrl };
         var threshold = (snapshot.AchievementProgress.MainLine?.Next as CheckpointProgress.Visible)?.Requirement
             as RequirementProgress.XpThreshold;
         var stats = snapshot.ContextStats;
@@ -80,9 +81,19 @@ internal sealed class PlayerCardSessionXp
     {
         _balances.Clear();
         Displayed = default;
-        foreach (var entry in saved)
-            if (double.IsFinite(entry.Change))
-                _balances[entry.Balance] = (null, new PlayerCardXpChange(entry.Change, 0));
+        foreach (var (key, change) in saved)
+        {
+            if (!double.IsFinite(change)) continue;
+
+            var server = key.Environment == ApiEnv.Custom
+                ? GuildSaberServer.ParseCustom(key.CustomApiUrl)
+                : GuildSaberServer.Preset(key.Environment);
+            if (server is null) continue;
+
+            var balance = key with { CustomApiUrl = server.CustomApiUrl };
+            _balances[balance] = (null,
+                new PlayerCardXpChange(_balances.GetValueOrDefault(balance).Change.Session + change, 0));
+        }
     }
 }
 
@@ -90,6 +101,9 @@ public record struct PlayerCardXpBalanceKey(
     ApiEnv Environment,
     PlayerId PlayerId,
     ContextId ContextId,
-    CategoryId? CategoryId);
+    CategoryId? CategoryId)
+{
+    public string? CustomApiUrl { get; set; }
+}
 
 public record struct PlayerCardSavedXp(PlayerCardXpBalanceKey Balance, double Change);

@@ -12,7 +12,12 @@ namespace GuildSaber.Mod.Features.PlayerCard;
 public abstract record PlayerCardState
 {
     public sealed record Loading : PlayerCardState;
-    public sealed record Unavailable(string Reason) : PlayerCardState;
+
+    public sealed record Unavailable(string Reason) : PlayerCardState
+    {
+        internal bool CanOpenWebsite { get; init; } = true;
+    }
+
     public sealed record Ready(PlayerCardReady Data) : PlayerCardState;
     public sealed record Actions(PlayerCardActionData Data) : PlayerCardState;
 }

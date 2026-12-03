@@ -76,7 +76,8 @@ public class PlayerCardPlayTime(GuildSaberConfig config)
     {
         if (config.PlayerCard.TimerConfig.Day != GetDay(DateTime.Now)) Reset();
 
-        _sessionXp.Observe(config.ApiEnv, snapshot);
+        if (config.Server is not { } server) return;
+        _sessionXp.Observe(server, snapshot);
         config.PlayerCard.TimerConfig.SessionXp = _sessionXp.Save();
     }
 

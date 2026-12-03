@@ -45,7 +45,19 @@ public sealed class GuildSaberManager(
         _lifetime.Dispose();
     }
 
-    public Task ReInitializeAsync() => RunTransitionAsync(token => LoadInitialStateAsync(getClient(), token));
+    internal async Task SelectServerAsync(GuildSaberServer server)
+    {
+        await UnityGame.SwitchToMainThreadAsync();
+        if (_lifetime.IsCancellationRequested || config.Server == server) return;
+
+        if (server.Environment == ApiEnv.Custom) config.CustomApiUrl = server.CustomApiUrl;
+        config.ApiEnv = server.Environment;
+        await ReInitializeAsync();
+    }
+
+    public Task ReInitializeAsync() => RunTransitionAsync(token => config.Server is null
+        ? Task.FromResult<GuildSaberRuntimeState>(new Failed("Choose a valid API server in GuildSaber settings."))
+        : LoadInitialStateAsync(getClient(), token));
 
     private async Task<GuildSaberRuntimeState> LoadInitialStateAsync(GuildSaberClient client, CancellationToken token)
     {
@@ -75,7 +87,8 @@ public sealed class GuildSaberManager(
                 ? new NoGuilds()
                 : new Failed("None of the player's guilds have a selectable context.");
 
-        var selected = available.FirstOrDefault(guild => guild.Guild.Id == config.GuildId) ?? available[0];
+        var savedGuild = config.GetSavedGuild();
+        var selected = available.FirstOrDefault(guild => guild.Guild.Id == savedGuild) ?? available[0];
         return await LoadSelectionAsync(client, player, available, selected.Guild.Id, GetPreferredContext(selected),
             token);
     }

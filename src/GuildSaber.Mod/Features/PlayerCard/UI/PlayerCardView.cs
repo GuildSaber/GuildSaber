@@ -27,6 +27,7 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
     private XUIVLayout _loading = null!;
     private XUIVLayout _message = null!;
     private XUIText _messageText = null!;
+    private XUISecondaryButton _openWebsite = null!;
 
     private PlayerCardState? _pendingState;
     private PlayerCardPlayTime.TimeOnlyLite _playTime;
@@ -70,8 +71,9 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
             case PlayerCardState.Loading:
                 _screen.ScreenSize = new Vector2(50, 20);
                 break;
-            case PlayerCardState.Unavailable(var reason):
+            case PlayerCardState.Unavailable(var reason) unavailable:
                 _messageText.SetText(reason);
+                _openWebsite.SetActive(unavailable.CanOpenWebsite);
                 var messageHeight = _messageText.Element.TMProUGUI
                     .GetPreferredValues(reason, MessageWidth - 4, float.PositiveInfinity).y;
                 _messageText.Element.LElement.preferredHeight = messageHeight;
@@ -169,6 +171,7 @@ public sealed class PlayerCardView : ViewController<PlayerCardView>, IInitializa
                     }),
                 XUIHLayout.Make(
                         XUISecondaryButton.Make("Open in browser")
+                            .Bind(ref _openWebsite)
                             .SetWidth(30).SetHeight(4)
                             .OnClick(() => Send(new PlayerCardActionMessage.OpenWebsite())),
                         XUISecondaryButton.Make("Retry")

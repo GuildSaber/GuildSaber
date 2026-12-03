@@ -14,7 +14,6 @@ using GuildSaber.Mod.Features.PlayerCard.UI;
 using GuildSaber.Mod.Features.PlayerCard.UI.Components;
 using GuildSaber.Mod.Features.PlaylistDownloader.UI;
 using GuildSaber.Mod.Features.RankedMap;
-using GuildSaber.Mod.Helpers;
 using UnityEngine;
 using Zenject;
 using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementRequests;
@@ -130,7 +129,7 @@ public sealed class PlayerCardManager(
                 break;
             case GuildSaberRuntimeState.Failed(var message):
                 logger.Warn($"GuildSaber runtime error: {message}");
-                view.Render(new PlayerCardState.Unavailable(message));
+                view.Render(new PlayerCardState.Unavailable(message) { CanOpenWebsite = config.Server is not null });
                 break;
             case GuildSaberRuntimeState.Ready(var snapshot):
                 playTime.Observe(snapshot);
@@ -489,7 +488,7 @@ public sealed class PlayerCardManager(
     {
         try
         {
-            Process.Start(config.ApiEnv.ToWebsiteUri().ToString());
+            if (config.Server is { } server) Process.Start(server.WebsiteUri.AbsoluteUri);
         }
         catch (Exception exception)
         {

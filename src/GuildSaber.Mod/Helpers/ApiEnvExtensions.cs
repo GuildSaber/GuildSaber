@@ -19,7 +19,7 @@ public static class ApiEnvExtensions
         {
             ApiEnv.Prod => Constants.ProdCdnBaseUrl,
             ApiEnv.Dev => Constants.DevCdnBaseUrl,
-            ApiEnv.Local => Constants.LocalCdnBaseUrl,
+            ApiEnv.Local or ApiEnv.Custom => Constants.LocalCdnBaseUrl,
             _ => throw new ArgumentOutOfRangeException(nameof(self), self, null)
         };
 

@@ -7,7 +7,7 @@ namespace GuildSaber.Mod.Features.GuildSaber;
 public sealed class GuildSaberClientProvider(GuildSaberConfig config, Logger logger) : IDisposable
 {
     private readonly object _clientLock = new();
-    private (GuildSaberClient client, ApiEnv environment)? _clientData;
+    private (GuildSaberClient client, GuildSaberServer server)? _clientData;
 
     public void Dispose()
     {
@@ -22,18 +22,17 @@ public sealed class GuildSaberClientProvider(GuildSaberConfig config, Logger log
     {
         lock (_clientLock)
         {
-            var environment = config.ApiEnv;
-            if (_clientData?.environment == environment)
-                return _clientData.Value.client;
+            var server = config.Server ?? throw new InvalidOperationException("No valid GuildSaber server selected.");
+            if (_clientData is { } cached && cached.server == server)
+                return cached.client;
 
-            var apiUri = environment.ToApiUri();
-            var cdnUri = environment.ToCdnUri();
-            logger.Debug($"Creating GuildSaberClient for: {apiUri}, CDN: {cdnUri}");
+            var cdnUri = server.Environment.ToCdnUri();
+            logger.Debug($"Creating GuildSaberClient for: {server.ApiUri}, CDN: {cdnUri}");
 
-            var client = new GuildSaberClient(apiUri, cdnUri, authentication: null);
+            var client = new GuildSaberClient(server.ApiUri, cdnUri, authentication: null);
 
             _clientData?.client.Dispose();
-            _clientData = (client, environment);
+            _clientData = (client, server);
 
             return _clientData.Value.client;
         }

@@ -1,6 +1,4 @@
-using System;
 using BeatSaberMarkupLanguage.FloatingScreen;
-using GuildSaber.CSharpClient;
 using GuildSaber.Mod.Features.PlayerCard.Patches;
 using GuildSaber.Mod.Features.PlayerCard.UI;
 using GuildSaber.Mod.Features.PlayerCard.UI.Components;
@@ -11,7 +9,7 @@ using Zenject;
 
 namespace GuildSaber.Mod.Features.PlayerCard;
 
-public class PlayerCardInstaller(Func<GuildSaberClient> getClient, Logger logger) : Installer
+public class PlayerCardInstaller : Installer
 {
     internal class PlayerCardResourcesFactory(
         [Inject(Id = ResourceMap.DownArrow)] Texture2D downArrowTexture,
@@ -40,10 +38,6 @@ public class PlayerCardInstaller(Func<GuildSaberClient> getClient, Logger logger
 
     public override void InstallBindings()
     {
-        var client = getClient();
-        logger.Info($"Client base api uri: {client.HttpClient.BaseAddress}");
-        logger.Info($"Client user agent: {client.HttpClient.DefaultRequestHeaders.UserAgent}");
-
         Container.Bind<PlayerCardResources>().FromFactory<PlayerCardResourcesFactory>().AsSingle();
         Container.BindInterfacesAndSelfTo<PlayerCardPlayTime>().AsSingle();
         Container.Bind<FloatingScreen>()
