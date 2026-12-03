@@ -81,7 +81,7 @@ var discordBot = builder.AddDotnetProject("discord-bot", "../../src/GuildSaber.D
         options => options.ExcludeLaunchProfile = true)
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", environment)
     .WithEnvironment("AuthSettings:ApiKey", apiKey)
-    .WithReference(discordbotDb).WaitFor(migrator)
+    .WithReference(discordbotDb).WaitForCompletion(migrator)
     .WithReference(apiService).WaitFor(apiService)
     .WithParentRelationship(apiService)
     .PublishAsDockerComposeService((_, service) =>
