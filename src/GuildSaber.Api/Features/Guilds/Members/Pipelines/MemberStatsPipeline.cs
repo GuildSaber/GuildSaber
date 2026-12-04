@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Points;
@@ -12,6 +13,19 @@ public sealed class MemberStatsPipeline(
 {
     private const int PlayerBatchSize = 128;
     private const int ContextBatchSize = 128;
+
+    private const string LockMemberSql = $$"""
+                                           SELECT 1 FROM "{{nameof(ServerDbContext.ContextMembers)}}"
+                                           WHERE "{{nameof(ContextMember.GuildId)}}" = {0}
+                                             AND "{{nameof(ContextMember.ContextId)}}" = {1}
+                                             AND "{{nameof(ContextMember.PlayerId)}}" = {2}
+                                           FOR UPDATE
+                                           """;
+
+    internal static Task LockMemberAsync(
+        ServerDbContext dbContext, GuildId guildId, ContextId contextId, PlayerId playerId, CancellationToken token)
+        => dbContext.Database.ExecuteSqlAsync(
+            FormattableStringFactory.Create(LockMemberSql, guildId.Value, contextId.Value, playerId.Value), token);
 
     public async Task ExecuteAsync(
         Context context, IQueryable<PlayerId> candidates, bool refreshAchievements = true, bool refreshPoints = true,

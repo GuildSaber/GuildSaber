@@ -87,12 +87,12 @@ public class BeatLeaderScoreSyncWorker(
                         hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync, token),
                     GeneralSocketMessage<AcceptedScore>(var accepted) => await accepted.MapAsync<AcceptedScore>(
                         playerId, difficultyId,
-                        (await beatLeaderApi.GetScoreStatisticsAsync(accepted.Id)).GetValueOrDefault().Map(),
+                        await beatLeaderApi.FetchStatisticsForImportAsync(accepted.Id, logger, token),
                         hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync, token),
                     GeneralSocketMessage<RejectedScore>(var rejected) => await rejected.MapAsync<RejectedScore>(
                         playerId,
                         difficultyId,
-                        (await beatLeaderApi.GetScoreStatisticsAsync(rejected.Id)).GetValueOrDefault().Map(),
+                        await beatLeaderApi.FetchStatisticsForImportAsync(rejected.Id, logger, token),
                         hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync, token),
                     _ => throw new InvalidOperationException(
                         $"Unknown message type received from BeatLeader: {response.GetType().Name}")

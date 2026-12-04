@@ -15,6 +15,7 @@ using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using EInvalidReason = GuildSaber.Database.Models.Server.RankedScores.InvalidRankedScore.EInvalidReason;
+using StatisticsRetry = GuildSaber.Database.Models.Server.Scores.BeatLeaderScore.EStatisticsRetry;
 
 namespace GuildSaber.Api.Features.Scores.Pipelines;
 
@@ -395,7 +396,32 @@ public sealed class ScoreAddOrUpdatePipeline(
             return new ScoreUpdate(oldScore, oldScore);
 
         score.Id = oldScore.Id;
-        dbContext.BeatLeaderScores.Update(score);
+        var entry = dbContext.BeatLeaderScores.Update(score);
+        // The live worker may have stored statistics since our lookup. Leave those columns alone on a refetch.
+        if (oldScore.BeatLeaderScoreId is null || score.BeatLeaderScoreId == oldScore.BeatLeaderScoreId)
+        {
+            if (score.Statistics is null)
+                entry.ComplexProperty(x => x.Statistics).IsModified = false;
+
+            // Only the repair job can acknowledge outstanding ranking work for this play.
+            if (oldScore.StatisticsRetry == StatisticsRetry.Download && score.Statistics is not null)
+            {
+                score.StatisticsRetry = StatisticsRetry.Recalculate;
+            }
+            else if (score.StatisticsRetry is null || oldScore.StatisticsRetry is not null)
+            {
+                entry.Property(x => x.StatisticsRetry).IsModified = false;
+                if (oldScore.StatisticsRetry == StatisticsRetry.Download && score.StatisticsRetry is null)
+                    // A confirmed 404 finishes the download. A repair that already advanced to ranking still owns its work.
+                    await dbContext.BeatLeaderScores
+                        .Where(x => x.Id == score.Id
+                                    && x.BeatLeaderScoreId == score.BeatLeaderScoreId
+                                    && x.StatisticsRetry == StatisticsRetry.Download)
+                        .ExecuteUpdateAsync(
+                            setters => setters.SetProperty(x => x.StatisticsRetry, (StatisticsRetry?)null), token);
+            }
+        }
+
         await dbContext.SaveChangesAsync(token);
 
         return new ScoreUpdate(score, oldScore);

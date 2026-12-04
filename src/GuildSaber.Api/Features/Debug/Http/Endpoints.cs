@@ -190,30 +190,41 @@ public class DebugEndpoints : IEndpoints
             var logger = scope.ServiceProvider.GetRequiredService<ILogger<DebugEndpoints>>();
             await using var dbContext = scope.ServiceProvider.GetRequiredService<ServerDbContext>();
 
-            await foreach (var player in dbContext.Players
-                               .Where(x => x.Id >= (fromPlayerId ?? 0))
-                               .Select(x => new
-                               {
-                                   x.Id, BeatLeaderId = x.LinkedAccounts.BeatLeaderId(), x.LinkedAccounts.ScoreSaberId
-                               })
-                               .AsAsyncEnumerable()
-                               .WithCancellation(token))
+            if (await dbContext.Players.MaxAsync(x => (PlayerId?)x.Id, token) is not { } lastPlayerId)
+                return;
+
+            var candidates = dbContext.Players.Where(x => x.Id >= (fromPlayerId ?? 0) && x.Id <= lastPlayerId);
+            var remaining = candidates;
+            while (true)
             {
-                // There were weird issues, so maybe creating a pipeline per player will help.
-                await using var playerScope = scope.ServiceProvider.CreateAsyncScope();
-                var pipeline = playerScope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>();
+                var players = await remaining
+                    .OrderBy(x => x.Id)
+                    .Select(x => new
+                        { x.Id, BeatLeaderId = x.LinkedAccounts.BeatLeaderId(), x.LinkedAccounts.ScoreSaberId })
+                    .Take(128)
+                    .ToArrayAsync(token);
 
-                try
-                {
-                    await pipeline.ImportBeatLeaderScoresAsync(player.Id, player.BeatLeaderId, token);
+                if (players.Length == 0) break;
 
-                    if (player.ScoreSaberId is { } scoreSaberId)
-                        await pipeline.ImportScoreSaberScoresAsync(player.Id, scoreSaberId, token);
-                }
-                catch (Exception e)
+                foreach (var player in players)
                 {
-                    logger.LogError(e, "Error refetching scores from BL and SS for player {PlayerId}", player.Id);
+                    await using var playerScope = scope.ServiceProvider.CreateAsyncScope();
+                    var pipeline = playerScope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>();
+                    try
+                    {
+                        await pipeline.ImportBeatLeaderScoresAsync(player.Id, player.BeatLeaderId, token);
+
+                        if (player.ScoreSaberId is { } scoreSaberId)
+                            await pipeline.ImportScoreSaberScoresAsync(player.Id, scoreSaberId, token);
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException || !token.IsCancellationRequested)
+                    {
+                        logger.LogError(e, "Error refetching scores from BL and SS for player {PlayerId}", player.Id);
+                    }
                 }
+
+                var after = players[^1].Id;
+                remaining = candidates.Where(x => x.Id > after);
             }
         });
 

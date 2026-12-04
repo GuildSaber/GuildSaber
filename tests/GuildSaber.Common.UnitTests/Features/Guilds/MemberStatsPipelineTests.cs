@@ -1,14 +1,18 @@
 using System.Data.Common;
+using System.Net;
 using AwesomeAssertions;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.Guilds.ScoreVerdicts;
 using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.RankedMaps.Pipelines;
+using GuildSaber.Api.Features.Scores.Jobs;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Features.Scores.Services;
 using GuildSaber.Api.Queuing;
+using GuildSaber.Common.Result;
 using GuildSaber.Common.Services.BeatLeader;
+using GuildSaber.Common.Services.BeatLeader.Models.Responses;
 using GuildSaber.Common.Services.BeatLeader.Models.StrongTypes;
 using GuildSaber.Common.Services.ScoreSaber;
 using GuildSaber.Common.Services.ScoreSaber.Models.StrongTypes;
@@ -32,6 +36,7 @@ using Npgsql;
 using Color = System.Drawing.Color;
 using Context = GuildSaber.Database.Models.Server.Guilds.Context;
 using SongDifficultyId = GuildSaber.Database.Models.Server.Songs.SongDifficulties.SongDifficulty.SongDifficultyId;
+using StatisticsRetry = GuildSaber.Database.Models.Server.Scores.BeatLeaderScore.EStatisticsRetry;
 
 namespace GuildSaber.Common.UnitTests.Features.Guilds;
 
@@ -52,18 +57,25 @@ public class MemberStatsPipelineTests
 
     private sealed class StatsQueries : DbCommandInterceptor
     {
-        public int CategoryReads { get; private set; }
+        public int PointStatUpdates { get; private set; }
         public int AchievementReads { get; private set; }
 
-        public void Reset() => (CategoryReads, AchievementReads) = (0, 0);
+        public void Reset() => (PointStatUpdates, AchievementReads) = (0, 0);
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("MERGE INTO \"MemberPointStats\"", StringComparison.Ordinal))
+                PointStatUpdates++;
+
+            return ValueTask.FromResult(result);
+        }
 
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("FROM \"Categories\"", StringComparison.Ordinal))
-                CategoryReads++;
-
             if (command.CommandText.Contains("FROM \"Achievements\"", StringComparison.Ordinal))
                 AchievementReads++;
 
@@ -101,7 +113,56 @@ public class MemberStatsPipelineTests
         }
     }
 
-    private static ServiceProvider Services(PointCurveTestDatabase database, StatsQueries queries)
+    private sealed class PauseBeforeMapLock(TaskCompletionSource reached, Task resume) : DbCommandInterceptor
+    {
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("pg_advisory_xact_lock", StringComparison.Ordinal))
+            {
+                reached.TrySetResult();
+                await resume.WaitAsync(cancellationToken);
+            }
+
+            return result;
+        }
+    }
+
+    private sealed class ScoreHandler(Func<Uri, CancellationToken, Task<HttpResponseMessage>> respond)
+        : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+            => respond(request.RequestUri!, token);
+    }
+
+    private static HttpResponseMessage ScoreStatisticsResponse() => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent("""
+                                    {
+                                      "winTracker": {
+                                        "won": true, "endTime": 1, "nbOfPause": 0, "totalPauseDuration": 0,
+                                        "jumpDistance": 1, "averageHeight": 1, "averageHeadPosition": null,
+                                        "totalScore": 800, "maxScore": 1000
+                                      },
+                                      "hitTracker": {
+                                        "maxStreak": null, "leftTiming": 0, "rightTiming": 0, "leftMiss": 0,
+                                        "rightMiss": 0, "leftBadCuts": 0, "rightBadCuts": 0, "leftBombs": 0,
+                                        "rightBombs": 0
+                                      },
+                                      "accuracyTracker": {
+                                        "accRight": 0, "accLeft": 0, "leftPreswing": 0, "rightPreswing": 0,
+                                        "leftPostSwing": 0, "rightPostSwing": 0, "leftTimeDependence": 0,
+                                        "rightTimeDependence": 0, "leftAverageCut": [], "rightAverageCut": [],
+                                        "gridAcc": [], "fcAcc": 0
+                                      },
+                                      "scoreGraphTracker": {"graph":[]}
+                                    }
+                                    """)
+    };
+
+    private static ServiceProvider Services(PointCurveTestDatabase database, DbCommandInterceptor queries,
+                                            HttpClient? client = null)
         => new ServiceCollection()
             .AddLogging()
             .AddHybridCache()
@@ -110,7 +171,7 @@ public class MemberStatsPipelineTests
             .AddSingleton<IBackgroundTaskQueue>(new BackgroundTaskQueue(16))
             .AddScoped<ScoreVerdictService>()
             .AddSingleton<IHeavyBackgroundTaskQueue>(new UnusedQueue())
-            .AddSingleton(_ => new HttpClient())
+            .AddSingleton(_ => client ?? new HttpClient())
             .AddTransient<BeatLeaderApi>()
             .AddTransient<ScoreSaberApi>()
             .AddScoped(_ => database.CreateContext(queries))
@@ -118,6 +179,7 @@ public class MemberStatsPipelineTests
             .AddScoped<ControllerResolverService>()
             .AddScoped<PointCurveService>()
             .AddTransient<ScoreAddOrUpdatePipeline>()
+            .AddTransient<RetryBeatLeaderScoreStatisticsJob>()
             .AddTransient<PlayerScoresPipeline>()
             .AddTransient<MapPointCurvePipeline>()
             .AddTransient<MemberStatsPipeline>()
@@ -426,8 +488,8 @@ public class MemberStatsPipelineTests
             .ExecuteAsync(_map, addedVersion ? [new SongDifficultyId(1)] : [], CancellationToken.None,
                 fetchLeaderboardScores: fetchLeaderboardScores);
 
-        // Each member refresh reads categories once and achievements once for this point.
-        queries.CategoryReads.Should().Be(2);
+        // Each member refresh updates all categories in one statement and reads achievements once.
+        queries.PointStatUpdates.Should().Be(2);
         queries.AchievementReads.Should().Be(2);
 
         var stats = await database.Context.MemberPointStats
@@ -438,6 +500,41 @@ public class MemberStatsPipelineTests
         stats[0].Points.Should().Be(115);
         stats[1].Points.Should().Be(120);
         stats.Should().OnlyContain(x => x.PassCount == 1);
+    }
+
+    [Test]
+    public async Task PointRefresh_ShouldCountASharedPassOnceOverallAndOnceInEachMatchingCategory()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        await database.AddScoreAsync(1, 800);
+        var db = database.Context;
+        var context = await db.Contexts.Include(x => x.Points).SingleAsync();
+        var map = await db.RankedMaps.AsTracking().Include(x => x.Categories).SingleAsync();
+        var categories = new[] { "Jumps", "Tech", "Streams" }.Select(name => new Category
+        {
+            GuildId = context.GuildId, ContextId = context.Id, Info = CategoryInfo.TryCreate(name, name).Value
+        }).ToArray();
+        db.Categories.AddRange(categories);
+        map.Categories.Add(categories[0]);
+        map.Categories.Add(categories[1]);
+        await db.SaveChangesAsync();
+
+        await using var provider = Services(database, new StatsQueries());
+        await using var first = provider.CreateAsyncScope();
+        await using var second = provider.CreateAsyncScope();
+        var playerId = new PlayerId(1);
+        await first.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>()
+            .RecalculatePlayerScoresForMapAsync(map.Id, _point, playerId);
+        await Task.WhenAll(
+            first.ServiceProvider.GetRequiredService<MemberPointStatsPipeline>().ExecuteAsync(playerId, context),
+            second.ServiceProvider.GetRequiredService<MemberPointStatsPipeline>().ExecuteAsync(playerId, context));
+
+        var stats = await db.MemberPointStats.ToArrayAsync();
+        stats.Should().HaveCount(4);
+        stats.Where(x => x.CategoryId != categories[2].Id)
+            .Select(x => (x.PassCount, x.Points))
+            .Should().HaveCount(3).And.AllBeEquivalentTo((1, 120f));
+        stats.Should().ContainSingle(x => x.CategoryId == categories[2].Id && x.PassCount == 0 && x.Points == 0);
     }
 
     [Test]
@@ -470,7 +567,7 @@ public class MemberStatsPipelineTests
         await scope.ServiceProvider.GetRequiredService<MemberStatsPipeline>()
             .RecalculateForPointAsync(_point, CancellationToken.None);
 
-        queries.CategoryReads.Should().Be(1);
+        queries.PointStatUpdates.Should().Be(1);
         queries.AchievementReads.Should().Be(1);
 
         var stats = await database.Context.MemberPointStats.SingleAsync();
@@ -522,6 +619,222 @@ public class MemberStatsPipelineTests
         }
 
         (await database.Context.MemberAchievementStats.SingleAsync(token)).IsEarned.Should().BeTrue();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task PlayerImport_ShouldKeepOrderedScoresAndTotalsWhenALaterPageFails(bool failNextPage)
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var stored = await database.AddScoreAsync(101, 600, isWin: true);
+        await database.Context.BeatLeaderScores.Where(x => x.Id == stored.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.StatisticsRetry,
+                failNextPage ? StatisticsRetry.RebuildMapRankings : StatisticsRetry.Download));
+        var leaderboardId = BLLeaderboardId.TryCreate("test").Value;
+        await database.Context.SongDifficulties.ExecuteUpdateAsync(setters =>
+            setters.SetProperty(x => x.BLLeaderboardId, leaderboardId));
+
+        var player = BeatLeaderId.TryParse("76561198126131670").Value;
+        var lastDownloadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lastPageStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var overlappedPages = false;
+        var repeatedRequests = 0;
+        var pages = 0;
+        using var http = new HttpClient(new ScoreHandler(async (uri, token) =>
+        {
+            if (uri.Host == "cdn.scorestats.beatleader.com")
+            {
+                if (uri.AbsolutePath == "/102.json")
+                {
+                    lastDownloadStarted.TrySetResult();
+                    await lastPageStarted.Task.WaitAsync(TimeSpan.FromSeconds(30), token);
+                    return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+                }
+
+                if (++repeatedRequests == 1)
+                {
+                    await lastDownloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(30), token);
+                    overlappedPages = true;
+                }
+                else if (repeatedRequests == 2)
+                {
+                    throw new HttpRequestException("CDN disconnected");
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            if (++pages == 3)
+            {
+                lastPageStarted.TrySetResult();
+                if (failNextPage) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    metadata = new { itemsPerPage = 100, page = pages, total = 3 },
+                    data = pages switch
+                    {
+                        1 => new[] { Score(101, 600, 1) },
+                        2 => [Score(101, 600, 2), Score(102, 700, 3)],
+                        _ => []
+                    }
+                })
+            };
+        }));
+        http.BaseAddress = new Uri("https://beatleader.test/");
+
+        await using var provider = Services(database, new StatsQueries(), http);
+        await using var scope = provider.CreateAsyncScope();
+        var token = CancellationToken.None;
+        var pipeline = scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>();
+        if (failNextPage)
+            await pipeline.Invoking(x => x.ImportBeatLeaderScoresAsync(stored.PlayerId, player, token))
+                .Should().ThrowAsync<RustExtensions.ErrorException>()
+                .WithMessage("*page 3*");
+        else
+            await pipeline.ImportBeatLeaderScoresAsync(stored.PlayerId, player, token);
+
+        pages.Should().Be(3);
+        overlappedPages.Should().BeTrue();
+        repeatedRequests.Should().Be(3);
+        (await database.Context.BeatLeaderScores.CountAsync(token)).Should().Be(2);
+        var updated = await database.Context.BeatLeaderScores.SingleAsync(x => x.Id == stored.Id, token);
+        updated.MaxCombo.Should().Be(2);
+        updated.Statistics.Should().BeEquivalentTo(stored.Statistics);
+        updated.StatisticsRetry.Should().Be(failNextPage ? StatisticsRetry.RebuildMapRankings : null);
+        (await database.Context.BeatLeaderScores.SingleAsync(x => x.StatisticsRetry == StatisticsRetry.Download, token))
+            .BeatLeaderScoreId.Should().Be(BeatLeaderScoreId.TryCreate(102).Value);
+        (await database.Context.MemberPointStats.SingleAsync(token)).PassCount.Should().Be(1);
+
+        ScoreResponse Score(int id, int baseScore, int maxCombo) => new()
+        {
+            Id = BeatLeaderScoreId.TryCreate(id).Value, PlayerId = player, LeaderboardId = leaderboardId,
+            BaseScore = baseScore, ModifiedScore = baseScore, MaxCombo = maxCombo,
+            TimeSet = stored.SetAt.ToUnixTimeSeconds().ToString(), TimePost = 0,
+            Accuracy = 0.6f, MaxStreak = null, Rank = 1, Country = "", Replay = "", Modifiers = "",
+            BadCuts = 0, MissedNotes = 0, BombCuts = 0, WallsHit = 0, Pauses = 0, FullCombo = false,
+            Platform = "", Hmd = default, Controller = default, FcAccuracy = 0, Player = null, Pp = 0,
+            BonusPp = 0, PassPP = 0, AccPP = 0, TechPP = 0, FcPp = 0, Weight = 0, ReplaysWatched = 0,
+            PlayCount = 1, LastTryTime = 0, ScoreImprovement = null, Offsets = new ReplayOffsets
+            {
+                Id = 0, Frames = 0, Notes = 0, Walls = 0, Heights = 0, Pauses = 0, SaberOffsets = 0, CustomData = 0
+            }
+        };
+    }
+
+    [Test]
+    public async Task StatisticsRetry_ShouldRestoreAPauseLimitedPassAndLeaveOnlyFailedDownloadsPending()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        await database.AddScoreAsync(101, 600);
+        await database.AddScoreAsync(102, 700);
+        await database.AddScoreAsync(103, 800);
+        await database.AddScoreAsync(104, 900);
+        await database.AddScoreAsync(105, 750);
+        var db = database.Context;
+        await db.RankedMaps.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.Requirements.MaxPauseDurationSec, 1f));
+        await db.BeatLeaderScores.Where(x => x.Id != new ScoreId(104))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.StatisticsRetry, StatisticsRetry.Download));
+
+        var requests = new List<string>();
+        using var http = new HttpClient(new ScoreHandler((uri, _) =>
+        {
+            requests.Add(uri.AbsolutePath);
+            return Task.FromResult(uri.AbsolutePath switch
+            {
+                "/101.json" => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+                "/102.json" => new HttpResponseMessage(HttpStatusCode.NotFound),
+                "/103.json" or "/105.json" => ScoreStatisticsResponse(),
+                _ => throw new InvalidOperationException(uri.AbsolutePath)
+            });
+        }));
+
+        var queries = new StatsQueries();
+        await using var provider = Services(database, queries, http);
+        await using var scope = provider.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<RetryBeatLeaderScoreStatisticsJob>()
+            .DoWorkAsync(CancellationToken.None);
+
+        requests.Should().Equal("/101.json", "/102.json", "/103.json", "/105.json");
+        queries.PointStatUpdates.Should().Be(1);
+        queries.AchievementReads.Should().Be(1);
+        (await db.BeatLeaderScores.Where(x => x.StatisticsRetry.HasValue).Select(x => x.Id).ToArrayAsync())
+            .Should().Equal(new ScoreId(101));
+        (await db.BeatLeaderScores.SingleAsync(x => x.Id == new ScoreId(103))).Statistics!
+            .WinTracker.PauseStatistics!.TotalPauseDuration.Should().Be(0);
+        (await db.PointGivingRankedScores.SingleAsync(x => x.IsSelected)).ScoreId.Should().Be(new ScoreId(103));
+        (await db.MemberPointStats.SingleAsync()).PassCount.Should().Be(1);
+    }
+
+    [Test]
+    public async Task StatisticsRetry_ShouldFinishRerankingOtherPlayersAfterTheBenchmarkWasSaved()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        await database.AddPlayerAsync(2);
+        var db = database.Context;
+        await db.Database.ExecuteSqlRawAsync("""
+                                             UPDATE "Points"
+                                             SET "CurveSettings_MapCurvePolicy" = 2,
+                                                 "CurveSettings_RunnerUpRewardFractions" = ARRAY[0.8]::double precision[]
+                                             """);
+        var runnerUp = await database.AddScoreAsync(102, 600, playerId: 2, isWin: true);
+        using var http = new HttpClient(new ScoreHandler((_, _) => Task.FromResult(ScoreStatisticsResponse())));
+        var queries = new StatsQueries();
+        await using var provider = Services(database, queries, http);
+        await using var scope = provider.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<MapPointCurvePipeline>()
+            .ExecuteAsync(_map, _point, regenerate: true);
+
+        var leader = await database.AddScoreAsync(103, 900);
+        var leaderScore = db.BeatLeaderScores.Where(x => x.Id == leader.Id);
+        await leaderScore.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.StatisticsRetry, StatisticsRetry.Download));
+        var runnerUpStats = db.MemberPointStats.Where(x => x.PlayerId == runnerUp.PlayerId && x.CategoryId == null);
+        (await runnerUpStats.SingleAsync()).Points.Should().Be(125);
+
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var firstProvider = Services(database, new PauseBeforeMapLock(reached, resume.Task), http);
+        await using var firstScope = firstProvider.CreateAsyncScope();
+        var firstRepair = firstScope.ServiceProvider.GetRequiredService<RetryBeatLeaderScoreStatisticsJob>()
+            .DoWorkAsync(CancellationToken.None);
+        try
+        {
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            // Fail the other worker after it publishes the new benchmark but before it can update the runner-up.
+            await db.Database.ExecuteSqlRawAsync("""
+                                                 ALTER TABLE "RankedScores" ADD CONSTRAINT stop_runner_up CHECK ("PlayerId" <> 2 OR "RawPoints" <> 120)
+                                                 """);
+            await scope.ServiceProvider.GetRequiredService<RetryBeatLeaderScoreStatisticsJob>()
+                .DoWorkAsync(CancellationToken.None);
+            (await db.RankedMapPointCurves.SingleAsync()).BenchmarkAccuracies.Should().Contain(0.9d);
+            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "RankedScores" DROP CONSTRAINT stop_runner_up""");
+        }
+        finally
+        {
+            resume.TrySetResult();
+            await firstRepair;
+        }
+
+        (await leaderScore.SingleAsync()).StatisticsRetry.Should().Be(StatisticsRetry.RebuildMapRankings);
+        (await runnerUpStats.SingleAsync()).Points.Should().Be(125);
+        queries.Reset();
+        await using var retry = provider.CreateAsyncScope();
+        await retry.ServiceProvider.GetRequiredService<RetryBeatLeaderScoreStatisticsJob>()
+            .DoWorkAsync(CancellationToken.None);
+
+        ((float)(await db.PointGivingRankedScores.SingleAsync(x => x.PlayerId == runnerUp.PlayerId && x.IsSelected))
+                .RawPoints)
+            .Should().Be(120);
+        (await runnerUpStats.SingleAsync()).Points.Should().Be(120);
+        queries.PointStatUpdates.Should().Be(2);
+        queries.AchievementReads.Should().Be(2);
+        (await db.BeatLeaderScores.AnyAsync(x => x.StatisticsRetry.HasValue)).Should().BeFalse();
     }
 
     [Test]

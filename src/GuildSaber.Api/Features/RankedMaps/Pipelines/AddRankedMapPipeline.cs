@@ -72,11 +72,8 @@ public class AddRankedMapPipeline(
                 if (!(await BeatLeaderScoreSyncWorker.GetPlayerIdAsync(score.PlayerId, dbContext, token))
                     .TryGetValue(out var playerId)) continue;
 
-                var scoreStats = (await beatLeaderApi.GetScoreStatisticsAsync(score.Id))
-                    .GetValueOrDefault()
-                    .Map();
-
-                var abstractScore = await score.MapAsync(playerId, songDifficulty.Id, scoreStats,
+                var abstractScore = await score.MapAsync(playerId, songDifficulty.Id,
+                    await beatLeaderApi.FetchStatisticsForImportAsync(score.Id, logger, token),
                     hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync, token);
 
                 await scoreAddOrUpdatePipeline.ExecuteAsync(abstractScore, token: token);

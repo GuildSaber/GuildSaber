@@ -14,8 +14,8 @@ using NpgsqlTypes;
 namespace GuildSaber.Database.Contexts.Server.Migrations;
 
 [DbContext(typeof(ServerDbContext))]
-[Migration("20261203024256_Initial")]
-partial class _20261203024256_Initial
+[Migration("20261203235344_Initial")]
+partial class _20261203235344_Initial
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -2201,6 +2201,12 @@ partial class _20261203024256_Initial
 
                 b.Property<int?>("BeatLeaderScoreId")
                     .HasColumnType("integer");
+
+                b.Property<byte?>("StatisticsRetry")
+                    .HasColumnType("smallint");
+
+                b.HasIndex("Id")
+                    .HasFilter("\"StatisticsRetry\" IS NOT NULL");
 
                 b.HasDiscriminator().HasValue((byte)1);
             });

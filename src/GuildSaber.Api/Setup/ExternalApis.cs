@@ -1,3 +1,4 @@
+using System.Net;
 using Amazon.Runtime;
 using Amazon.S3;
 using GuildSaber.Common.Services.BeatLeader;
@@ -18,7 +19,11 @@ public static class ExternalApisSetup
             {
                 client.BaseAddress = new Uri("https+http://beatleader-api");
                 client.DefaultRequestHeaders.Add("User-Agent", "GuildSaber");
-            }).UseSocketsHttpHandler((handler, _) => handler.PooledConnectionLifetime = TimeSpan.FromMinutes(5))
+            }).UseSocketsHttpHandler((handler, _) =>
+            {
+                handler.PooledConnectionLifetime = TimeSpan.FromMinutes(5);
+                handler.AutomaticDecompression = DecompressionMethods.All;
+            })
             .SetHandlerLifetime(Timeout.InfiniteTimeSpan)
             // Remove the resilience handlers because some the timeout policies interfere with endpoints returning 500s on purpose.
             .RemoveAllResilienceHandlers();

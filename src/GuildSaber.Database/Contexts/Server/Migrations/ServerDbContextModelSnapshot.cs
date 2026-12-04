@@ -18,7 +18,7 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203024256_Initial";
+    public override string LastMigrationId => "20261203235344_Initial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2203,6 +2203,12 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int?>("BeatLeaderScoreId")
                     .HasColumnType("integer");
+
+                b.Property<byte?>("StatisticsRetry")
+                    .HasColumnType("smallint");
+
+                b.HasIndex("Id")
+                    .HasFilter("\"StatisticsRetry\" IS NOT NULL");
 
                 b.HasDiscriminator().HasValue((byte)1);
             });

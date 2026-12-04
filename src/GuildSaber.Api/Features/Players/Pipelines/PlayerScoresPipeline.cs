@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.Scores.Pipelines;
@@ -28,6 +29,12 @@ public sealed class PlayerScoresPipeline(
     ILogger<PlayerScoresPipeline> logger)
 {
     private const int ScoreBatchSize = 128;
+    private const int MaxConcurrentStatisticsRequests = 10;
+
+    private readonly record struct BeatLeaderScoreWithStatistics(
+        ScoreResponse Score,
+        SongDifficultyId DifficultyId,
+        Result<ScoreStatistics?> Statistics);
 
     public async Task RecalculatePlayerScoresAsync(PlayerId playerId, CancellationToken token)
     {
@@ -70,22 +77,61 @@ public sealed class PlayerScoresPipeline(
         var memberships = await dbContext.ContextMembers.Where(x => x.PlayerId == playerId)
             .Select(x => new { x.GuildId, x.ContextId }).ToArrayAsync(token);
         foreach (var membership in memberships)
-            await memberAchievementStatsPipeline.ExecuteAsync(playerId, membership.GuildId, membership.ContextId, token);
+            await memberAchievementStatsPipeline.ExecuteAsync(playerId, membership.GuildId, membership.ContextId,
+                token);
 
         if (logger.IsEnabled(LogLevel.Information))
             logger.LogInformation("Completed recalculating {count} scores for player {PlayerId}", count, playerId);
     }
 
-    /// <remarks>
-    /// All player scores end up being imported/updated via the ScoreAddOrUpdatePipeline.
-    /// Not just scores of maps that are already in the db, all of them.
-    /// </remarks>
+    /// <summary>Imports BeatLeader scores for known song difficulties through the normal ranking pipeline.</summary>
     public async Task ImportBeatLeaderScoresAsync(PlayerId playerId, BeatLeaderId beatLeaderId, CancellationToken token)
     {
         if (logger.IsEnabled(LogLevel.Information))
             logger.LogInformation("Importing BeatLeader scores for player {PlayerId}", playerId);
 
-        var initialRequest = new BeatLeaderApi.PaginatedRequestOptions<ScoresSortBy>
+        var count = 0;
+        var contextsWithPoints = new Dictionary<ContextId, Context>();
+
+        try
+        {
+            await foreach (var match in FetchBeatLeaderScoreStatisticsAsync(beatLeaderId, token))
+            {
+                var score = await match.Score.MapAsync(playerId, match.DifficultyId, match.Statistics,
+                    hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync, token);
+                var pipelineResult = await addOrUpdatePipeline.ExecuteAsync(score, token: token);
+
+                count++;
+                foreach (var context in pipelineResult.ImpactedContextsWithPoints)
+                    contextsWithPoints.TryAdd(context.Id, context);
+            }
+        }
+        catch (ErrorException)
+        {
+            // Earlier scores are already ranked even if a later download failed.
+            await RefreshMemberStatsAsync();
+            throw;
+        }
+
+        await RefreshMemberStatsAsync();
+        if (logger.IsEnabled(LogLevel.Information))
+            logger.LogInformation("Completed importing {count} BeatLeader scores for player {PlayerId}", count,
+                playerId);
+
+        async Task RefreshMemberStatsAsync()
+        {
+            foreach (var context in contextsWithPoints.Values)
+            {
+                await memberPointStatsPipeline.ExecuteAsync(playerId, context, token);
+                await memberAchievementStatsPipeline.ExecuteAsync(playerId, context.GuildId, context.Id, token);
+            }
+        }
+    }
+
+    private async IAsyncEnumerable<BeatLeaderScoreWithStatistics> FetchBeatLeaderScoreStatisticsAsync(
+        BeatLeaderId beatLeaderId, [EnumeratorCancellation] CancellationToken token)
+    {
+        var request = new BeatLeaderApi.PaginatedRequestOptions<ScoresSortBy>
         {
             Page = 1,
             PageSize = 100,
@@ -94,54 +140,73 @@ public sealed class PlayerScoresPipeline(
             Order = Order.Asc
         };
 
-        var count = 0;
-        var contextsWithPoints = new Dictionary<ContextId, Context>();
+        using var downloads = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var pending = new List<(SongDifficultyId DifficultyId, Task<BeatLeaderScoreWithStatistics> Download)>(
+            MaxConcurrentStatisticsRequests);
 
-        const int parallelizedChunkSize = 30;
-        var chunkedScoresToProcess = new List<(ScoreResponse, SongDifficultyId)>(parallelizedChunkSize);
-
-        var toBeatLeaderScoreAsync = async (ScoreResponse score, SongDifficultyId songDifficultyId) =>
-            await score.MapAsync(playerId, songDifficultyId, (await beatLeaderApi.GetScoreStatisticsAsync(score.Id))
-                .GetValueOrDefault().Map(), hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync,
-                token);
-
-        // Unwrap the result to kill the current Task if there's an error.
-        await foreach (var scoreResponses in beatLeaderApi.GetPlayerScoresAsyncEnumerable(beatLeaderId, initialRequest)
-                           .SelectMany(x => x.Unwrap() ?? [])
-                           .Chunk(parallelizedChunkSize)
-                           .WithCancellation(token))
+        try
         {
-            chunkedScoresToProcess.Clear();
-            foreach (var scoreResponse in scoreResponses)
+            string? pageError = null;
+            await foreach (var page in beatLeaderApi.GetPlayerScoresAsyncEnumerable(beatLeaderId, request, token))
             {
-                if (!(await GetSongDifficultyIdAsync(scoreResponse.LeaderboardId, dbContext, token))
-                    .TryGetValue(out var difficultyId)) continue;
+                if (!page.TryGetValue(out var scores, out var error))
+                {
+                    pageError = error;
+                    break;
+                }
 
-                chunkedScoresToProcess.Add((scoreResponse, difficultyId));
+                if (scores is not { Length: > 0 }) break;
+
+                var leaderboardIds = scores.Select(score => score.LeaderboardId).ToArray();
+                var difficulties = await dbContext.SongDifficulties
+                    .Where(x => x.BLLeaderboardId.HasValue
+                                && ((IEnumerable<BLLeaderboardId>)leaderboardIds).Contains(x.BLLeaderboardId.Value))
+                    .GroupBy(x => x.BLLeaderboardId!.Value)
+                    .Select(group => new { LeaderboardId = group.Key, DifficultyId = group.Min(x => x.Id) })
+                    .ToDictionaryAsync(x => x.LeaderboardId, x => x.DifficultyId, token);
+
+                foreach (var score in scores)
+                {
+                    if (!difficulties.TryGetValue(score.LeaderboardId, out var difficultyId))
+                        continue;
+
+                    pending.Add((difficultyId, FetchStatisticsAsync(score, difficultyId, downloads.Token)));
+                    if (pending.Count == MaxConcurrentStatisticsRequests)
+                        yield return await TakeNextAsync();
+                }
+
+                while (pending.DistinctBy(x => x.DifficultyId).Any(x => x.Download.IsCompleted))
+                    yield return await TakeNextAsync();
             }
 
-            var scores = await Task.WhenAll(chunkedScoresToProcess
-                .Select(x => toBeatLeaderScoreAsync(x.Item1, x.Item2)));
+            while (pending.Count > 0)
+                yield return await TakeNextAsync();
 
-            foreach (var score in scores)
+            if (pageError is not null) throw new ErrorException(pageError);
+        }
+        finally
+        {
+            if (pending.Count > 0)
             {
-                var pipelineResult = await addOrUpdatePipeline.ExecuteAsync(score, token: token);
-
-                count++;
-                foreach (var context in pipelineResult.ImpactedContextsWithPoints)
-                    contextsWithPoints.TryAdd(context.Id, context);
+                await downloads.CancelAsync();
+                // Observe outstanding requests without replacing the failure that stopped the import.
+                await Task.WhenAll(pending.Select(x => (Task)x.Download))
+                    .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
 
-        foreach (var tuple in contextsWithPoints)
-        {
-            await memberPointStatsPipeline.ExecuteAsync(playerId, tuple.Value, token);
-            await memberAchievementStatsPipeline.ExecuteAsync(playerId, tuple.Value.GuildId, tuple.Key, token);
-        }
+        async Task<BeatLeaderScoreWithStatistics> FetchStatisticsAsync(
+            ScoreResponse score, SongDifficultyId difficultyId, CancellationToken downloadToken)
+            => new(score, difficultyId,
+                await beatLeaderApi.FetchStatisticsForImportAsync(score.Id, logger, downloadToken));
 
-        if (logger.IsEnabled(LogLevel.Information))
-            logger.LogInformation("Completed importing {count} BeatLeader scores for player {PlayerId}", count,
-                playerId);
+        async Task<BeatLeaderScoreWithStatistics> TakeNextAsync()
+        {
+            // Only the earliest outstanding score for each difficulty may enter ranking.
+            var completed = await Task.WhenAny(pending.DistinctBy(x => x.DifficultyId).Select(x => x.Download));
+            pending.RemoveAt(pending.FindIndex(x => x.Download == completed));
+            return await completed;
+        }
     }
 
     /// <remarks>
@@ -234,6 +299,7 @@ public sealed class PlayerScoresPipeline(
         BLLeaderboardId leaderboardId, ServerDbContext dbContext, CancellationToken token)
         => await dbContext.SongDifficulties
                 .Where(sd => sd.BLLeaderboardId == leaderboardId)
+                .OrderBy(sd => sd.Id)
                 .Select(sd => sd.Id)
                 .Cast<SongDifficultyId?>()
                 .FirstOrDefaultAsync(token) switch

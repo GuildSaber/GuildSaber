@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using CSharpFunctionalExtensions;
 using GuildSaber.Common.Services.BeatLeader.Models;
@@ -24,7 +25,7 @@ public class BeatLeaderApi(HttpClient httpClient)
         }
     };
 
-    private static readonly JsonSerializerOptions _exMachinaJsonOptions = new(_jsonOptions)
+    private static readonly JsonSerializerOptions _strictJsonOptions = new(_jsonOptions)
     {
         RespectNullableAnnotations = true
     };
@@ -107,11 +108,16 @@ public class BeatLeaderApi(HttpClient httpClient)
         }
     }
 
+    public IAsyncEnumerable<Result<ScoreResponse[]?>> GetPlayerScoresAsyncEnumerable(
+        BeatLeaderId playerId, PaginatedRequestOptions<ScoresSortBy> requestOptions)
+        => GetPlayerScoresAsyncEnumerable(playerId, requestOptions, CancellationToken.None);
+
     /// <summary>
     /// Asynchronously retrieves a player's full scores with customizable pagination, sorting, and ordering.
     /// </summary>
     /// <param name="playerId">The BeatLeader ID of the player whose scores to retrieve.</param>
     /// <param name="requestOptions">Pagination, sorting, and ordering settings for the request.</param>
+    /// <param name="token">Cancels page requests and deserialization.</param>
     /// <returns>
     /// An async enumerable sequence of <see cref="Result{T}" /> containing nullable arrays of
     /// <see cref="ScoreResponse" />.
@@ -124,25 +130,34 @@ public class BeatLeaderApi(HttpClient httpClient)
     /// Enumeration stops automatically after receiving null, an empty array, or an error.
     /// </remarks>
     public async IAsyncEnumerable<Result<ScoreResponse[]?>> GetPlayerScoresAsyncEnumerable(
-        BeatLeaderId playerId, PaginatedRequestOptions<ScoresSortBy> requestOptions)
+        BeatLeaderId playerId, PaginatedRequestOptions<ScoresSortBy> requestOptions,
+        [EnumeratorCancellation] CancellationToken token)
     {
         while (requestOptions.Page <= requestOptions.MaxPage)
         {
             var url = GetPlayerScoreUrl(playerId, requestOptions);
-            var response = await httpClient.GetAsync(url);
-            requestOptions.Page++;
+            var result = await Try(() => httpClient.GetAsync(url, token))
+                .Bind(async response =>
+                {
+                    using (response)
+                    {
+                        return response switch
+                        {
+                            { StatusCode: HttpStatusCode.NotFound } => Success<ScoreResponse[]?>(null),
+                            { IsSuccessStatusCode: false } => Failure<ScoreResponse[]?>(
+                                $"{response.StatusCode} {response.ReasonPhrase}"),
+                            _ => await Try(() => response.Content
+                                    .ReadFromJsonAsync<ResponseWithMetadata<ScoreResponse>>(_jsonOptions, token))
+                                .Map(ScoreResponse[]? (parsed) => parsed?.Data ?? [])
+                        };
+                    }
+                })
+                .MapError(error
+                    => $"Failed to retrieve scores of player {playerId} at page {requestOptions.Page}: {error}");
 
-            Result<ScoreResponse[]?> result;
-            yield return result = response switch
-            {
-                { StatusCode: HttpStatusCode.NotFound } => Success<ScoreResponse[]?>(null),
-                { IsSuccessStatusCode: false } => Failure<ScoreResponse[]?>(
-                    $"Failed to retrieve scores of player {playerId} at page {requestOptions.Page - 1}" +
-                    $": {response.StatusCode} {response.ReasonPhrase}"),
-                _ => await Try(() => response.Content
-                        .ReadFromJsonAsync<ResponseWithMetadata<ScoreResponse>>(_jsonOptions))
-                    .Map(ScoreResponse[]? (parsed) => parsed is null ? [] : parsed.Data)
-            };
+            token.ThrowIfCancellationRequested();
+            requestOptions.Page++;
+            yield return result;
 
             if (result is { IsFailure: true } or { Value: null or [] })
                 yield break;
@@ -193,27 +208,37 @@ public class BeatLeaderApi(HttpClient httpClient)
                 .ReadFromJsonAsync<PlayerResponseFullWithStats>(_jsonOptions))
         };
 
+    public Task<Result<ScoreStatistics?>> GetScoreStatisticsAsync(BeatLeaderScoreId scoreId)
+        => GetScoreStatisticsAsync(scoreId, CancellationToken.None);
+
     /// <summary>
     /// Asynchronously retrieves score statistics for a specific score from BeatLeader.
     /// </summary>
     /// <param name="scoreId">The unique identifier of the score to retrieve statistics for.</param>
+    /// <param name="token">Cancels the statistics download.</param>
     /// <remarks>
     /// The result will be:
     /// - Success with score statistics for a found score
     /// - Success with null when the score doesn't exist (HTTP 404)
     /// - Failure with an error message for other HTTP errors
     /// </remarks>
-    public async Task<Result<ScoreStatistics?>> GetScoreStatisticsAsync(BeatLeaderScoreId scoreId)
-        => await httpClient.GetAsync($"https://cdn.scorestats.beatleader.com/{scoreId}.json") switch
+    public async Task<Result<ScoreStatistics?>> GetScoreStatisticsAsync(
+        BeatLeaderScoreId scoreId, CancellationToken token)
+    {
+        var result = await Try(async () =>
         {
-            { StatusCode: HttpStatusCode.NotFound } => Success<ScoreStatistics?>(null),
-            { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                => Failure<ScoreStatistics?>(
-                    $"Failed to retrieve score statistics for score {scoreId}: {statusCode} {reasonPhrase}"
-                ),
-            var response => await Try(() => response.Content
-                .ReadFromJsonAsync<ScoreStatistics>(_jsonOptions))
-        };
+            using var response =
+                await httpClient.GetAsync($"https://cdn.scorestats.beatleader.com/{scoreId}.json", token);
+            return response.StatusCode == HttpStatusCode.NotFound
+                ? null
+                : await response.EnsureSuccessStatusCode().Content
+                      .ReadFromJsonAsync<ScoreStatistics>(_strictJsonOptions, token)
+                  ?? throw new JsonException("Expected BeatLeader score statistics.");
+        }, exception => $"Failed to retrieve statistics for score {scoreId}: {exception.Message}");
+
+        token.ThrowIfCancellationRequested();
+        return result;
+    }
 
     public async Task<Result<ExMachinaResponse?>> GetExMachinaStarRatingAsync(
         SongHash hash, EDifficulty difficulty, string gameMode, CancellationToken token = default)
@@ -227,13 +252,14 @@ public class BeatLeaderApi(HttpClient httpClient)
                         $"Failed to retrieve ExMachina rating for song {hash} difficulty {difficulty} gameMode {gameMode}: {statusCode} {reasonPhrase}"
                     ),
                 var response => await Try(() => response.Content
-                    .ReadFromJsonAsync<ExMachinaResponse>(_exMachinaJsonOptions, token))
+                    .ReadFromJsonAsync<ExMachinaResponse>(_strictJsonOptions, token))
             };
 
     /// <summary>
     /// Asynchronously retrieves all leaderboards for a specific song from BeatLeader.
     /// </summary>
     /// <param name="hash">The hash of the song to retrieve leaderboards for.</param>
+    /// <param name="token">Cancels the leaderboard request.</param>
     /// <remarks>
     /// The result will be:
     /// - Success with leaderboards data for a found song
@@ -269,12 +295,15 @@ public class BeatLeaderApi(HttpClient httpClient)
     public async Task<Result<LeaderboardResponse?>> GetLeaderboardAsync(
         BLLeaderboardId leaderboardId, PaginatedRequestOptions<LeaderboardSortBy> requestOptions)
         => await Try(async () =>
-        {
-            using var response = await httpClient.GetAsync(GetLeaderboardUrl(leaderboardId, requestOptions));
-            return response.StatusCode == HttpStatusCode.NotFound
-                ? null
-                : await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<LeaderboardResponse>(_jsonOptions);
-        }, exception => $"Failed to retrieve leaderboard {leaderboardId} at page {requestOptions.Page}: {exception.Message}");
+            {
+                using var response = await httpClient.GetAsync(GetLeaderboardUrl(leaderboardId, requestOptions));
+                return response.StatusCode == HttpStatusCode.NotFound
+                    ? null
+                    : await response.EnsureSuccessStatusCode().Content
+                        .ReadFromJsonAsync<LeaderboardResponse>(_jsonOptions);
+            },
+            exception
+                => $"Failed to retrieve leaderboard {leaderboardId} at page {requestOptions.Page}: {exception.Message}");
 
     /// <summary>
     /// Asynchronously retrieves leaderboard data for a given leaderboard ID with customizable pagination, sorting, and
@@ -350,7 +379,7 @@ public class BeatLeaderApi(HttpClient httpClient)
                 => Failure<Controller?>(
                     $"Failed to retrieve controller with Id {controllerId}: {statusCode} {reasonPhrase}"),
             var response => await Try(() => response.Content
-                .ReadFromJsonAsync<Controller?>(_jsonOptions, cancellationToken: token)!
+                .ReadFromJsonAsync<Controller?>(_jsonOptions, cancellationToken: token)
             )
         };
 }

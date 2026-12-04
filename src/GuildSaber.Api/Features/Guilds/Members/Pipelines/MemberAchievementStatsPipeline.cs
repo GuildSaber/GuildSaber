@@ -1,9 +1,7 @@
 using System.Data;
-using System.Runtime.CompilerServices;
 using GuildSaber.Api.Features.Guilds.Achievements;
 using GuildSaber.Api.Features.RankedScores;
 using GuildSaber.Database.Contexts.Server;
-using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 using GuildSaber.Database.Models.Server.Guilds.Members;
 using Microsoft.EntityFrameworkCore;
@@ -14,14 +12,6 @@ public sealed class MemberAchievementStatsPipeline(
     ServerDbContext dbContext,
     ILogger<MemberAchievementStatsPipeline> logger)
 {
-    private const string LockMemberSql = $$"""
-                                           SELECT 1 FROM "{{nameof(ServerDbContext.ContextMembers)}}"
-                                           WHERE "{{nameof(ContextMember.GuildId)}}" = {0}
-                                             AND "{{nameof(ContextMember.ContextId)}}" = {1}
-                                             AND "{{nameof(ContextMember.PlayerId)}}" = {2}
-                                           FOR UPDATE
-                                           """;
-
     private sealed record ProgressionRule(
         AchievementId Id,
         Xp CompletionXp,
@@ -52,8 +42,7 @@ public sealed class MemberAchievementStatsPipeline(
         await using var transaction =
             await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         dbContext.ChangeTracker.Clear();
-        await dbContext.Database.ExecuteSqlAsync(
-            FormattableStringFactory.Create(LockMemberSql, guildId.Value, contextId.Value, playerId.Value), token);
+        await MemberStatsPipeline.LockMemberAsync(dbContext, guildId, contextId, playerId, token);
 
         var member = await dbContext.ContextMembers
             .AsTracking()

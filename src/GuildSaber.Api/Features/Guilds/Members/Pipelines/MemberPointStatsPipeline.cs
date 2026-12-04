@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds;
+using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.Guilds.Members;
-using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.RankedMaps;
 using GuildSaber.Database.Models.Server.RankedScores;
 using Microsoft.EntityFrameworkCore;
@@ -11,152 +11,103 @@ namespace GuildSaber.Api.Features.Guilds.Members.Pipelines;
 
 public sealed class MemberPointStatsPipeline(ServerDbContext dbContext, ILogger<MemberPointStatsPipeline> logger)
 {
-    private static readonly string _calculatePointsFormattableString =
+    private static readonly string _updateTotalsSql =
         $$"""
-          SELECT COALESCE(SUM("{{nameof(ScoredRankedScore.RawPoints)}}" * POWER({0}, position - 1)), 0)::float AS "Value"
-          FROM (
-              SELECT
-                  "{{nameof(ScoredRankedScore.RawPoints)}}",
-                  ROW_NUMBER() OVER (ORDER BY "{{nameof(ScoredRankedScore.RawPoints)}}" DESC) as position
+          WITH categories AS (
+              SELECT NULL::int AS category_id
+              UNION ALL
+              SELECT "{{nameof(Category.Id)}}" FROM "{{nameof(ServerDbContext.Categories)}}" WHERE "{{nameof(Category.ContextId)}}" = {1}
+          ), passes AS (
+              SELECT "{{nameof(RankedScore.RankedMapId)}}", "{{nameof(ScoredRankedScore.RawPoints)}}" AS raw_points
               FROM "{{nameof(ServerDbContext.RankedScores)}}"
-              WHERE "{{nameof(RankedScore.GuildId)}}" = {1}
-                  AND "{{nameof(RankedScore.ContextId)}}" = {2}
-                  AND "{{nameof(RankedScore.PlayerId)}}" = {3}
-                  AND "{{nameof(RankedScore.PointId)}}" = {4}
+              WHERE "{{nameof(RankedScore.GuildId)}}" = {0} AND "{{nameof(RankedScore.ContextId)}}" = {1}
+                  AND "{{nameof(RankedScore.PlayerId)}}" = {2} AND "{{nameof(RankedScore.PointId)}}" = {3}
                   AND "{{nameof(RankedScore.IsSelected)}}"
                   AND "{{nameof(RankedScore.Type)}}" IN ({{(int)RankedScore.ERankedScoreType.Valid}}, {{(int)RankedScore.ERankedScoreType.Accepted}})
-          ) ranked_scores
-          """;
-
-    private static readonly string _calculatePointsWithCategoryFormattableString =
-        $$"""
-          SELECT COALESCE(SUM("{{nameof(ScoredRankedScore.RawPoints)}}" * POWER({0}, position - 1)), 0)::float AS "Value"
-          FROM (
-              SELECT
-                  rs."{{nameof(ScoredRankedScore.RawPoints)}}",
-                  ROW_NUMBER() OVER (ORDER BY rs."{{nameof(ScoredRankedScore.RawPoints)}}" DESC) as position
-              FROM "{{nameof(ServerDbContext.RankedScores)}}" rs
-              JOIN "{{RankedMapConfiguration.CategoryJoinTableName}}" rmc
-                  ON rs."{{nameof(RankedScore.ContextId)}}" = rmc."{{nameof(RankedScore.ContextId)}}"
-                  AND rs."{{nameof(RankedScore.RankedMapId)}}" = rmc."{{nameof(RankedScore.RankedMapId)}}"
-              WHERE rs."{{nameof(RankedScore.GuildId)}}" = {1}
-                  AND rs."{{nameof(RankedScore.ContextId)}}" = {2}
-                  AND rs."{{nameof(RankedScore.PlayerId)}}" = {3}
-                  AND rs."{{nameof(RankedScore.PointId)}}" = {4}
-                  AND rmc."{{nameof(MemberPointStat.CategoryId)}}" = {5}
-                  AND rs."{{nameof(RankedScore.IsSelected)}}"
-                  AND rs."{{nameof(RankedScore.Type)}}" IN ({{(int)RankedScore.ERankedScoreType.Valid}}, {{(int)RankedScore.ERankedScoreType.Accepted}})
-          ) ranked_scores
+          ), pools AS (
+              SELECT NULL::int AS category_id, raw_points FROM passes
+              UNION ALL
+              SELECT mc."{{nameof(MemberPointStat.CategoryId)}}", p.raw_points
+              FROM passes p
+              JOIN "{{RankedMapConfiguration.CategoryJoinTableName}}" mc
+                  ON mc."{{nameof(RankedScore.ContextId)}}" = {1}
+                  AND mc."{{nameof(RankedScore.RankedMapId)}}" = p."{{nameof(RankedScore.RankedMapId)}}"
+          ), ranked AS (
+              SELECT category_id, raw_points,
+                  ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY raw_points DESC) AS position
+              FROM pools
+          ), totals AS (
+              SELECT c.category_id, t.pass_count, t.points
+              FROM categories c CROSS JOIN LATERAL (
+                  SELECT COUNT(*)::int AS pass_count, SUM(p.raw_points) AS points
+                  FROM passes p
+                  WHERE c.category_id IS NULL OR EXISTS (
+                      SELECT 1 FROM "{{RankedMapConfiguration.CategoryJoinTableName}}" mc
+                      WHERE mc."{{nameof(RankedScore.ContextId)}}" = {1}
+                          AND mc."{{nameof(RankedScore.RankedMapId)}}" = p."{{nameof(RankedScore.RankedMapId)}}"
+                          AND mc."{{nameof(MemberPointStat.CategoryId)}}" = c.category_id
+                  )
+              ) t WHERE NOT {4}
+              UNION ALL
+              SELECT category_id, COUNT(*)::int,
+                  SUM(raw_points * POWER({5}, position - 1)) FILTER (WHERE position - 1 <= {6})
+              FROM ranked WHERE {4}
+              GROUP BY category_id
+          )
+          MERGE INTO "{{nameof(ServerDbContext.MemberPointStats)}}" AS stat
+          USING (
+              SELECT c.category_id, COALESCE(t.pass_count, 0) AS pass_count, COALESCE(t.points, 0)::real AS points
+              FROM categories c
+              LEFT JOIN totals t ON t.category_id IS NOT DISTINCT FROM c.category_id
+          ) AS src
+          ON stat."{{nameof(MemberPointStat.GuildId)}}" = {0} AND stat."{{nameof(MemberPointStat.ContextId)}}" = {1}
+              AND stat."{{nameof(MemberPointStat.PlayerId)}}" = {2} AND stat."{{nameof(MemberPointStat.PointId)}}" = {3}
+              AND stat."{{nameof(MemberPointStat.CategoryId)}}" IS NOT DISTINCT FROM src.category_id
+          WHEN MATCHED AND (stat."{{nameof(MemberPointStat.PassCount)}}", stat."{{nameof(MemberPointStat.Points)}}")
+              IS DISTINCT FROM (src.pass_count, src.points)
+              THEN UPDATE SET "{{nameof(MemberPointStat.PassCount)}}" = src.pass_count, "{{nameof(MemberPointStat.Points)}}" = src.points
+          WHEN NOT MATCHED THEN INSERT (
+              "{{nameof(MemberPointStat.GuildId)}}", "{{nameof(MemberPointStat.ContextId)}}", "{{nameof(MemberPointStat.PlayerId)}}",
+              "{{nameof(MemberPointStat.PointId)}}", "{{nameof(MemberPointStat.CategoryId)}}", "{{nameof(MemberPointStat.PassCount)}}", "{{nameof(MemberPointStat.Points)}}"
+          ) VALUES ({0}, {1}, {2}, {3}, src.category_id, src.pass_count, src.points)
           """;
 
     public async Task ExecuteAsync(PlayerId playerId, Context context, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(context.Points);
+        if (context.Points.Count == 0)
+            return;
+
         if (logger.IsEnabled(LogLevel.Information))
             logger.LogInformation("Calculating member point stats for player {PlayerId} in context {ContextId}",
                 playerId, context.Id);
 
-        var categories = await dbContext.Categories
-            .Where(c => c.ContextId == context.Id)
-            .ToListAsync(token);
+        await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
+            (dbContext, playerId, context), static async (state, token) =>
+            {
+                await using var transaction = await state.dbContext.Database.BeginTransactionAsync(token);
+                await MemberStatsPipeline.LockMemberAsync(
+                    state.dbContext, state.context.GuildId, state.context.Id, state.playerId, token);
 
-        foreach (var point in context.Points)
-        {
-            await GetOrCreateMemberStatAsync(context.GuildId, context.Id, playerId, null, point, token);
+                foreach (var point in state.context.Points)
+                {
+                    // Smaller weights cannot affect a float total and POWER can underflow on long leaderboards.
+                    var multiplier = point.WeightingSettings.Multiplier;
+                    var magnitude = Math.Abs(multiplier);
+                    var lastExponent = magnitude is > 0 and < 1
+                        ? Math.Log(float.Epsilon) / Math.Log(magnitude)
+                        : double.PositiveInfinity;
+                    await state.dbContext.Database.ExecuteSqlAsync(FormattableStringFactory.Create(_updateTotalsSql,
+                        state.context.GuildId.Value, state.context.Id.Value, state.playerId.Value, point.Id.Value,
+                        point.WeightingSettings.IsEnabled, multiplier, lastExponent), token);
+                }
 
-            foreach (var category in categories)
-                await GetOrCreateMemberStatAsync(context.GuildId, context.Id, playerId, category.Id, point, token);
-        }
+                await transaction.CommitAsync(token);
+            }, token);
 
         if (logger.IsEnabled(LogLevel.Information))
             logger.LogInformation(
                 "Completed calculating member point stats for player {PlayerId} in context {ContextId}",
                 playerId, context.Id);
-        await dbContext.SaveChangesAsync(token);
     }
-
-    private async Task GetOrCreateMemberStatAsync(
-        GuildId guildId,
-        ContextId contextId,
-        PlayerId playerId,
-        CategoryId? categoryId,
-        Point point,
-        CancellationToken token)
-    {
-        var memberStat = await dbContext.MemberPointStats
-            .AsTracking()
-            .FirstOrDefaultAsync(x =>
-                x.GuildId == guildId &&
-                x.ContextId == contextId &&
-                x.PlayerId == playerId &&
-                x.PointId == point.Id &&
-                x.CategoryId == categoryId, token);
-
-        if (memberStat is null)
-        {
-            memberStat = new MemberPointStat
-            {
-                GuildId = guildId,
-                ContextId = contextId,
-                PlayerId = playerId,
-                PointId = point.Id,
-                CategoryId = categoryId
-            };
-
-            dbContext.MemberPointStats.Add(memberStat);
-        }
-
-        var validPassesQuery = dbContext.PointGivingRankedScores
-            .Where(x =>
-                x.GuildId == guildId &&
-                x.ContextId == contextId &&
-                x.PlayerId == playerId &&
-                x.PointId == point.Id &&
-                x.IsSelected);
-
-        if (categoryId is not null)
-            validPassesQuery = validPassesQuery.Where(x => x.RankedMap.Categories.Any(c => c.Id == categoryId));
-
-        memberStat.Points = point.WeightingSettings.IsEnabled
-            ? await CalculateMemberPointsWithWeightQuery(
-                dbContext, guildId, contextId, playerId, point, categoryId, token)
-            : await validPassesQuery.SumAsync(x => x.RawPoints, token);
-
-        memberStat.PassCount = await validPassesQuery.CountAsync(token);
-        if (logger.IsEnabled(LogLevel.Debug))
-            logger.LogDebug(
-                "Calculated member point stat for player {PlayerId} in context {ContextId}, point {PointId}, category {CategoryId}: Points={Points}, PassCount={PassCount}",
-                playerId, contextId, point.Id, categoryId?.ToString() ?? "null",
-                memberStat.Points, memberStat.PassCount
-            );
-    }
-
-    public static Task<float> CalculateMemberPointsWithWeightQuery(
-        ServerDbContext dbContext,
-        GuildId guildId,
-        ContextId contextId,
-        PlayerId playerId,
-        Point point,
-        CategoryId? categoryId,
-        CancellationToken token = default)
-        => dbContext.Database.SqlQuery<float>(categoryId switch
-        {
-            null => FormattableStringFactory.Create(
-                _calculatePointsFormattableString,
-                point.WeightingSettings.Multiplier,
-                (int)guildId,
-                (int)contextId,
-                (long)playerId,
-                (int)point.Id
-            ),
-            _ => FormattableStringFactory.Create(
-                _calculatePointsWithCategoryFormattableString,
-                point.WeightingSettings.Multiplier,
-                (int)guildId,
-                (int)contextId,
-                (long)playerId,
-                (int)point.Id,
-                (int)categoryId.Value
-            )
-        }).FirstOrDefaultAsync(token);
 }

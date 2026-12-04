@@ -1,8 +1,9 @@
+using CSharpFunctionalExtensions;
 using GuildSaber.Common.Services.BeatLeader.Models.Responses;
 using GuildSaber.Database.Models.Server.Scores;
 using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
 using GuildSaber.Database.Models.StrongTypes;
-using ScoreStatistics = GuildSaber.Database.Models.Server.Scores.ScoreStatistics;
+using ScoreStatistics = GuildSaber.Common.Services.BeatLeader.Models.Responses.ScoreStatistics;
 
 namespace GuildSaber.Database.Models.Mappers.BeatLeader;
 
@@ -41,7 +42,7 @@ public static class ScoreMappers
     public static async ValueTask<BeatLeaderScore> MapAsync<T>(
         this T score, PlayerId playerId,
         SongDifficulty.SongDifficultyId songDifficultyId,
-        ScoreStatistics? scoreStatistics,
+        Result<ScoreStatistics?> statistics,
         Func<BeatLeaderHmdId, CancellationToken, ValueTask<HmdId?>> resolveHmdId,
         Func<BeatLeaderControllerId, CancellationToken, ValueTask<ControllerId?>> resolveControllerId,
         CancellationToken token) where T : IProcessedScore
@@ -52,6 +53,7 @@ public static class ScoreMappers
             PlayerId = playerId,
             SongDifficultyId = songDifficultyId,
             BeatLeaderScoreId = score.Id,
+            StatisticsRetry = statistics.IsFailure ? BeatLeaderScore.EStatisticsRetry.Download : null,
 
             BaseScore = BaseScore.CreateUnsafe(score.BaseScore).Value,
             Modifiers = ModifiersMapper.ToModifiers(score.Modifiers),
@@ -61,7 +63,7 @@ public static class ScoreMappers
             IsFullCombo = score.FullCombo,
             BadCuts = score.BadCuts,
             MissedNotes = score.MissedNotes,
-            Statistics = scoreStatistics,
+            Statistics = statistics.GetValueOrDefault().Map(),
             HmdId = await resolveHmdId(score.Hmd, token),
             LeftControllerId = controllerId,
             RightControllerId = controllerId

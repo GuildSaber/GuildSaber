@@ -9,7 +9,7 @@ using NpgsqlTypes;
 namespace GuildSaber.Database.Contexts.Server.Migrations;
 
 /// <inheritdoc />
-public partial class _20261203024256_Initial : Migration
+public partial class _20261203235344_Initial : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -510,6 +510,7 @@ public partial class _20261203024256_Initial : Migration
                 PauseStatistics_PauseCount = table.Column<int>(type: "integer", nullable: true),
                 PauseStatistics_TotalPauseDuration = table.Column<float>(type: "real", nullable: true),
                 BeatLeaderScoreId = table.Column<int>(type: "integer", nullable: true),
+                StatisticsRetry = table.Column<byte>(type: "smallint", nullable: true),
                 ScoreSaberScoreId = table.Column<int>(type: "integer", nullable: true)
             },
             constraints: table =>
@@ -1778,6 +1779,12 @@ public partial class _20261203024256_Initial : Migration
             name: "IX_Scores_HmdId",
             table: "Scores",
             column: "HmdId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Scores_Id",
+            table: "Scores",
+            column: "Id",
+            filter: "\"StatisticsRetry\" IS NOT NULL");
 
         migrationBuilder.CreateIndex(
             name: "IX_Scores_LeftControllerId",
