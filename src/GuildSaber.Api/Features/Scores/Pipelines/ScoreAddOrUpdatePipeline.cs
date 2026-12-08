@@ -316,7 +316,7 @@ public sealed class ScoreAddOrUpdatePipeline(
             context.Map.Rating
         );
 
-        return type switch
+        RankedScore result = type switch
         {
             RankedScore.ERankedScoreType.Valid => CreateValidRankedScore(context, rankedScore, effectiveScore,
                 rawPoints),
@@ -330,6 +330,11 @@ public sealed class ScoreAddOrUpdatePipeline(
                 invalidReason),
             _ => throw new UnreachableException()
         };
+
+        if (rankedScore is not null && rankedScore.Type != type)
+            result.EditedAt = DateTimeOffset.UtcNow;
+
+        return result;
     }
 
     private static ValidRankedScore CreateValidRankedScore(
