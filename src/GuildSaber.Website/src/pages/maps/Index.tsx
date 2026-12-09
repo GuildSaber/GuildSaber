@@ -1,6 +1,7 @@
 import { getRankedMapOptions } from "@/client/@tanstack/react-query.gen"
 import ErrorState from "@/components/ErrorState"
 import { Separator } from "@/components/ui/separator"
+import MapAchievements from "@/features/maps/components/MapAchievements"
 import MapHeader from "@/features/maps/components/MapHeader"
 import MapLeaderboard from "@/features/maps/components/MapLeaderboard"
 import { MapContextProvider } from "@/features/maps/contexts/mapContext"
@@ -31,6 +32,7 @@ const MapsPage = () => {
     <MapContextProvider map={map}>
       <main className="space-y-3">
         <MapHeader />
+        <MapAchievements />
         <Separator className="my-6 h-0.5!" />
         <MapLeaderboard />
       </main>
