@@ -71,6 +71,8 @@ export const useCloseSidebarPortal = () => {
   return useCallback<CloseSidebarPortal>((onClose) => closeRef?.current?.(onClose) ?? false, [closeRef])
 }
 
+const preventAutoFocus = (event: Event) => event.preventDefault()
+
 const bindSheetViewport = (sheet: HTMLDivElement | null) => {
   const viewport = window.visualViewport
 
@@ -137,7 +139,8 @@ const SidebarPortalSheet = ({
       <SheetContent
         ref={bindSheetViewport}
         aria-describedby={undefined}
-        className="inset-y-auto top-0 h-dvh"
+        className="inset-y-auto top-0 h-dvh w-full outline-hidden sm:max-w-md"
+        onOpenAutoFocus={preventAutoFocus}
         onCloseAutoFocus={(event) => {
           const focus = onCloseFocus.current
           onCloseFocus.current = undefined
