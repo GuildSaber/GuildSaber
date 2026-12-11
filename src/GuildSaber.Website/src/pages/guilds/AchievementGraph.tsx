@@ -15,6 +15,7 @@ import { skipToken, useQuery } from "@tanstack/react-query"
 import { ArrowLeft, ChevronRight, LoaderCircle, LockKeyhole, RefreshCw, SearchX } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
+import { contextPath, defaultContextId } from "@/features/guilds/hooks/useGuildRoute"
 
 const positiveId = (value: string | undefined) => {
   if (!value || !/^\d+$/.test(value)) {
@@ -74,6 +75,8 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
   const playerId = sessionReady ? sessionQuery.data?.player.id : undefined
   const guild = guildQuery.data?.guild.id === guildId ? guildQuery.data : undefined
   const context = guild?.contexts.find((candidate) => candidate.id === contextId)
+  const guildListPath =
+    guildId === undefined ? undefined : contextPath(guildId, contextId, defaultContextId(guild?.contexts))
   const viewId = useId()
   const [access, setAccess] = useState<{ version: number; error?: AccessError }>({ version: 0 })
   const accessKey = `${viewId}-${access.version}`
@@ -235,9 +238,9 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
         </Link>
         <span className="hidden font-semibold sm:inline lg:hidden">GuildSaber</span>
         <ChevronRight aria-hidden="true" className="text-muted-foreground size-3.5 shrink-0 lg:hidden" />
-        {guildId !== undefined && (
+        {guildListPath && (
           <Link
-            to={`/guilds/${guildId}`}
+            to={guildListPath}
             className="text-muted-foreground hover:text-foreground max-w-[42vw] truncate focus-visible:ring-2"
           >
             {guild?.guild.info.name ?? `Guild #${guildId}`}
@@ -249,9 +252,9 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
             <span className="text-muted-foreground truncate">{context.info?.name ?? `Context #${contextId}`}</span>
           </>
         )}
-        {guildId !== undefined && (
+        {guildListPath && (
           <Button asChild variant="ghost" size="sm" className="ml-auto">
-            <Link to={`/guilds/${guildId}`}>
+            <Link to={guildListPath}>
               <ArrowLeft className="size-4" />
               <span className="xs:inline hidden">Back to guild</span>
               <span className="xs:hidden sr-only">Back to guild</span>

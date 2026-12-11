@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useSession } from "@/features/auth/hooks/useSession"
 import GuildMapRow from "@/features/guilds/components/GuildMaps/GuildMapRow"
 import { GuildMapRowSkeleton } from "@/features/guilds/components/GuildMaps/GuildMapRow/GuildMapRowSkeleton"
-import { useGuildContext } from "@/features/guilds/contexts/guildContext"
+import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
 import { useGuildMapFilters } from "@/features/guilds/hooks/useGuildMapFilters"
 import { useResponsivePageSize } from "@/hooks/useResponsivePageSize"
 import { MAP_SCORE_STATUS } from "@/utils/constants"
@@ -13,7 +13,7 @@ import { useMediaQuery } from "usehooks-ts"
 
 const GuildMapsList = () => {
   const { data: session } = useSession()
-  const guild = useGuildContext()
+  const { context } = useGuildRoute()
   const [filters, setFilters] = useGuildMapFilters()
   const hasTwoColumns = useMediaQuery("(min-width: 80rem)")
   const hasCompactRows = useMediaQuery("(max-width: 47.999rem)")
@@ -26,7 +26,7 @@ const GuildMapsList = () => {
 
   const rankedMapsParams = {
     path: {
-      contextId: guild?.contexts[0].id ?? 0,
+      contextId: context?.id ?? 0,
     },
     query: {
       search: filters.search,
@@ -45,7 +45,7 @@ const GuildMapsList = () => {
 
   const rankedMapsQuery = useQuery({
     ...getRankedMapsOptions(rankedMapsParams),
-    enabled: Boolean(guild) && !session,
+    enabled: Boolean(context) && !session,
   })
 
   const { rankedScoreTypes, includeMapsWithoutScore } = MAP_SCORE_STATUS[filters.scoreStatus]
@@ -55,7 +55,7 @@ const GuildMapsList = () => {
       ...rankedMapsParams,
       query: { ...rankedMapsParams.query, rankedScoreTypes, includeMapsWithoutScore },
     }),
-    enabled: Boolean(guild) && Boolean(session),
+    enabled: Boolean(context) && Boolean(session),
   })
 
   const activeQuery = session ? rankedMapsWithScoresQuery : rankedMapsQuery
@@ -64,7 +64,7 @@ const GuildMapsList = () => {
     ? rankedMapsWithScoresQuery.data?.data
     : rankedMapsQuery.data?.data?.map((rankedMap) => ({ rankedMap, rankedScores: [] }))
 
-  if (activeQuery.isLoading || !guild) {
+  if (activeQuery.isLoading || !context) {
     return <LoadingSkeleton pageSize={pageSize} />
   }
 

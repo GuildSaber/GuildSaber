@@ -23,6 +23,7 @@ const router = createBrowserRouter([
             path: "guilds",
             children: [
               { path: ":guildId", element: <HomeGuild /> },
+              { path: ":guildId/contexts/:contextId", element: <HomeGuild /> },
               {
                 path: ":guildId/contexts/:contextId/achievement-graph",
                 lazy: { Component: async () => (await import("@/pages/guilds/AchievementGraph")).default },

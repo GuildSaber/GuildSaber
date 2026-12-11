@@ -2,6 +2,8 @@ import Image from "@/components/Image"
 import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useSession } from "@/features/auth/hooks/useSession"
+import ContextSelector from "@/features/guilds/components/ContextSelector"
+import ContextSelectorMobile from "@/features/guilds/components/ContextSelector/ContextSelectorMobile"
 import GuildsSelector from "@/features/guilds/components/GuildSelector"
 import GuildsSelectorMobile from "@/features/guilds/components/GuildSelector/GuildsSelectorMobile"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
@@ -266,6 +268,8 @@ const SideBar = () => {
             <SidebarLink to="/guilds" title="Discover Guilds" disabled icon={Compass} />
           )}
 
+          <ContextSelector />
+
           <SidebarLink
             to="https://github.com/GuildSaber/GuildSaber/releases/latest"
             title="Get PC Mod"
@@ -345,8 +349,10 @@ const SideBar = () => {
                 icon={Package}
                 newTab
               />
-              <div className="my-4">
+              <div className="my-4 flex flex-col gap-2">
                 <GuildsSelectorMobile onSelect={closeMenu} />
+
+                <ContextSelectorMobile onSelect={closeMenu} />
               </div>
 
               <div className="text-muted-foreground mt-1 flex gap-2 text-center text-xs">

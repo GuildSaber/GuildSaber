@@ -3,6 +3,7 @@ import { Popover, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import { useSession } from "@/features/auth/hooks/useSession"
 import MenuGuildsSelector from "@/features/guilds/components/GuildSelector/MenuGuildsSelector"
+import { contextPath } from "@/features/guilds/hooks/useGuildRoute"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
 import { getCdnUrl } from "@/utils/url"
 import { ChevronDown } from "lucide-react"
@@ -17,7 +18,7 @@ const SLOT_GAP = 8
 const GuildsSelector = () => {
   const { data: session } = useSession()
   const router = useNavigate()
-  const { selectedGuild, setSelectedGuild } = useGuildsStore()
+  const { selectedGuild, lastContexts, setSelectedGuild } = useGuildsStore()
 
   const fillerRef = useRef<HTMLDivElement>(null)
   const { width } = useResizeObserver({ ref: fillerRef as RefObject<HTMLDivElement>, box: "content-box" })
@@ -28,7 +29,7 @@ const GuildsSelector = () => {
 
   const handleSelectGuild = (guildId: number) => () => {
     setSelectedGuild(guildId)
-    router(`/guilds/${guildId}`)
+    router(contextPath(guildId, lastContexts[guildId]))
   }
 
   if (!session) {

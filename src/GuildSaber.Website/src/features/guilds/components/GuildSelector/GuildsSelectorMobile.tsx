@@ -1,5 +1,6 @@
 import Image from "@/components/Image"
 import { useSession } from "@/features/auth/hooks/useSession"
+import { contextPath } from "@/features/guilds/hooks/useGuildRoute"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
 import { getCdnUrl } from "@/utils/url"
 import { useNavigate } from "react-router"
@@ -11,11 +12,11 @@ interface Props {
 const GuildsSelectorMobile = ({ onSelect }: Props) => {
   const { data: session } = useSession()
   const router = useNavigate()
-  const { setSelectedGuild } = useGuildsStore()
+  const { lastContexts, setSelectedGuild } = useGuildsStore()
 
   const handleSelectGuild = (guildId: number) => () => {
     setSelectedGuild(guildId)
-    router(`/guilds/${guildId}`)
+    router(contextPath(guildId, lastContexts[guildId]))
     onSelect?.()
   }
 
