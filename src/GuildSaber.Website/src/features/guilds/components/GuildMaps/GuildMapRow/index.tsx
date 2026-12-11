@@ -6,6 +6,7 @@ import Image from "@/components/Image"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import GuildMapRowCategories from "@/features/guilds/components/GuildMaps/GuildMapRow/GuildMapRowCategories"
+import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
 import { useArcViewerStore } from "@/features/maps/stores/arcViewerStore"
 import { useReplayStore } from "@/features/maps/stores/replayStore"
 import { formatDate } from "@/features/maps/utils"
@@ -44,10 +45,9 @@ const GuildMapRow = ({ score: { rankedMap, rankedScores } }: Props) => {
   const { openArcViewer } = useArcViewerStore()
   const { openReplay } = useReplayStore()
   const [, copy] = useCopyToClipboard()
+  const { basePath } = useGuildRoute()
 
-  const hasReplay =
-    rankedScore?.score.type === LEADERBOARD.BeatLeader &&
-    Boolean(rankedScore.score.beatLeaderScoreId)
+  const hasReplay = rankedScore?.score.type === LEADERBOARD.BeatLeader && Boolean(rankedScore.score.beatLeaderScoreId)
 
   const handleBeatSaverLink = () => {
     window.open(`https://beatsaver.com/maps/${song.key}`, "_blank", "noopener,noreferrer")
@@ -90,7 +90,7 @@ const GuildMapRow = ({ score: { rankedMap, rankedScores } }: Props) => {
             </div>
 
             <div>
-              <Link to={`/maps/${rankedMap.id}`} className="group">
+              <Link to={`${basePath}/maps/${rankedMap.id}`} className="group">
                 <p className="line-clamp-2 min-w-0 overflow-hidden break-all text-blue-400 group-hover:underline">
                   {song.info.name}
                 </p>
