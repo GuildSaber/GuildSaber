@@ -5,7 +5,9 @@ using System.Text;
 using System.Text.Json;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Http;
+using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Api.Shared;
+using GuildSaber.CSharpClient.Models;
 using static GuildSaber.Api.Features.Guilds.Http.GuildResponses;
 
 namespace GuildSaber.CSharpClient.Routes.Guilds;
@@ -19,12 +21,14 @@ public sealed class GuildClient(
     AuthenticationHeaderValue? authenticationHeader,
     JsonSerializerOptions jsonOptions)
 {
-    private Uri GetGuildsUrl(string? search, PaginatedRequestOptions<GuildRequests.EGuildSorter> requestOptions)
-        => new(
-            $"guilds?{(search is null ? "" : $"search={search}&")}page={requestOptions.Page}&pageSize={requestOptions.PageSize}" +
-            $"&order={requestOptions.Order}&sortBy={requestOptions.SortBy}",
-            UriKind.Relative
-        );
+    private static Uri GetGuildsUrl(string? search, PaginatedRequestOptions<GuildRequests.EGuildSorter> options)
+    {
+        var url =
+            $"guilds?page={options.Page}&pageSize={options.PageSize}&order={options.Order}&sortBy={options.SortBy}";
+        if (!string.IsNullOrWhiteSpace(search))
+            url += $"&search={Uri.EscapeDataString(search)}";
+        return new Uri(url, UriKind.Relative);
+    }
 
     /// <summary>
     /// Gets a guild by its ID.
@@ -42,6 +46,12 @@ public sealed class GuildClient(
             var response => await TryAsync(() => response.Content
                 .ReadFromJsonAsync<Guild>(jsonOptions, cancellationToken: token), token).ConfigureAwait(false)
         };
+
+    /// <summary>Replaces admission rules if they still match the guild leader's original selection.</summary>
+    public Task<Result> SetAdmissionAsync(
+        GuildId guildId, GuildRequests.SetGuildAdmission request, CancellationToken token = default)
+        => SendGuildChangeAsync(HttpMethod.Put, $"guilds/{guildId}/admission",
+            JsonContent.Create(request, options: jsonOptions), token);
 
     /// <summary>
     /// Gets extended guild information by its ID.
@@ -207,6 +217,170 @@ public sealed class GuildClient(
             }, token).ConfigureAwait(false)
         };
     }
+
+    /// <summary>Gets a context in a guild, or null if the context was not found there.</summary>
+    public async Task<Result<GuildContext?>> GetContextAsync(
+        GuildId guildId, ContextId contextId, CancellationToken token = default)
+    {
+        using var response = await httpClient.GetAsync($"guilds/{guildId}/contexts/{contextId}", token)
+            .ConfigureAwait(false);
+        return response.StatusCode == HttpStatusCode.NotFound
+            ? Success<GuildContext?>(null)
+            : await ReadGuildAsync<GuildContext?>(response, token).ConfigureAwait(false);
+    }
+
+    /// <summary>Gets the guild's current context count and maximum, including boosts.</summary>
+    public async Task<Result<ContextLimit>> GetContextLimitAsync(GuildId guildId, CancellationToken token = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"guilds/{guildId}/context-limit");
+        request.Headers.Authorization = authenticationHeader;
+        using var response = await httpClient.SendAsync(request, token).ConfigureAwait(false);
+        return await ReadGuildAsync<ContextLimit>(response, token).ConfigureAwait(false);
+    }
+
+    /// <summary>Creates a context with the default context's members and points, ready for independent rankings.</summary>
+    public async Task<Result<GuildContext>> CreateContextAsync(
+        GuildId guildId, GuildRequests.CreateContext request, CancellationToken token = default)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Post, $"guilds/{guildId}/contexts");
+        message.Headers.Authorization = authenticationHeader;
+        message.Content = JsonContent.Create(request, options: jsonOptions);
+        using var response = await httpClient.SendAsync(message, token).ConfigureAwait(false);
+        return await ReadGuildAsync<GuildContext>(response, token).ConfigureAwait(false);
+    }
+
+    /// <summary>Gets the guild's source and target contexts, or null when sync is disabled.</summary>
+    public async Task<Result<ContextSync?>> GetContextSyncAsync(GuildId guildId, CancellationToken token = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"guilds/{guildId}/context-sync");
+        request.Headers.Authorization = authenticationHeader;
+        using var response = await httpClient.SendAsync(request, token).ConfigureAwait(false);
+        return response.StatusCode == HttpStatusCode.NoContent
+            ? Success<ContextSync?>(null)
+            : await ReadGuildAsync<ContextSync?>(response, token).ConfigureAwait(false);
+    }
+
+    /// <summary>Syncs categories and ranked maps from the source to the target, keeping achievements separate.</summary>
+    public Task<Result> SetContextSyncAsync(
+        GuildId guildId, GuildRequests.SetContextSync request, CancellationToken token = default)
+        => SendGuildChangeAsync(HttpMethod.Put, $"guilds/{guildId}/context-sync",
+            JsonContent.Create(request, options: jsonOptions), token);
+
+    /// <summary>Stops syncing and leaves the target's categories and ranked maps in place.</summary>
+    public Task<Result> DisableContextSyncAsync(
+        GuildId guildId, ContextId sourceContextId, ContextId targetContextId, CancellationToken token = default)
+        => SendGuildChangeAsync(HttpMethod.Delete,
+            $"guilds/{guildId}/context-sync?sourceContextId={sourceContextId}&targetContextId={targetContextId}", null,
+            token);
+
+    /// <summary>Clears a context's ranked maps and categories while retaining achievements and request history.</summary>
+    public Task<Result> ClearContextRankingsAsync(
+        GuildId guildId, ContextId contextId, CancellationToken token = default)
+        => SendGuildChangeAsync(HttpMethod.Delete, $"guilds/{guildId}/contexts/{contextId}/rankings", null, token);
+
+    /// <summary>Lists active guild members, optionally filtered by name, player ID or staff membership.</summary>
+    public Task<Result<PagedList<MemberResponses.Member>>> GetMembersAsync(
+        GuildId guildId, MemberRequests.Filters filters, PaginatedRequestOptions<MemberRequests.EMemberSorters> options,
+        CancellationToken token = default)
+        => GetMemberPageAsync<MemberResponses.Member, MemberRequests.EMemberSorters>(
+            $"guilds/{guildId}/members", filters.Search, options, filters.StaffOnly, token);
+
+    /// <summary>Lists banned players for a guild leader.</summary>
+    public Task<Result<PagedList<MemberResponses.Member>>> GetBansAsync(
+        GuildId guildId, MemberRequests.BanFilters filters,
+        PaginatedRequestOptions<MemberRequests.EMemberSorters> options,
+        CancellationToken token = default)
+        => GetMemberPageAsync<MemberResponses.Member, MemberRequests.EMemberSorters>(
+            $"guilds/{guildId}/bans", filters.Search, options, token: token);
+
+    /// <summary>Lists moderation history for a guild leader, filtered by player or moderator.</summary>
+    public Task<Result<PagedList<MemberResponses.ModerationEntry>>> GetModerationHistoryAsync(
+        GuildId guildId, MemberRequests.HistoryFilters filters,
+        PaginatedRequestOptions<MemberRequests.EHistorySorters> options, CancellationToken token = default)
+        => GetMemberPageAsync<MemberResponses.ModerationEntry, MemberRequests.EHistorySorters>(
+            $"guilds/{guildId}/moderation-history", filters.Search, options, token: token);
+
+    private async Task<Result<PagedList<T>>> GetMemberPageAsync<T, TSort>(
+        string path, string? search, PaginatedRequestOptions<TSort> options, bool staffOnly = false,
+        CancellationToken token = default) where TSort : struct, Enum
+    {
+        var url =
+            $"{path}?page={options.Page}&pageSize={options.PageSize}&sortBy={options.SortBy}&order={options.Order}";
+        if (staffOnly) url += "&staffOnly=true";
+        if (!string.IsNullOrWhiteSpace(search))
+            url += $"&search={Uri.EscapeDataString(search)}";
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = authenticationHeader;
+        using var response = await httpClient.SendAsync(request, token).ConfigureAwait(false);
+        return await ReadGuildAsync<PagedList<T>>(response, token).ConfigureAwait(false);
+    }
+
+    /// <summary>Leaves the guild or withdraws the signed-in player's pending application.</summary>
+    public Task<Result> DepartGuildAtMeAsync(
+        GuildId guildId, MemberRequests.DepartGuild request, CancellationToken token = default)
+        => SendGuildChangeAsync(HttpMethod.Post, $"guilds/{guildId}/members/departure",
+            JsonContent.Create(request, options: jsonOptions), token);
+
+    /// <summary>Replaces team roles if they still match the leader's selection.</summary>
+    public Task<Result> SetMemberRolesAsync(
+        GuildId guildId, PlayerId playerId, MemberRequests.SetMemberRoles request, CancellationToken token = default)
+        => SendGuildChangeAsync(HttpMethod.Put, $"guilds/{guildId}/members/{playerId}/roles",
+            JsonContent.Create(request, options: jsonOptions), token);
+
+    /// <summary>Moderates the selected membership or pending application as a guild leader.</summary>
+    public Task<Result> ModerateMemberAsync(
+        GuildId guildId, PlayerId playerId, MemberRequests.ModerateMember request, CancellationToken token = default)
+        => SendGuildChangeAsync(HttpMethod.Post, $"guilds/{guildId}/members/{playerId}/moderation",
+            JsonContent.Create(request, options: jsonOptions), token);
+
+    /// <summary>Lists pending guild applications, oldest first, for the guild's reviewers.</summary>
+    public async Task<Result<PagedList<MemberResponses.GuildApplication>>> GetApplicationsAsync(
+        GuildId guildId, int page = 1, int pageSize = 10, CancellationToken token = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            $"guilds/{guildId}/applications?page={page}&pageSize={pageSize}");
+        request.Headers.Authorization = authenticationHeader;
+        using var response = await httpClient.SendAsync(request, token).ConfigureAwait(false);
+        return await ReadGuildAsync<PagedList<MemberResponses.GuildApplication>>(response, token).ConfigureAwait(false);
+    }
+
+    /// <summary>Accepts or refuses a single application. A later application has a different ID.</summary>
+    public Task<Result> ReviewApplicationAsync(
+        GuildId guildId, GuildApplicationId applicationId, MemberRequests.ReviewGuildApplication request,
+        CancellationToken token = default)
+        => SendGuildChangeAsync(HttpMethod.Post, $"guilds/{guildId}/applications/{applicationId}/review",
+            JsonContent.Create(request, options: jsonOptions), token);
+
+    private async Task<Result<T>> ReadGuildAsync<T>(HttpResponseMessage response, CancellationToken token)
+    {
+        if (!response.IsSuccessStatusCode)
+            return Failure<T>(await ReadGuildErrorAsync(response, token).ConfigureAwait(false));
+
+        var result = await TryAsync(() => response.Content.ReadFromJsonAsync<T>(jsonOptions, token), token)
+            .ConfigureAwait(false);
+        if (!result.TryGetValue(out var value, out var error))
+            return Failure<T>(error);
+
+        return value is null ? Failure<T>("The API returned no guild data.") : Success(value);
+    }
+
+    private async Task<Result> SendGuildChangeAsync(
+        HttpMethod method, string path, HttpContent? content, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        request.Headers.Authorization = authenticationHeader;
+        request.Content = content;
+        using var response = await httpClient.SendAsync(request, token).ConfigureAwait(false);
+        return response.IsSuccessStatusCode
+            ? Success()
+            : Failure(await ReadGuildErrorAsync(response, token).ConfigureAwait(false));
+    }
+
+    private async Task<string> ReadGuildErrorAsync(HttpResponseMessage response, CancellationToken token)
+        => (await TryAsync(() => response.Content.ReadFromJsonAsync<ProblemDetails>(jsonOptions, token), token)
+               .ConfigureAwait(false)).GetValueOrDefault()?.GetMessage()
+           ?? $"Guild request failed ({(int)response.StatusCode} {response.ReasonPhrase}).";
 
     /// <summary>Replaces the guild logo with a square JPEG image up to 2 MiB and 2048 pixels per side.</summary>
     /// <param name="guildId">The ID of the guild.</param>

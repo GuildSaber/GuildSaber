@@ -47,7 +47,7 @@ public sealed class AchievementClient(
         => GetAsync<AchievementEdit>($"contexts/{contextId}/achievements/{achievementId}/definition", token);
 
     private Task<Result<T?>> GetAsync<T>(string path, CancellationToken token) where T : class
-        => SendAsync<T>(HttpMethod.Get, path, null, token);
+        => SendAsync<T>(HttpMethod.Get, path, null, token: token);
 
     /// <summary>Gets the context's achievement lines and selected main line.</summary>
     public Task<Result<LineCatalog?>> GetLinesAsync(ContextId contextId, CancellationToken token = default)
@@ -71,14 +71,14 @@ public sealed class AchievementClient(
     /// <summary>Creates a line with the supplied checkpoint order.</summary>
     public Task<Result<LineDefinition?>> CreateLineAsync(
         ContextId contextId, AchievementLineRequests.Definition request, CancellationToken token = default)
-        => SendAsync<LineDefinition>(HttpMethod.Post, $"contexts/{contextId}/achievement-lines", request, token);
+        => SendAsync<LineDefinition>(HttpMethod.Post, $"contexts/{contextId}/achievement-lines", request, token: token);
 
     /// <summary>Replaces the line's name and checkpoint order.</summary>
     public Task<Result<LineDefinition?>> UpdateLineAsync(
         ContextId contextId, AchievementLineId lineId, AchievementLineRequests.Definition request,
         CancellationToken token = default)
         => SendAsync<LineDefinition>(HttpMethod.Put, $"contexts/{contextId}/achievement-lines/{lineId}", request,
-            token);
+            token: token);
 
     /// <summary>Deletes a line or returns the references that block deletion.</summary>
     public Task<Result<bool, AchievementDeletionError>> DeleteLineAsync(
@@ -113,18 +113,19 @@ public sealed class AchievementClient(
     public Task<Result<AchievementProfileRequests.Defaults?>> UpdateProfileDefaultsAsync(
         ContextId contextId, AchievementProfileRequests.Defaults request, CancellationToken token = default)
         => SendAsync<AchievementProfileRequests.Defaults>(HttpMethod.Put, $"contexts/{contextId}/achievement-profile",
-            request, token);
+            request, token: token);
 
     /// <summary>Changes the observed main line. A competing selection returns a conflict.</summary>
     public Task<Result<MainLine?>> ChangeMainLineAsync(
         ContextId contextId, AchievementProfileRequests.ChangeMainLine request, CancellationToken token = default)
-        => SendAsync<MainLine>(HttpMethod.Put, $"contexts/{contextId}/achievement-profile/main-line", request, token);
+        => SendAsync<MainLine>(HttpMethod.Put, $"contexts/{contextId}/achievement-profile/main-line", request,
+            token: token);
 
     /// <summary>Replaces only the ordered default items displayed on member profiles.</summary>
     public Task<Result<AchievementProfileRequests.Selection?>> UpdateDefaultProfileItemsAsync(
         ContextId contextId, AchievementProfileRequests.Selection request, CancellationToken token = default)
         => SendAsync<AchievementProfileRequests.Selection>(HttpMethod.Put,
-            $"contexts/{contextId}/achievement-profile/items", request, token);
+            $"contexts/{contextId}/achievement-profile/items", request, token: token);
 
     /// <summary>Gets the authenticated member's effective profile.</summary>
     public Task<Result<MemberProfile?>> GetProfileAtMeAsync(ContextId contextId, CancellationToken token = default)
@@ -134,12 +135,12 @@ public sealed class AchievementClient(
     public async Task<Result> UpdateProfileAtMeAsync(
         ContextId contextId, AchievementProfileRequests.Selection request, CancellationToken token = default)
         => await SendAsync<MemberProfile>(HttpMethod.Put, $"contexts/{contextId}/members/@me/achievement-profile",
-            request, token, requireMembership: true).ConfigureAwait(false);
+            request, requireMembership: true, token: token).ConfigureAwait(false);
 
     /// <summary>Restores the context defaults for the authenticated member.</summary>
     public async Task<Result> ResetProfileAtMeAsync(ContextId contextId, CancellationToken token = default)
         => await SendAsync<MemberProfile>(HttpMethod.Delete, $"contexts/{contextId}/members/@me/achievement-profile",
-            null, token, requireMembership: true).ConfigureAwait(false);
+            null, requireMembership: true, token: token).ConfigureAwait(false);
 
     /// <summary>Creates an achievement and queues a member-stat refresh.</summary>
     /// <param name="contextId">Context in which to create the achievement.</param>
@@ -148,7 +149,7 @@ public sealed class AchievementClient(
     /// <returns>The created achievement, or null if the context no longer exists.</returns>
     public Task<Result<AchievementEdit?>> CreateAsync(
         ContextId contextId, AchievementRequests.SaveAchievement request, CancellationToken token = default)
-        => SendAsync<AchievementEdit>(HttpMethod.Post, $"contexts/{contextId}/achievements", request, token);
+        => SendAsync<AchievementEdit>(HttpMethod.Post, $"contexts/{contextId}/achievements", request, token: token);
 
     /// <summary>Updates an achievement. Rule and progression changes queue a member-stat refresh.</summary>
     /// <param name="contextId">Context containing the achievement.</param>
@@ -160,7 +161,7 @@ public sealed class AchievementClient(
         ContextId contextId, AchievementId achievementId, AchievementRequests.SaveAchievement request,
         CancellationToken token = default)
         => SendAsync<AchievementEdit>(HttpMethod.Put, $"contexts/{contextId}/achievements/{achievementId}",
-            request, token);
+            request, token: token);
 
     /// <summary>Deletes an achievement and queues a refresh of the remaining level progression.</summary>
     /// <param name="contextId">Context containing the achievement.</param>
@@ -190,7 +191,8 @@ public sealed class AchievementClient(
     }
 
     private async Task<Result<T?>> SendAsync<T>(
-        HttpMethod method, string path, object? request, CancellationToken token, bool requireMembership = false)
+        HttpMethod method, string path, object? request, bool requireMembership = false,
+        CancellationToken token = default)
         where T : class
     {
         using var message = new HttpRequestMessage(method, path);

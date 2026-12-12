@@ -17,10 +17,12 @@ internal static class AchievementDeletionClient
             HttpStatusCode.NotFound => Success<bool, AchievementDeletionError>(false),
             HttpStatusCode.Conflict when (await TryAsync(() => response.Content
                     .ReadFromJsonAsync<AchievementDeletionConflict>(jsonOptions, token), token).ConfigureAwait(false))
-                .TryGetValue(out var conflict) && conflict is { Dependencies.Length: > 0 }
-                                                              or { References.Length: > 0 }
-                                                              or { MapPoolReferences.Length: > 0 }
-                => Failure<bool, AchievementDeletionError>(new AchievementDeletionError(conflict.Detail, conflict)),
+                .TryGetValue(out var conflict) && conflict is { Detail.Length: > 0 }
+                => Failure<bool, AchievementDeletionError>(new AchievementDeletionError(conflict.Detail,
+                    conflict is { Dependencies.Length: > 0 } or { References.Length: > 0 }
+                                                             or { MapPoolReferences.Length: > 0 }
+                        ? conflict
+                        : null)),
             _ => Failure<bool, AchievementDeletionError>(new AchievementDeletionError(
                 $"Failed to delete {resource}: {(int)response.StatusCode} ({response.ReasonPhrase})"))
         };

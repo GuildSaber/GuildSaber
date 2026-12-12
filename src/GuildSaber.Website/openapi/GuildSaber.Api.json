@@ -2331,6 +2331,218 @@
         }
       }
     },
+    "/players/@me/notifications": {
+      "get": {
+        "tags": [
+          "Players.Notifications"
+        ],
+        "summary": "Get the current player's notifications, newest first.",
+        "description": "Use nextBeforeId as the next page's beforeId with the same filters.",
+        "operationId": "GetNotifications",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "query",
+            "description": "Limit the inbox to one guild. Omit for all guilds.",
+            "schema": {
+              "$ref": "#/components/schemas/GuildId"
+            }
+          },
+          {
+            "name": "unreadOnly",
+            "in": "query",
+            "description": "Return only unread notifications. Defaults to false.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "beforeId",
+            "in": "query",
+            "description": "Exclusive cursor from the previous page. Omit to start with the newest message.",
+            "schema": {
+              "$ref": "#/components/schemas/NotificationId"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPage"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/players/@me/notifications/summary": {
+      "get": {
+        "tags": [
+          "Players.Notifications"
+        ],
+        "summary": "Get unread counts and the latest notification ID for the inbox and each guild.",
+        "operationId": "GetNotificationSummary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSummary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/players/@me/notifications/{notificationId}/read": {
+      "put": {
+        "tags": [
+          "Players.Notifications"
+        ],
+        "summary": "Mark one notification as read or unread.",
+        "operationId": "SetNotificationRead",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetNotificationRead"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT players/@me/notifications/{notificationId}/read",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/players/@me/notifications/read": {
+      "put": {
+        "tags": [
+          "Players.Notifications"
+        ],
+        "summary": "Mark notifications as read through the last seen ID.",
+        "description": "Returns 404 if the ID does not belong to the current player and selected guild.",
+        "operationId": "MarkNotificationsRead",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkNotificationsRead"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT players/@me/notifications/read",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
     "/players": {
       "get": {
         "tags": [
@@ -2599,7 +2811,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       }
     },
     "/players/@me/extended": {
@@ -5727,14 +5948,13 @@
         ]
       }
     },
-    "/guilds/{guildId}/members": {
+    "/guilds/{guildId}/bans": {
       "get": {
         "tags": [
           "Guilds.Members"
         ],
-        "summary": "Get all members of a guild.",
-        "description": "Get all members of a guild by guild id.",
-        "operationId": "GetMembers",
+        "summary": "List guild bans for a guild leader.",
+        "operationId": "GetGuildBans",
         "parameters": [
           {
             "name": "guildId",
@@ -5745,11 +5965,22 @@
             }
           },
           {
+            "name": "search",
+            "in": "query",
+            "description": "Part of a banned player's name, or # followed by an exact player ID. Omit for all bans.",
+            "schema": {
+              "maxLength": 100,
+              "minLength": 0,
+              "pattern": "[^\\x00]*",
+              "type": "string"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
               "maximum": 2147483647,
-              "minimum": 0,
+              "minimum": 1,
               "pattern": "^-?(?:0|[1-9]\\d*)$",
               "type": [
                 "integer",
@@ -5764,7 +5995,210 @@
             "in": "query",
             "schema": {
               "maximum": 100,
-              "minimum": 0,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 10
+            }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "schema": {
+              "default": "EditedAt",
+              "$ref": "#/components/schemas/EMemberSorters"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "default": "Desc",
+              "$ref": "#/components/schemas/EOrder"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfMember"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/guilds/{guildId}/moderation-history": {
+      "get": {
+        "tags": [
+          "Guilds.Members"
+        ],
+        "summary": "List guild moderation actions for a guild leader.",
+        "description": "Search by player or moderator. Entries include optional reasons and default to newest first.",
+        "operationId": "GetModerationHistory",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Part of a player or moderator name, or # followed by an exact player ID. Omit for all entries.",
+            "schema": {
+              "maxLength": 100,
+              "minLength": 0,
+              "pattern": "[^\\x00]*",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 10
+            }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "schema": {
+              "default": "CreatedAt",
+              "$ref": "#/components/schemas/EHistorySorters"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "default": "Desc",
+              "$ref": "#/components/schemas/EOrder"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfModerationEntry"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/guilds/{guildId}/members": {
+      "get": {
+        "tags": [
+          "Guilds.Members"
+        ],
+        "summary": "List active guild members.",
+        "description": "Search by player name or #ID. Pending and inactive memberships are excluded.",
+        "operationId": "GetMembers",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Part of a player name, or # followed by an exact player ID. Omit for all names.",
+            "schema": {
+              "maxLength": 100,
+              "minLength": 0,
+              "pattern": "[^\\x00]*",
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffOnly",
+            "in": "query",
+            "description": "Limit results to leaders and team members. Defaults to false.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
               "pattern": "^-?(?:0|[1-9]\\d*)$",
               "type": [
                 "integer",
@@ -5821,6 +6255,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/JoinGuild"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -5892,6 +6342,103 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.6.4",
+                  "title": "Service Unavailable",
+                  "status": 503,
+                  "detail": null,
+                  "instance": "POST guilds/{guildId}/members/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/guilds/{guildId}/members/departure": {
+      "post": {
+        "tags": [
+          "Guilds.Members"
+        ],
+        "summary": "Leave this guild or withdraw your pending application.",
+        "description": "Leaving clears your guild roles, rankings and achievement card choices. Withdrawing deletes the pending application and introduction. Guild leaders cannot leave. Returns 409 if the membership changed.",
+        "operationId": "DepartGuildAtMe",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepartGuild"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "POST guilds/{guildId}/members/departure",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "POST guilds/{guildId}/members/departure",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5911,7 +6458,7 @@
           "Guilds.Members"
         ],
         "summary": "Get a member of a guild",
-        "description": "Get a member of a guild by player id.",
+        "description": "Get a current guild member or the viewer's own membership status.",
         "operationId": "GetMember",
         "parameters": [
           {
@@ -5959,7 +6506,16 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -5986,6 +6542,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/JoinGuild"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -6054,6 +6626,423 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.6.4",
+                  "title": "Service Unavailable",
+                  "status": 503,
+                  "detail": null,
+                  "instance": "POST guilds/{guildId}/members/{playerId}/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/guilds/{guildId}/members/{playerId}/roles": {
+      "put": {
+        "tags": [
+          "Guilds.Members"
+        ],
+        "summary": "Set an active member's GuildSaber team roles.",
+        "description": "Preserves guild leadership. Returns 409 if another editor changed the team roles.",
+        "operationId": "SetMemberRoles",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "playerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMemberRoles"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT guilds/{guildId}/members/{playerId}/roles",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT guilds/{guildId}/members/{playerId}/roles",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "PUT guilds/{guildId}/members/{playerId}/roles",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/guilds/{guildId}/members/{playerId}/moderation": {
+      "post": {
+        "tags": [
+          "Guilds.Members"
+        ],
+        "summary": "Kick a member, ban a member or applicant, or lift a ban.",
+        "description": "Only guild leaders can moderate. Provide the current membership timestamp or pending application ID. Removal clears guild roles, rankings and achievement card preferences. Kicked and unbanned players can join or apply again.",
+        "operationId": "ModerateMember",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "playerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerateMember"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "POST guilds/{guildId}/members/{playerId}/moderation",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "POST guilds/{guildId}/members/{playerId}/moderation",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "POST guilds/{guildId}/members/{playerId}/moderation",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/guilds/{guildId}/applications": {
+      "get": {
+        "tags": [
+          "Guilds.Applications"
+        ],
+        "summary": "List pending applications, oldest first.",
+        "operationId": "GetGuildApplications",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfGuildApplication"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/guilds/{guildId}/applications/{applicationId}/review": {
+      "post": {
+        "tags": [
+          "Guilds.Applications"
+        ],
+        "summary": "Accept or refuse a pending application.",
+        "description": "The applicant receives a notification including the optional refusal reason.",
+        "operationId": "ReviewGuildApplication",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "applicationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewGuildApplication"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "POST guilds/{guildId}/applications/{applicationId}/review",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "POST guilds/{guildId}/applications/{applicationId}/review",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "POST guilds/{guildId}/applications/{applicationId}/review",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
               }
             }
@@ -6617,6 +7606,7 @@
             "name": "search",
             "in": "query",
             "schema": {
+              "pattern": "[^\\x00]*",
               "type": "string"
             }
           },
@@ -6893,6 +7883,108 @@
         ]
       }
     },
+    "/guilds/{guildId}/admission": {
+      "put": {
+        "tags": [
+          "Guilds"
+        ],
+        "summary": "Update the guild's admission rules.",
+        "description": "Only future joins and applications use these rules. Existing members and pending applications are unchanged. Returns 409 if the original settings have changed.",
+        "operationId": "SetGuildAdmission",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetGuildAdmission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT guilds/{guildId}/admission",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT guilds/{guildId}/admission",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "PUT guilds/{guildId}/admission",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
     "/guilds/{guildId}/extended": {
       "get": {
         "tags": [
@@ -6989,6 +8081,505 @@
             }
           }
         }
+      }
+    },
+    "/guilds/{guildId}/contexts/{contextId}": {
+      "get": {
+        "tags": [
+          "Guilds"
+        ],
+        "summary": "Get a context in a guild.",
+        "operationId": "GetGuildContext",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuildContext"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET guilds/{guildId}/contexts/{contextId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/guilds/{guildId}/context-limit": {
+      "get": {
+        "tags": [
+          "Guilds"
+        ],
+        "summary": "Get the guild's context count, limit and boost progress.",
+        "operationId": "GetContextLimit",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextLimit"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET guilds/{guildId}/context-limit",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/guilds/{guildId}/contexts": {
+      "post": {
+        "tags": [
+          "Guilds"
+        ],
+        "summary": "Create a context in a guild.",
+        "description": "Starts with the default context's members and points. Rankings, categories and achievements start empty. Enough guild boosts unlock a second context.",
+        "operationId": "CreateGuildContext",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuildContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "POST guilds/{guildId}/contexts",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "POST guilds/{guildId}/contexts",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "POST guilds/{guildId}/contexts",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/guilds/{guildId}/context-sync": {
+      "get": {
+        "tags": [
+          "Guilds"
+        ],
+        "summary": "Get the guild's source and target contexts.",
+        "description": "Returns 204 when context sync is disabled.",
+        "operationId": "GetContextSync",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextSync"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Guilds"
+        ],
+        "summary": "Sync categories and ranked maps to another context in the guild.",
+        "description": "The target must be empty or an unchanged copy of the source. Its categories and rankings become read-only. Achievements, members and points stay local to each context.",
+        "operationId": "SetContextSync",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetContextSync"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT guilds/{guildId}/context-sync",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT guilds/{guildId}/context-sync",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "PUT guilds/{guildId}/context-sync",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Guilds"
+        ],
+        "summary": "Stop syncing and keep both contexts' rankings and categories.",
+        "description": "The source and target must match the current sync.",
+        "operationId": "DisableContextSync",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sourceContextId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "targetContextId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "DELETE guilds/{guildId}/context-sync",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/guilds/{guildId}/contexts/{contextId}/rankings": {
+      "delete": {
+        "tags": [
+          "Guilds"
+        ],
+        "summary": "Remove all ranked maps and categories in a context.",
+        "description": "Keeps proposal history, raw scores and achievements. Active sync or achievement references to ranked maps or categories block deletion.",
+        "operationId": "ClearContextRankings",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "DELETE guilds/{guildId}/contexts/{contextId}/rankings",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingsDeletionConflict"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       }
     },
     "/guilds/{guildId}/logo": {
@@ -7546,6 +9137,24 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "POST contexts/{contextId}/categories/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -7639,6 +9248,24 @@
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
                   "title": "Not Found",
                   "status": 404,
+                  "instance": "PUT contexts/{contextId}/categories/{categoryId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
                   "instance": "PUT contexts/{contextId}/categories/{categoryId}",
                   "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
@@ -7801,6 +9428,24 @@
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
                   "title": "Not Found",
                   "status": 404,
+                  "instance": "PUT contexts/{contextId}/categories/{categoryId}/logo",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
                   "instance": "PUT contexts/{contextId}/categories/{categoryId}/logo",
                   "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
@@ -11205,7 +12850,8 @@
           "discordBindings",
           "hideUntilEarned",
           "completionReward",
-          "prerequisiteGroups"
+          "prerequisiteGroups",
+          "excludeFromRankedMaps"
         ],
         "type": "object",
         "properties": {
@@ -11249,6 +12895,9 @@
             "items": {
               "$ref": "#/components/schemas/AchievementEditPrerequisiteGroup"
             }
+          },
+          "excludeFromRankedMaps": {
+            "type": "boolean"
           }
         }
       },
@@ -11557,7 +13206,8 @@
           "discordBindings",
           "hideUntilEarned",
           "completionReward",
-          "prerequisiteGroups"
+          "prerequisiteGroups",
+          "excludeFromRankedMaps"
         ],
         "type": "object",
         "properties": {
@@ -11601,6 +13251,9 @@
             "items": {
               "$ref": "#/components/schemas/PrerequisiteGroup"
             }
+          },
+          "excludeFromRankedMaps": {
+            "type": "boolean"
           }
         }
       },
@@ -11910,6 +13563,18 @@
           }
         }
       },
+      "CategoryPassXp": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "$ref": "#/components/schemas/CategoryId"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Xp"
+          }
+        },
+        "description": "XP credited to a category by a first qualifying pass."
+      },
       "CategorySnapshot": {
         "required": [
           "id",
@@ -12179,6 +13844,64 @@
         "type": "integer",
         "format": "int32"
       },
+      "ContextLimit": {
+        "required": [
+          "current",
+          "maximum",
+          "boostPoints",
+          "requiredBoostPoints"
+        ],
+        "type": "object",
+        "properties": {
+          "current": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "maximum": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "boostPoints": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "requiredBoostPoints": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ContextSync": {
+        "required": [
+          "sourceContextId",
+          "targetContextId"
+        ],
+        "type": "object",
+        "properties": {
+          "sourceContextId": {
+            "$ref": "#/components/schemas/ContextId"
+          },
+          "targetContextId": {
+            "$ref": "#/components/schemas/ContextId"
+          }
+        }
+      },
       "Controller": {
         "required": [
           "id",
@@ -12240,6 +13963,30 @@
           }
         },
         "description": "Create a category in a context."
+      },
+      "CreateContext": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "[^\\x00]*",
+            "type": "string",
+            "description": "Display name of the new context, up to 64 characters."
+          },
+          "description": {
+            "maxLength": 128,
+            "pattern": "[^\\x00]*",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Optional description of up to 128 characters. Defaults to empty."
+          }
+        }
       },
       "CreateDraft": {
         "required": [
@@ -12657,6 +14404,65 @@
           }
         }
       },
+      "DepartGuild": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DepartGuildLeave"
+          },
+          {
+            "$ref": "#/components/schemas/DepartGuildWithdraw"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "Leave": "#/components/schemas/DepartGuildLeave",
+            "Withdraw": "#/components/schemas/DepartGuildWithdraw"
+          }
+        }
+      },
+      "DepartGuildLeave": {
+        "required": [
+          "expectedEditedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Leave"
+            ],
+            "type": "string"
+          },
+          "expectedEditedAt": {
+            "type": "string",
+            "description": "The active membership's edit time when the player chose to leave.",
+            "format": "date-time"
+          }
+        }
+      },
+      "DepartGuildWithdraw": {
+        "required": [
+          "expectedEditedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Withdraw"
+            ],
+            "type": "string"
+          },
+          "expectedEditedAt": {
+            "type": "string",
+            "description": "The pending membership's edit time when the player chose to withdraw.",
+            "format": "date-time"
+          }
+        }
+      },
       "Devices": {
         "required": [
           "hmd",
@@ -12793,7 +14599,8 @@
         "enum": [
           "Default",
           "Tournament",
-          "Temporary"
+          "Temporary",
+          "Custom"
         ]
       },
       "EDifficulty": {
@@ -12821,6 +14628,13 @@
           "Verified",
           "Featured",
           "Private"
+        ]
+      },
+      "EHistorySorters": {
+        "enum": [
+          "CreatedAt",
+          "PlayerName",
+          "ModeratorName"
         ]
       },
       "EInvalidReason": {
@@ -12863,13 +14677,22 @@
           "JoinState",
           "CreatedAt",
           "EditedAt",
-          "Permissions"
+          "Permissions",
+          "PlayerName"
         ]
       },
       "EMemberStatLeaderboardSorter": {
         "enum": [
           "Points",
           "PassCount"
+        ]
+      },
+      "EModerationAction": {
+        "enum": [
+          "Kick",
+          "Ban",
+          "BanApplicant",
+          "Unban"
         ]
       },
       "EModifiers": {
@@ -12960,6 +14783,45 @@
             "$ref": "#/components/schemas/GuildDiscordInfo"
           }
         }
+      },
+      "GuildApplication": {
+        "required": [
+          "id",
+          "guildId",
+          "playerId",
+          "playerName",
+          "introduction",
+          "submittedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/GuildApplicationId"
+          },
+          "guildId": {
+            "$ref": "#/components/schemas/GuildId"
+          },
+          "playerId": {
+            "$ref": "#/components/schemas/PlayerId"
+          },
+          "playerName": {
+            "type": "string"
+          },
+          "introduction": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GuildApplicationId": {
+        "type": "string",
+        "format": "uuid"
       },
       "GuildContext": {
         "type": "object",
@@ -13110,20 +14972,43 @@
           }
         }
       },
+      "GuildNotificationSummary": {
+        "required": [
+          "guildId",
+          "guildName",
+          "unreadCount",
+          "latestId"
+        ],
+        "type": "object",
+        "properties": {
+          "guildId": {
+            "$ref": "#/components/schemas/GuildId"
+          },
+          "guildName": {
+            "type": "string"
+          },
+          "unreadCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "latestId": {
+            "$ref": "#/components/schemas/NotificationId"
+          }
+        }
+      },
       "GuildRequirements": {
         "required": [
-          "requireSubmission",
-          "minRank",
-          "maxRank",
-          "minPP",
-          "maxPP",
-          "minPlayCount",
-          "accountAgeUnix"
+          "requireSubmission"
         ],
         "type": "object",
         "properties": {
           "requireSubmission": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Require a reviewer to approve eligible players before admission."
           },
           "minRank": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -13132,6 +15017,7 @@
               "integer",
               "string"
             ],
+            "description": "Worst allowed BeatLeader rank, inclusive. For example, 1000 allows the top 1000.",
             "format": "int32"
           },
           "maxRank": {
@@ -13141,6 +15027,7 @@
               "integer",
               "string"
             ],
+            "description": "Best allowed BeatLeader rank, inclusive. For example, 100 excludes ranks 1–99.",
             "format": "int32"
           },
           "minPP": {
@@ -13150,6 +15037,7 @@
               "integer",
               "string"
             ],
+            "description": "Minimum BeatLeader performance points, inclusive. Omit for no minimum.",
             "format": "int32"
           },
           "maxPP": {
@@ -13159,6 +15047,7 @@
               "integer",
               "string"
             ],
+            "description": "Maximum BeatLeader performance points, inclusive. Omit for no maximum.",
             "format": "int32"
           },
           "minPlayCount": {
@@ -13168,6 +15057,7 @@
               "integer",
               "string"
             ],
+            "description": "Minimum total plays on BeatLeader. Omit for no minimum.",
             "format": "int32"
           },
           "accountAgeUnix": {
@@ -13177,6 +15067,7 @@
               "integer",
               "string"
             ],
+            "description": "Minimum seconds since the first BeatLeader score. Omit or set to 0 to disable.",
             "format": "int32"
           }
         }
@@ -13429,6 +15320,21 @@
           },
           "lineId": {
             "$ref": "#/components/schemas/AchievementLineId"
+          }
+        }
+      },
+      "JoinGuild": {
+        "type": "object",
+        "properties": {
+          "introduction": {
+            "maxLength": 1000,
+            "minLength": 0,
+            "pattern": "[^\\x00]*",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Optional introduction for this guild's reviewers. Omit for no introduction. Ignored for immediate admission."
           }
         }
       },
@@ -13802,6 +15708,26 @@
         },
         "description": "A song difficulty and play mode to include in the proposed ranked map."
       },
+      "MarkNotificationsRead": {
+        "required": [
+          "throughId"
+        ],
+        "type": "object",
+        "properties": {
+          "throughId": {
+            "description": "Last seen notification ID, inclusive. Newer messages stay unread.",
+            "$ref": "#/components/schemas/NotificationId"
+          },
+          "guildId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Limit the update to this guild and use its latest ID. Omit for the entire inbox.",
+            "format": "int32"
+          }
+        }
+      },
       "Member": {
         "required": [
           "playerId",
@@ -13841,6 +15767,18 @@
               "string"
             ],
             "format": "int32"
+          },
+          "guildName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "playerName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -13950,6 +15888,179 @@
           }
         }
       },
+      "ModerateMember": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ModerateMemberKick"
+          },
+          {
+            "$ref": "#/components/schemas/ModerateMemberBan"
+          },
+          {
+            "$ref": "#/components/schemas/ModerateMemberBanApplicant"
+          },
+          {
+            "$ref": "#/components/schemas/ModerateMemberUnban"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "Kick": "#/components/schemas/ModerateMemberKick",
+            "Ban": "#/components/schemas/ModerateMemberBan",
+            "BanApplicant": "#/components/schemas/ModerateMemberBanApplicant",
+            "Unban": "#/components/schemas/ModerateMemberUnban"
+          }
+        }
+      },
+      "ModerateMemberBan": {
+        "required": [
+          "expectedEditedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Ban"
+            ],
+            "type": "string"
+          },
+          "expectedEditedAt": {
+            "type": "string",
+            "description": "The active membership's last edit time when selected.",
+            "format": "date-time"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 0,
+            "pattern": "[^\\x00]*",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Optional explanation shared with the banned player."
+          }
+        }
+      },
+      "ModerateMemberBanApplicant": {
+        "required": [
+          "applicationId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "BanApplicant"
+            ],
+            "type": "string"
+          },
+          "applicationId": {
+            "description": "The exact pending application to close with a ban.",
+            "$ref": "#/components/schemas/GuildApplicationId"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 0,
+            "pattern": "[^\\x00]*",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Optional explanation shared with the applicant."
+          }
+        }
+      },
+      "ModerateMemberKick": {
+        "required": [
+          "expectedEditedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Kick"
+            ],
+            "type": "string"
+          },
+          "expectedEditedAt": {
+            "type": "string",
+            "description": "The active membership's last edit time when selected.",
+            "format": "date-time"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 0,
+            "pattern": "[^\\x00]*",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Optional explanation shared with the removed player."
+          }
+        }
+      },
+      "ModerateMemberUnban": {
+        "required": [
+          "expectedEditedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Unban"
+            ],
+            "type": "string"
+          },
+          "expectedEditedAt": {
+            "type": "string",
+            "description": "The edit time of the ban to lift. The player can then join or apply again.",
+            "format": "date-time"
+          }
+        }
+      },
+      "ModerationEntry": {
+        "required": [
+          "playerId",
+          "playerName",
+          "moderatorId",
+          "moderatorName",
+          "action",
+          "createdAt",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "$ref": "#/components/schemas/PlayerId"
+          },
+          "playerName": {
+            "type": "string"
+          },
+          "moderatorId": {
+            "$ref": "#/components/schemas/PlayerId"
+          },
+          "moderatorName": {
+            "type": "string"
+          },
+          "action": {
+            "$ref": "#/components/schemas/EModerationAction"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "MoveBoost": {
         "required": [
           "sourceThreadId"
@@ -13962,6 +16073,93 @@
           }
         },
         "description": "Transfer an existing boost to the thread identified by the route."
+      },
+      "NotificationId": {
+        "examples": [
+          "123456789"
+        ],
+        "type": "string"
+      },
+      "NotificationKind": {
+        "enum": [
+          "GuildApplicationAccepted",
+          "GuildApplicationRefused",
+          "GuildMemberKicked",
+          "GuildMemberBanned",
+          "GuildMemberUnbanned"
+        ]
+      },
+      "NotificationPage": {
+        "required": [
+          "playerId",
+          "data",
+          "nextBeforeId"
+        ],
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "description": "Authenticated recipient of this page.",
+            "$ref": "#/components/schemas/PlayerId"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayerNotification"
+            },
+            "description": "Notifications ordered by descending ID."
+          },
+          "nextBeforeId": {
+            "examples": [
+              "123456789"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Pass this ID as beforeId to fetch older messages. Null on the last page."
+          }
+        }
+      },
+      "NotificationSummary": {
+        "required": [
+          "playerId",
+          "unreadCount",
+          "latestId",
+          "guilds"
+        ],
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "description": "Authenticated owner of this inbox.",
+            "$ref": "#/components/schemas/PlayerId"
+          },
+          "unreadCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Number of unread messages across all guilds.",
+            "format": "int32"
+          },
+          "latestId": {
+            "examples": [
+              "123456789"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Newest notification ID, including read messages. Null for an empty inbox."
+          },
+          "guilds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuildNotificationSummary"
+            },
+            "description": "Guilds represented in the inbox, even if the player is not a member."
+          }
+        }
       },
       "PagedListOfCategory": {
         "type": "object",
@@ -14061,6 +16259,55 @@
           }
         }
       },
+      "PagedListOfGuildApplication": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuildApplication"
+            }
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "totalPages": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "hasPreviousPage": {
+            "type": "boolean"
+          },
+          "hasNextPage": {
+            "type": "boolean"
+          }
+        }
+      },
       "PagedListOfMember": {
         "type": "object",
         "properties": {
@@ -14117,6 +16364,55 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MemberPointStat"
+            }
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "totalPages": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "hasPreviousPage": {
+            "type": "boolean"
+          },
+          "hasNextPage": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PagedListOfModerationEntry": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModerationEntry"
             }
           },
           "page": {
@@ -14836,6 +17132,45 @@
               "string"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "PlayerNotification": {
+        "required": [
+          "id",
+          "createdAt",
+          "guildId",
+          "guildName",
+          "kind",
+          "reason",
+          "read"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/NotificationId"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "guildId": {
+            "$ref": "#/components/schemas/GuildId"
+          },
+          "guildName": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotificationKind"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "read": {
+            "type": "boolean"
           }
         }
       },
@@ -16099,8 +18434,18 @@
               "null",
               "number"
             ],
-            "description": "Context XP the player's first qualifying pass would earn from visible per-pass rewards.\nAbsent when the map already counts as passed or has no visible per-pass XP.",
+            "description": "Context XP the player's first qualifying pass would earn from achievements visible to the viewer,\nincluding those excluded from ranked map summaries.\nAbsent when the map already counts as passed or has no visible per-pass XP.",
             "format": "float"
+          },
+          "estimatedPassXpByCategory": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CategoryPassXp"
+            },
+            "description": "Positive category gains from the same rewards as Xp? RankedMapWithScores.EstimatedPassXp.\nA reward can credit several categories while counting only once toward context XP.\nEmpty when no category gains XP. Absent when there is no pass estimate or on older servers."
           }
         }
       },
@@ -16566,6 +18911,34 @@
           }
         }
       },
+      "RankingsDeletionConflict": {
+        "required": [
+          "status",
+          "detail",
+          "achievementIds"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "achievementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
       "RankingTeamVote": {
         "required": [
           "isPositive",
@@ -16995,6 +19368,28 @@
           }
         }
       },
+      "ReviewGuildApplication": {
+        "required": [
+          "accept"
+        ],
+        "type": "object",
+        "properties": {
+          "accept": {
+            "type": "boolean",
+            "description": "True to admit the applicant, false to refuse this application."
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 0,
+            "pattern": "[^\\x00]*",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Optional reason shown to the applicant on refusal. Omit when accepting."
+          }
+        }
+      },
       "ReviewStatus": {
         "enum": [
           "Pending",
@@ -17077,6 +19472,11 @@
               "$ref": "#/components/schemas/AchievementPrerequisiteGroup"
             },
             "description": "Every group must be satisfied. Omit for an achievement with no prerequisites."
+          },
+          "excludeFromRankedMaps": {
+            "type": "boolean",
+            "description": "Omit this achievement from ranked map summaries even after it is earned. Progress and XP are unchanged.\nDefaults to false.",
+            "default": false
           }
         }
       },
@@ -17417,6 +19817,77 @@
               "$ref": "#/components/schemas/Item"
             },
             "description": "Ordered profile items. An empty list hides all optional items."
+          }
+        }
+      },
+      "SetContextSync": {
+        "required": [
+          "sourceContextId",
+          "targetContextId"
+        ],
+        "type": "object",
+        "properties": {
+          "sourceContextId": {
+            "description": "The guild context whose categories and rankings remain editable.",
+            "$ref": "#/components/schemas/ContextId"
+          },
+          "targetContextId": {
+            "description": "A different context in the guild that receives those categories and rankings.",
+            "$ref": "#/components/schemas/ContextId"
+          }
+        }
+      },
+      "SetGuildAdmission": {
+        "required": [
+          "expected",
+          "requirements"
+        ],
+        "type": "object",
+        "properties": {
+          "expected": {
+            "description": "The requirements shown when editing started. A stale selection returns 409.",
+            "$ref": "#/components/schemas/GuildRequirements"
+          },
+          "requirements": {
+            "description": "New rules for future joins and applications. Omit an optional limit to clear it.",
+            "$ref": "#/components/schemas/GuildRequirements"
+          }
+        }
+      },
+      "SetMemberRoles": {
+        "required": [
+          "expectedRoles",
+          "roles"
+        ],
+        "type": "object",
+        "properties": {
+          "expectedRoles": {
+            "description": "Team roles shown when editing started. A stale selection returns 409.",
+            "$ref": "#/components/schemas/EPermission"
+          },
+          "roles": {
+            "description": "Replace the member's team roles with this combination of RankingTeam, ScoringTeam and MemberTeam.\nUse None to remove all team roles. Both fields exclude GuildLeader.",
+            "$ref": "#/components/schemas/EPermission"
+          },
+          "expectedEditedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When supplied, reject changes if the membership changed since selection.",
+            "format": "date-time"
+          }
+        }
+      },
+      "SetNotificationRead": {
+        "required": [
+          "read"
+        ],
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": "boolean",
+            "description": "True to mark the notification as read, false to mark it as unread."
           }
         }
       },
@@ -18582,6 +21053,10 @@
       "description": "Endpoints for managing guilds in the server."
     },
     {
+      "name": "Guilds.Applications",
+      "description": "Review pending guild applications."
+    },
+    {
       "name": "Guilds.Categories",
       "description": "Endpoints for listing categories across a guild."
     },
@@ -18603,6 +21078,10 @@
     {
       "name": "Players",
       "description": "Endpoints for managing players' ranked scores."
+    },
+    {
+      "name": "Players.Notifications",
+      "description": "Private notifications for the current player."
     },
     {
       "name": "Players.RankedScores",

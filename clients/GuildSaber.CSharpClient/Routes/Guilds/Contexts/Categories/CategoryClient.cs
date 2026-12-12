@@ -121,11 +121,12 @@ public sealed class CategoryClient(
         if (response.StatusCode == HttpStatusCode.NotFound)
             return Failure<Category>("This category or its context no longer exists.");
 
-        if (response.StatusCode == HttpStatusCode.BadRequest)
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
         {
-            var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(jsonOptions, token)
-                .ConfigureAwait(false);
-            return Failure<Category>(problem?.GetMessage() ?? "The category name or description is invalid.");
+            var problem = await TryAsync(() => response.Content.ReadFromJsonAsync<ProblemDetails>(jsonOptions, token),
+                token).ConfigureAwait(false);
+            if (problem.GetValueOrDefault()?.GetMessage() is { } error)
+                return Failure<Category>(error);
         }
 
         if (!response.IsSuccessStatusCode)

@@ -106,6 +106,10 @@ public class GuildSaberClient : IDisposable
     /// </summary>
     public PlayerClient Players => field ??= new PlayerClient(HttpClient, _authenticationHeader, _jsonOptions);
 
+    /// <summary>Gets the current player's notification inbox.</summary>
+    public NotificationClient Notifications
+        => field ??= new NotificationClient(HttpClient, _authenticationHeader, _jsonOptions);
+
     /// <summary>
     /// Gets the category client for interacting with category endpoints.
     /// </summary>
