@@ -1,5 +1,6 @@
+import { pageAnchor } from "@/hooks/pageAnchor"
 import { parseAsInteger, useQueryState } from "nuqs"
-import { useEffect, useRef } from "react"
+import { useEffect, useState } from "react"
 import { useWindowSize } from "usehooks-ts"
 
 interface RowSizeByDensity {
@@ -44,39 +45,26 @@ export const useResponsivePageSize = ({
 
   const pageSize = Math.min(maxPageSize, Math.max(estimatedMinRows, rowCount) * columns)
 
-  const hasPageSize = urlPageSize !== null
+  const [anchor, setAnchor] = useState(0)
+  const index = pageAnchor(anchor, currentPage, urlPageSize ?? pageSize)
 
-  // Kept stable across our own pageSize corrections, otherwise cycling pageSize back and forth
-  // drifts toward page 1 instead of returning to the original item.
-  const anchorIndexRef = useRef(0)
-  const lastCorrectedPageRef = useRef<number | null>(null)
-
-  if (!hasPageSize) {
-    anchorIndexRef.current = 0
-  } else if (currentPage !== lastCorrectedPageRef.current) {
-    anchorIndexRef.current = Math.max(0, currentPage - 1) * (urlPageSize ?? pageSize)
+  if (anchor !== index) {
+    setAnchor(index)
   }
 
-  let page = 1
-
-  if (hasPageSize) {
-    page = urlPageSize === pageSize ? currentPage : Math.floor(anchorIndexRef.current / pageSize) + 1
-  }
-
-  const isInSync = hasPageSize && urlPageSize === pageSize && currentPage === page
+  const page = Math.floor(index / pageSize) + 1
 
   useEffect(() => {
-    if (isInSync) {
+    if (urlPageSize === pageSize && currentPage === page) {
       return
     }
 
     void setUrlPageSize(pageSize, { history: "replace" })
 
     if (currentPage !== page) {
-      lastCorrectedPageRef.current = page
       setPage(page)
     }
-  }, [isInSync, pageSize, page, currentPage, setPage, setUrlPageSize])
+  }, [urlPageSize, pageSize, page, currentPage, setPage, setUrlPageSize])
 
   return { page, pageSize }
 }

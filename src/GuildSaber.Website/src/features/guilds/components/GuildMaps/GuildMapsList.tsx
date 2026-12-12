@@ -1,4 +1,5 @@
-import { getRankedMapsOptions, getRankedMapsWithScoresAtMeOptions } from "@/client/@tanstack/react-query.gen"
+import { getRankedMapsWithScoresAtMe } from "@/client"
+import { getRankedMapsOptions, getRankedMapsWithScoresAtMeQueryKey } from "@/client/@tanstack/react-query.gen"
 import Pagination from "@/components/Pagination"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useSession } from "@/features/auth/hooks/useSession"
@@ -50,11 +51,32 @@ const GuildMapsList = () => {
 
   const { rankedScoreTypes, includeMapsWithoutScore } = MAP_SCORE_STATUS[filters.scoreStatus]
 
+  const scoreParams = {
+    ...rankedMapsParams,
+    query: { ...rankedMapsParams.query, rankedScoreTypes, includeMapsWithoutScore },
+  }
+  const playerId = session?.player.id
+  const membership = session?.members.find((member) => member.guildId === guild?.guild.id)
   const rankedMapsWithScoresQuery = useQuery({
-    ...getRankedMapsWithScoresAtMeOptions({
-      ...rankedMapsParams,
-      query: { ...rankedMapsParams.query, rankedScoreTypes, includeMapsWithoutScore },
-    }),
+    queryKey: [...getRankedMapsWithScoresAtMeQueryKey(scoreParams), playerId, membership?.editedAt] as const,
+    queryFn: async ({ signal }) =>
+      (await getRankedMapsWithScoresAtMe({ ...scoreParams, signal, throwOnError: true })).data,
+    // Keep the previous page while filtering, but never after switching accounts, guilds or membership.
+    placeholderData: (scores, previous) => {
+      if (!previous) {
+        return
+      }
+
+      const [request, viewer, editedAt] = previous.queryKey
+
+      if (
+        request.path?.contextId === scoreParams.path.contextId &&
+        viewer === playerId &&
+        editedAt === membership?.editedAt
+      ) {
+        return scores
+      }
+    },
     enabled: Boolean(guild) && Boolean(session),
   })
 

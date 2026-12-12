@@ -41,10 +41,16 @@ export const MapAchievementsProgress = ({
     )
   }
 
-  if (current === undefined) {
+  if (required === 0 && current === undefined) {
+    return null
+  }
+
+  if (current === undefined || required === 0) {
+    const count = current ?? required
+
     return (
       <p className="text-muted-foreground text-[11px]">
-        {compact.format(required)} pass{required === 1 ? "" : "es"}
+        {compact.format(count)} pass{count === 1 ? "" : "es"}
       </p>
     )
   }

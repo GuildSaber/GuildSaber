@@ -10,7 +10,7 @@ interface Props {
 }
 
 export const MapScoreStats = ({ rankedScore }: Props) => {
-  const hasStatistics = rankedScore.score.hasStatistics
+  const { hasStatistics } = rankedScore.score
   const { data, isLoading, isError } = useMapScoreStats({
     scoreId: Number(rankedScore.score.id),
     enabled: hasStatistics,

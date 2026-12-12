@@ -3,6 +3,7 @@ import { getCategoriesOptions, getMemberAchievementsProgressOptions } from "@/cl
 import { SidebarPortal } from "@/components/SideBar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useSession } from "@/features/auth/hooks/useSession"
+import { isJoined } from "@/features/guilds/membership"
 import { MapAchievementsItem } from "@/features/maps/components/MapAchievements/MapAchievementsItem"
 import { useMapContext } from "@/features/maps/contexts/mapContext"
 import { useQuery } from "@tanstack/react-query"
@@ -50,7 +51,9 @@ const MapAchievements = () => {
     ...getMemberAchievementsProgressOptions({
       path: { contextId: String(map?.contextId), playerId: String(session?.player.id) },
     }),
-    enabled: Boolean(map && session),
+    enabled: Boolean(map?.achievements.length) && isJoined(session?.members.find((m) => m.guildId === map?.guildId)),
+    placeholderData: undefined,
+    gcTime: 0,
   })
 
   if (!map?.achievements.length) {

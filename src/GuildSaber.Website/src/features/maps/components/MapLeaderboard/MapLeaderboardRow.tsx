@@ -42,11 +42,10 @@ export const MapLeaderboardRow = ({ score, pointName }: Props) => {
   const beatLeaderScore = rankedScore.score.type === LEADERBOARD.BeatLeader ? rankedScore.score : undefined
 
   const hasReplay = Boolean(beatLeaderScore?.beatLeaderScoreId)
-  const hasStatistics = rankedScore.score.hasStatistics
   const pauseCount = rankedScore.score.pauseStatistics?.pauseCount
   const hasPause = Boolean(pauseCount)
   const totalPauseDuration = rankedScore.score.pauseStatistics?.totalPauseDuration
-  const { isFullCombo, missedNotes, badCuts } = rankedScore.score
+  const { hasStatistics, isFullCombo, missedNotes, badCuts } = rankedScore.score
   const missCount = Number(missedNotes) + Number(badCuts)
 
   const handleReplay = () => openReplay(rankedScore.score)

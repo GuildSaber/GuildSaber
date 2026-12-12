@@ -45,9 +45,7 @@ const GuildMapRow = ({ score: { rankedMap, rankedScores } }: Props) => {
   const { openReplay } = useReplayStore()
   const [, copy] = useCopyToClipboard()
 
-  const hasReplay =
-    rankedScore?.score.type === LEADERBOARD.BeatLeader &&
-    Boolean(rankedScore.score.beatLeaderScoreId)
+  const hasReplay = rankedScore?.score.type === LEADERBOARD.BeatLeader && Boolean(rankedScore.score.beatLeaderScoreId)
 
   const handleBeatSaverLink = () => {
     window.open(`https://beatsaver.com/maps/${song.key}`, "_blank", "noopener,noreferrer")

@@ -71,13 +71,17 @@ export const MapAchievementsDetails = ({ id, achievement, passCount, categories 
 
       <p className="text-muted-foreground pt-1 text-[10px] font-semibold tracking-wider uppercase">Requirements</p>
       <dl className="space-y-1.5">
-        {details && (
+        {details && details.passCount > 0 && (
           <DetailRow label="Passes">
             <span className="tabular-nums">
               {passCount !== undefined && `${Math.min(passCount, details.passCount).toLocaleString("en")} / `}
               {details.passCount.toLocaleString("en")}
             </span>
           </DetailRow>
+        )}
+
+        {details?.passCount === 0 && passCount !== undefined && (
+          <DetailRow label="Passes">{passCount.toLocaleString("en")}</DetailRow>
         )}
 
         {details?.stars && (
