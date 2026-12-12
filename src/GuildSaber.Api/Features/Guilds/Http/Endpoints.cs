@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
+using CSharpFunctionalExtensions;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
+using GuildSaber.Api.Features.Guilds.Contexts;
 using GuildSaber.Api.Features.Guilds.Members;
 using GuildSaber.Api.Shared;
 using GuildSaber.Api.Transformers;
@@ -11,15 +13,18 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.JsonPatch.SystemTextJson;
 using Microsoft.EntityFrameworkCore;
 using SkiaSharp;
+using ContextInfo = GuildSaber.Database.Models.Server.Guilds.ContextInfo;
 using ServerGuild = GuildSaber.Database.Models.Server.Guilds.Guild;
 using static GuildSaber.Api.Features.Guilds.Http.GuildRequests;
 using static GuildSaber.Api.Features.Guilds.Http.GuildResponses;
 using GuildDiscordInfo = GuildSaber.Database.Models.Server.Guilds.GuildDiscordInfo;
+using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace GuildSaber.Api.Features.Guilds.Http;
 
 public class GuildEndpoints : IEndpoints
 {
+    private const string GetGuildContextName = "GetGuildContext";
     private const string GetGuildName = "GetGuild";
 
     public static void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -65,6 +70,56 @@ public class GuildEndpoints : IEndpoints
             .WithName("GetGuildByDiscordId")
             .WithSummary("Get a guild by Discord guild ID")
             .WithDescription("Get a specific guild by its Discord guild ID.");
+
+        group.MapGet("/{guildId}/contexts/{contextId}", GetGuildContextAsync)
+            .WithName(GetGuildContextName)
+            .WithSummary("Get a context in a guild.");
+
+        group.MapGet("/{guildId}/context-limit", GetContextLimitAsync)
+            .WithName("GetContextLimit")
+            .WithSummary("Get the guild's context count, limit and boost progress.")
+            .WithNoStore()
+            .RequireGuildPermission(EPermission.GuildLeader);
+
+        group.MapPost("/{guildId}/contexts", CreateGuildContextAsync)
+            .WithName("CreateGuildContext")
+            .WithSummary("Create a context in a guild.")
+            .WithDescription("Starts with the default context's members and points. Rankings, categories and "
+                             + "achievements start empty. Enough guild boosts unlock a second context.")
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireGuildPermission(EPermission.GuildLeader);
+
+        group.MapGet("/{guildId}/context-sync", GetContextSyncAsync)
+            .WithName("GetContextSync")
+            .WithSummary("Get the guild's source and target contexts.")
+            .WithDescription("Returns 204 when context sync is disabled.")
+            .WithNoStore()
+            .RequireGuildPermission(EPermission.GuildLeader);
+
+        group.MapPut("/{guildId}/context-sync", SetContextSyncAsync)
+            .WithName("SetContextSync")
+            .WithSummary("Sync categories and ranked maps to another context in the guild.")
+            .WithDescription("The target must be empty or an unchanged copy of the source. Its categories and rankings "
+                             + "become read-only. Achievements, members and points stay local to each context.")
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireGuildPermission(EPermission.GuildLeader);
+
+        group.MapDelete("/{guildId}/context-sync", DisableContextSyncAsync)
+            .WithName("DisableContextSync")
+            .WithSummary("Stop syncing and keep both contexts' rankings and categories.")
+            .WithDescription("The source and target must match the current sync.")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireGuildPermission(EPermission.GuildLeader);
+
+        group.MapDelete("/{guildId}/contexts/{contextId}/rankings", ClearContextRankingsAsync)
+            .WithName("ClearContextRankings")
+            .WithSummary("Remove all ranked maps and categories in a context.")
+            .WithDescription("Keeps proposal history, raw scores and achievements. Active sync or achievement "
+                             + "references to ranked maps or categories block deletion.")
+            .Produces<RankingsDeletionConflict>(StatusCodes.Status409Conflict, "application/problem+json")
+            .RequireGuildPermission(EPermission.GuildLeader);
 
         group.MapPatch("/{guildId}", PatchGuildAsync)
             .WithName("PatchGuild")
@@ -120,6 +175,109 @@ public class GuildEndpoints : IEndpoints
             ? TypedResults.Problem(detail: "Admission rules changed. Reopen admission settings before editing again.",
                 statusCode: StatusCodes.Status409Conflict)
             : TypedResults.NotFound();
+    }
+
+    private static async Task<Results<Ok<GuildContext>, NotFound>> GetGuildContextAsync(
+        GuildId guildId, ContextId contextId, ServerDbContext dbContext, CancellationToken token)
+        => await dbContext.Contexts.Where(x => x.GuildId == guildId && x.Id == contextId)
+            .Select(GuildMappers.MapGuildContextExpression())
+            .Cast<GuildContext?>().SingleOrDefaultAsync(token) is { } context
+            ? TypedResults.Ok(context)
+            : TypedResults.NotFound();
+
+    private static async Task<Results<Ok<ContextLimit>, NotFound>> GetContextLimitAsync(
+        GuildId guildId, GuildContextService service, CancellationToken token)
+        => await service.GetLimitAsync(guildId, token) is { } limit
+            ? TypedResults.Ok(limit)
+            : TypedResults.NotFound();
+
+    private static async Task<Results<CreatedAtRoute<GuildContext>, NotFound, ProblemHttpResult, ValidationProblem>>
+        CreateGuildContextAsync(
+            GuildId guildId, CreateContext request, GuildContextService service, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                { ["name"] = ["Enter a context name."] });
+
+        var info = new ContextInfo(request.Name.Trim(), request.Description?.Trim() ?? string.Empty);
+        if (!(await service.CreateAsync(guildId, info, token)).TryGetValue(out var context, out var error))
+            return error switch
+            {
+                GuildContextService.CreateError.NotFound => TypedResults.NotFound(),
+                GuildContextService.CreateError.LimitReached(var limit) => TypedResults.Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    title: "Context limit reached",
+                    detail: limit.Current >= 2
+                        ? "A guild can have at most two contexts."
+                        : $"A second context requires {limit.RequiredBoostPoints} boost points. This guild has {limit.BoostPoints}.")
+            };
+
+        return TypedResults.CreatedAtRoute(context, GetGuildContextName, new { guildId, contextId = context.Id });
+    }
+
+    private static async Task<Results<Ok<ContextSync>, NoContent>> GetContextSyncAsync(
+        GuildId guildId, ServerDbContext dbContext, CancellationToken token)
+        => await dbContext.ContextSyncs.Where(x => x.GuildId == guildId)
+            .Select(GuildMappers.MapContextSyncExpression)
+            .SingleOrDefaultAsync(token) is { } sync
+            ? TypedResults.Ok(sync)
+            : TypedResults.NoContent();
+
+    private static async Task<Results<ValidationProblem, Results<NoContent, NotFound, ProblemHttpResult>>>
+        SetContextSyncAsync(
+            GuildId guildId, SetContextSync request, ClaimsPrincipal user, ContextSyncService service,
+            CancellationToken token)
+    {
+        if (request.SourceContextId == request.TargetContextId)
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["targetContextId"] = ["Choose a different target context."]
+            });
+
+        return ToContextSyncResult(await service.EnableAsync(guildId, request.SourceContextId,
+            request.TargetContextId, user.GetPlayerId()!.Value, token));
+    }
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> DisableContextSyncAsync(
+        GuildId guildId, ContextId sourceContextId, ContextId targetContextId,
+        ServerDbContext dbContext, CancellationToken token)
+        => await dbContext.ContextSyncs.Where(x => x.GuildId == guildId && x.SourceContextId == sourceContextId
+                                                                        && x.TargetContextId == targetContextId)
+            .ExecuteDeleteAsync(token) > 0
+            ? TypedResults.NoContent()
+            : TypedResults.Problem("The sync settings have changed. Refresh and try again.",
+                statusCode: StatusCodes.Status409Conflict);
+
+    private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> ClearContextRankingsAsync(
+        GuildId guildId, ContextId contextId, ContextSyncService service, CancellationToken token)
+        => ToContextSyncResult(await service.ClearRankingsAsync(guildId, contextId, token));
+
+    private static Results<NoContent, NotFound, ProblemHttpResult> ToContextSyncResult(
+        UnitResult<ContextSyncService.WriteError> result)
+        => result.TryGetError(out var error)
+            ? error switch
+            {
+                ContextSyncService.WriteError.NotFound => TypedResults.NotFound(),
+                ContextSyncService.WriteError.RankingsInUse(var ids) => TypedResults.Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    detail: $"Remove category and ranked map references from achievement #{ids[0]} " +
+                            (ids.Length == 1 ? "" : $"and {ids.Length - 1} more ") + "before clearing rankings.",
+                    extensions: new Dictionary<string, object?> { ["achievementIds"] = ids }),
+                ContextSyncService.WriteError.Conflict(var detail) => TypedResults.Problem(
+                    detail, statusCode: StatusCodes.Status409Conflict,
+                    extensions: new Dictionary<string, object?> { ["achievementIds"] = Array.Empty<AchievementId>() })
+            }
+            : TypedResults.NoContent();
+
+    internal static ProblemHttpResult ReadOnlyTarget(Dictionary<string, object?>? extensions = null)
+    {
+        extensions ??= [];
+        extensions["code"] = "context_sync_target";
+        return TypedResults.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            title: "Context sync is enabled",
+            detail: "Edit categories and ranked maps in the source context, or disable context sync first.",
+            extensions: extensions);
     }
 
     private static async Task<Results<NotFound, Results<NoContent, ProblemHttpResult>>> UploadGuildLogoAsync(

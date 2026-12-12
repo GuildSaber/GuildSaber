@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Achievements.Services;
+using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
@@ -133,6 +134,13 @@ public static class AchievementMappers
         AchievementService.DeletionResult result)
         => result switch
         {
+            AchievementService.DeletionResult.SyncTarget => GuildEndpoints.ReadOnlyTarget(
+                new Dictionary<string, object?>
+                {
+                    ["references"] = Array.Empty<AchievementResponses.AchievementPrerequisiteReference>(),
+                    ["mapPoolReferences"] = Array.Empty<AchievementResponses.AchievementMapPoolCategoryReference>(),
+                    ["dependencies"] = Array.Empty<AchievementResponses.DeletionReference>()
+                }),
             AchievementService.DeletionResult.Deleted => TypedResults.NoContent(),
             AchievementService.DeletionResult.NotFound => TypedResults.NotFound(),
             AchievementService.DeletionResult.Blocked(var code, var references) => TypedResults.Problem(

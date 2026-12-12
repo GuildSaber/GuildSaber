@@ -100,7 +100,7 @@ public partial class MapProposalServiceTests
         using var client = new HttpClient(handler);
 
         (await CreateService(db, new BeatLeaderApi(client)).SubmitAsync(
-                new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None))
+                new ContextId(1), new MapProposalId(1), new PlayerId(1)))
             .Should().BeOfType<MapProposalService.TransitionResponse.Success>();
 
         failure.Attempts.Should().Be(2);
@@ -127,7 +127,7 @@ public partial class MapProposalServiceTests
         using var client = new HttpClient(handler);
 
         (await CreateService(database.Context, new BeatLeaderApi(client)).SubmitAsync(
-                new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None))
+                new ContextId(1), new MapProposalId(1), new PlayerId(1)))
             .Should().BeOfType<MapProposalService.TransitionResponse.Conflict>();
 
         (await database.Context.MapProposals.Include(x => x.Change).SingleAsync()).Should().BeOfType<DraftProposal>();
@@ -142,8 +142,7 @@ public partial class MapProposalServiceTests
         var failure = new TransientCommandFailure("UPDATE \"MapProposals\" AS proposal", sqlState);
         await using var db = database.CreateRetryingContext(failure);
 
-        (await CreateService(db).SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-                CancellationToken.None))
+        (await CreateService(db).SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1)))
             .Should().BeOfType<MapProposalService.TransitionResponse.Success>();
 
         failure.Attempts.Should().Be(2);
@@ -156,14 +155,13 @@ public partial class MapProposalServiceTests
     public async Task Acceptance_ShouldRetryRolledBackMapInsertsAndQueueOneRefresh(string sqlState)
     {
         await using var database = await TestDatabase.CreateAsync();
-        await CreateService(database.Context).SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-            CancellationToken.None);
+        await CreateService(database.Context).SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
         var failure = new TransientCommandFailure("INSERT INTO \"RankedMapCategories\"", sqlState);
         await using var db = database.CreateRetryingContext(failure);
         var queue = new RecordingQueue();
 
         (await CreateReviewService(db, queue).AcceptAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-                CancellationToken.None, bypassVoteRequirements: true))
+                bypassVoteRequirements: true))
             .Should().BeOfType<ReviewResponse.Accepted>();
 
         failure.Attempts.Should().Be(2);
@@ -184,8 +182,7 @@ public partial class MapProposalServiceTests
     public async Task Vote_ShouldRetryTheTransactionAfterTransientFailure(string sqlState)
     {
         await using var database = await TestDatabase.CreateAsync();
-        await CreateService(database.Context).SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-            CancellationToken.None);
+        await CreateService(database.Context).SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
         var failure = new TransientCommandFailure("INSERT INTO \"MapProposalVotes\"", sqlState);
         await using var db = database.CreateRetryingContext(failure);
         var votes = new MapProposalVoteService(db, new FixedTimeProvider());
@@ -204,8 +201,7 @@ public partial class MapProposalServiceTests
     public async Task Boost_ShouldRetryTheTransactionAfterTransientFailure(string sqlState)
     {
         await using var database = await TestDatabase.CreateAsync();
-        await CreateService(database.Context).SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-            CancellationToken.None);
+        await CreateService(database.Context).SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
         var failure = new TransientCommandFailure("INSERT INTO \"MapRequestThreadBoosts\"", sqlState);
         await using var db = database.CreateRetryingContext(failure);
         var boosts = new MapRequestBoostService(db, Options.Create(new MapRequestBoostSettings()));
@@ -237,7 +233,7 @@ public partial class MapProposalServiceTests
             ],
             new RankedMapRequests.RankedMapRequirements(), new RankedMapRequests.ManualRating(5, 2), [], []);
 
-        (await drafts.CreateAsync(new ContextId(999), null, new PlayerId(1), request, CancellationToken.None))
+        (await drafts.CreateAsync(new ContextId(999), null, new PlayerId(1), request))
             .Should().BeOfType<MapProposalDraftService.CreateResponse.ContextNotFound>();
 
         failure.Attempts.Should().Be(2);
@@ -266,8 +262,7 @@ public partial class MapProposalServiceTests
 
         var result = imported
             ? await service.SubmitImportedAsync(new ContextId(1), new MapProposalId(1), CancellationToken.None)
-            : await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-                CancellationToken.None);
+            : await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
 
         result.Should().BeOfType<MapProposalService.TransitionResponse.Success>();
         queries.Count.Should().Be(expectedQuotaQueries);

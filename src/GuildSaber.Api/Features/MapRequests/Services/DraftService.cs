@@ -65,6 +65,8 @@ public sealed class MapProposalDraftService(
 
         public sealed record Conflict : CreateResponse;
 
+        public sealed record SyncTarget : CreateResponse;
+
         public sealed record TargetChanged : CreateResponse;
 
         public sealed record LimitReached(int Limit) : CreateResponse;
@@ -74,23 +76,24 @@ public sealed class MapProposalDraftService(
     /// <remarks>Resolves song identities now, but leaves missing ratings for submission. Does not publish to the queue.</remarks>
     public Task<CreateResponse> CreateAsync(
         ContextId contextId, MapRequestThreadId? threadId, PlayerId playerId, CreateDraft request,
-        CancellationToken token, bool canEditAchievements = false)
-        => CreatePreparedAsync(contextId, threadId, playerId, request, token, canEditAchievements: canEditAchievements);
+        bool canEditAchievements = false, CancellationToken token = default)
+        => CreatePreparedAsync(contextId, threadId, playerId, request, canEditAchievements: canEditAchievements,
+            token: token);
 
     /// <summary>Saves a new private draft and deletes the author's original draft in the same transaction.</summary>
     public Task<CreateResponse> ReplaceAsync(
         ContextId contextId, MapRequestThreadId threadId, MapProposalId proposalId, PlayerId playerId,
-        CreateDraft request, CancellationToken token, bool canEditAchievements = false)
-        => CreatePreparedAsync(contextId, threadId, playerId, request, token, proposalId, canEditAchievements);
+        CreateDraft request, bool canEditAchievements = false, CancellationToken token = default)
+        => CreatePreparedAsync(contextId, threadId, playerId, request, proposalId, canEditAchievements, token);
 
     /// <summary>Trusted legacy import only. No player is impersonated for automated history.</summary>
     internal Task<CreateResponse> CreateImportedAsync(
         ContextId contextId, MapRequestThreadId? threadId, CreateDraft request, CancellationToken token)
-        => CreatePreparedAsync(contextId, threadId, null, request, token);
+        => CreatePreparedAsync(contextId, threadId, null, request, token: token);
 
     private async Task<CreateResponse> CreatePreparedAsync(
         ContextId contextId, MapRequestThreadId? threadId, PlayerId? playerId, CreateDraft request,
-        CancellationToken token, MapProposalId? replacedDraftId = null, bool canEditAchievements = false)
+        MapProposalId? replacedDraftId = null, bool canEditAchievements = false, CancellationToken token = default)
     {
         if (dbContext.ChangeTracker.HasChanges())
             throw new InvalidOperationException("Save or discard pending changes before creating a draft.");
@@ -103,7 +106,7 @@ public sealed class MapProposalDraftService(
         return request switch
         {
             CreateDraft.Rank rank => await CreateRankPreparedAsync(
-                contextId, threadId, playerId, rank, token, replacedDraftId, canEditAchievements),
+                contextId, threadId, playerId, rank, replacedDraftId, canEditAchievements, token),
             CreateDraft.Unrank unrank when threadId is null || string.IsNullOrWhiteSpace(unrank.Reason)
                                                             || unrank.Reason.Length > 2000 => new
                 CreateResponse.ValidationFailure([
@@ -111,13 +114,13 @@ public sealed class MapProposalDraftService(
                         ["Unranking requires an existing ranked thread and a reason between 1 and 2000 characters."])
                 ]),
             CreateDraft.Unrank unrank => await ExecuteCreationAsync(
-                contextId, threadId, playerId, new PreparedDraft.Unrank(unrank.Reason.Trim()), token, replacedDraftId)
+                contextId, threadId, playerId, new PreparedDraft.Unrank(unrank.Reason.Trim()), replacedDraftId, token)
         };
     }
 
     private async Task<CreateResponse> CreateRankPreparedAsync(
         ContextId contextId, MapRequestThreadId? threadId, PlayerId? playerId, CreateDraft.Rank request,
-        CancellationToken token, MapProposalId? replacedDraftId, bool canEditAchievements)
+        MapProposalId? replacedDraftId, bool canEditAchievements, CancellationToken token)
     {
         var errors = GetInputErrors(request);
         if (errors.Count > 0)
@@ -132,8 +135,8 @@ public sealed class MapProposalDraftService(
             return new CreateResponse.ValidationFailure(ratingErrors);
 
         // Resolve once, outside the transaction and its retry delegate. No imported entities are staged here.
-        if (!await dbContext.Contexts.AnyAsync(x => x.Id == contextId, token))
-            return new CreateResponse.ContextNotFound();
+        if (await GetContextErrorAsync(contextId, token) is { } contextError)
+            return contextError;
 
         var resolved = new SongService.ResolvedDifficulty[request.MapVersions.Length];
 
@@ -166,22 +169,32 @@ public sealed class MapProposalDraftService(
         }
 
         return await ExecuteCreationAsync(contextId, threadId, playerId,
-            new PreparedDraft.Rank(request, requirements, rating, resolved, canEditAchievements), token,
-            replacedDraftId);
+            new PreparedDraft.Rank(request, requirements, rating, resolved, canEditAchievements), replacedDraftId,
+            token);
     }
+
+    private async Task<CreateResponse?> GetContextErrorAsync(ContextId contextId, CancellationToken token)
+        => await dbContext.Contexts.Where(x => x.Id == contextId)
+                .Select(x => (bool?)dbContext.ContextSyncs.Any(sync => sync.TargetContextId == x.Id))
+                .SingleOrDefaultAsync(token) switch
+            {
+                null => new CreateResponse.ContextNotFound(),
+                true => new CreateResponse.SyncTarget(),
+                false => null
+            };
 
     private Task<CreateResponse> ExecuteCreationAsync(
         ContextId contextId, MapRequestThreadId? threadId, PlayerId? playerId, PreparedDraft prepared,
-        CancellationToken token, MapProposalId? replacedDraftId)
+        MapProposalId? replacedDraftId, CancellationToken token)
         => dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
             (service: this, contextId, threadId, playerId, prepared, replacedDraftId),
             static (state, cancellationToken) => state.service.CreateCoreAsync(
-                state.contextId, state.threadId, state.playerId, state.prepared, cancellationToken,
-                state.replacedDraftId), token);
+                state.contextId, state.threadId, state.playerId, state.prepared, state.replacedDraftId,
+                cancellationToken), token);
 
     private async Task<CreateResponse> CreateCoreAsync(
         ContextId contextId, MapRequestThreadId? threadId, PlayerId? playerId, PreparedDraft prepared,
-        CancellationToken token, MapProposalId? replacedDraftId)
+        MapProposalId? replacedDraftId, CancellationToken token)
     {
         var committed = false;
         try
@@ -189,12 +202,8 @@ public sealed class MapProposalDraftService(
             await using var transaction = await dbContext.Database
                 .BeginTransactionAsync(IsolationLevel.Serializable, token);
 
-            var context = await dbContext.Contexts.Where(x => x.Id == contextId)
-                .Select(x => new { x.GuildId })
-                .SingleOrDefaultAsync(token);
-
-            if (context is null)
-                return new CreateResponse.ContextNotFound();
+            if (await GetContextErrorAsync(contextId, token) is { } contextError)
+                return contextError;
 
             if (playerId is not null && !await dbContext.Players.AnyAsync(x => x.Id == playerId, token))
                 return new CreateResponse.PlayerNotFound();

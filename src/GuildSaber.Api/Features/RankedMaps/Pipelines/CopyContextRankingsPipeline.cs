@@ -27,6 +27,7 @@ public sealed class CopyContextRankingsPipeline(
     {
         public sealed record ContextNotFound : CopyError;
         public sealed record InvalidTarget : CopyError;
+        public sealed record SyncActive : CopyError;
         public sealed record TargetNotEmpty : CopyError;
     }
 
@@ -58,93 +59,112 @@ public sealed class CopyContextRankingsPipeline(
                                                         x.RequestThreads.Any()), token))
                 return Failure<CopySummary, CopyError>(new CopyError.TargetNotEmpty());
 
-            var guildId = guilds[0];
-            var categories = await dbContext.Categories.Where(x => x.ContextId == sourceId)
-                .ToDictionaryAsync(x => x.Id,
-                    x => new Category { GuildId = guildId, ContextId = targetId, Info = x.Info }, token);
-            dbContext.Categories.AddRange(categories.Values);
-            await dbContext.SaveChangesAsync(token);
+            if (await dbContext.ContextSyncs.AnyAsync(
+                    x => x.SourceContextId == targetId || x.TargetContextId == targetId, token))
+                return Failure<CopySummary, CopyError>(new CopyError.SyncActive());
 
-            var playModes = await dbContext.PlayModes.ToDictionaryAsync(x => x.Id, x => x.Name, token);
-            var now = timeProvider.GetUtcNow();
-            var mapCount = 0;
-            var cursor = new RankedMapId(0);
-            while (true)
-            {
-                var maps = await dbContext.RankedMaps
-                    .Where(x => x.ContextId == sourceId && x.Id > cursor)
-                    .OrderBy(x => x.Id)
-                    .Take(MapBatchSize)
-                    .Select(x => new
-                    {
-                        x.Id, x.Info, x.Requirements, x.Rating, x.MapVersions,
-                        CategoryIds = x.Categories.Select(category => category.Id).ToArray()
-                    })
-                    .AsSplitQuery().ToArrayAsync(token);
-                if (maps.Length == 0)
-                    break;
-
-                dbContext.Categories.AttachRange(categories.Values);
-                foreach (var map in maps)
-                {
-                    var mapCategories = map.CategoryIds.Select(id => categories[id]).ToArray();
-                    dbContext.RankedMaps.Add(new RankedMap
-                    {
-                        GuildId = guildId, ContextId = targetId, Info = map.Info,
-                        Requirements = map.Requirements, Rating = map.Rating,
-                        Categories = mapCategories.ToList(),
-                        MapVersions = map.MapVersions.Select(version => new MapVersion
-                        {
-                            SongId = version.SongId, SongDifficultyId = version.SongDifficultyId,
-                            PlayModeId = version.PlayModeId, AddedAt = version.AddedAt, Order = version.Order
-                        }).ToList(),
-                        Thread = new MapRequestThread
-                        {
-                            ContextId = targetId, CreatedAt = now,
-                            Proposals =
-                            [
-                                new AcceptedProposal
-                                {
-                                    CreatedAt = now, SubmittedAt = now, AcceptedAt = now, AcceptedById = managerId,
-                                    Comment = $"Copied from context {sourceId}.",
-                                    Change = new MapProposalChange.Rank
-                                    {
-                                        Requirements = map.Requirements,
-                                        Rating = new MapProposalRating
-                                        {
-                                            AccStar = map.Rating.AccStar, DiffStar = map.Rating.DiffStar
-                                        },
-                                        MapVersions = map.MapVersions.Select(version => new MapProposalVersion
-                                        {
-                                            SongDifficultyId = version.SongDifficultyId,
-                                            PlayModeId = version.PlayModeId,
-                                            PlayModeName = playModes[version.PlayModeId],
-                                            Order = version.Order
-                                        }).ToList(),
-                                        Categories = mapCategories.Select(category => new MapProposalCategory
-                                        {
-                                            CategoryId = category.Id, Name = category.Info.Name
-                                        }).ToList()
-                                    }
-                                }
-                            ]
-                        }
-                    });
-                }
-
-                await dbContext.SaveChangesAsync(token);
-                dbContext.ChangeTracker.Clear();
-                cursor = maps[^1].Id;
-                mapCount += maps.Length;
-            }
-
+            var summary = await CopyIntoEmptyContextAsync(dbContext, guilds[0], sourceId, targetId, managerId,
+                timeProvider.GetUtcNow(), token);
             await transaction.CommitAsync(token);
-            return Success<CopySummary, CopyError>(new CopySummary(mapCount, categories.Count));
+            return Success<CopySummary, CopyError>(summary);
         }
         finally
         {
             dbContext.ChangeTracker.Clear();
         }
+    }
+
+    internal static async Task<CopySummary> CopyIntoEmptyContextAsync(
+        ServerDbContext dbContext, GuildId guildId, ContextId sourceId, ContextId targetId, PlayerId managerId,
+        DateTimeOffset now, CancellationToken token)
+    {
+        // Old, unranked threads keep their proposal history but no longer represent an active copy.
+        await dbContext.MapRequestThreads.Where(x => x.ContextId == targetId && x.SourceThreadId != null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SourceThreadId, (MapRequestThreadId?)null),
+                token);
+
+        var categories = await dbContext.Categories.Where(x => x.ContextId == sourceId)
+            .ToDictionaryAsync(x => x.Id,
+                x => new Category
+                {
+                    GuildId = guildId, ContextId = targetId, SourceCategoryId = x.Id, Info = x.Info
+                }, token);
+        dbContext.Categories.AddRange(categories.Values);
+        await dbContext.SaveChangesAsync(token);
+
+        var playModes = await dbContext.PlayModes.ToDictionaryAsync(x => x.Id, x => x.Name, token);
+        var mapCount = 0;
+        var cursor = new RankedMapId(0);
+        while (true)
+        {
+            var maps = await dbContext.RankedMaps
+                .Where(x => x.ContextId == sourceId && x.Id > cursor)
+                .OrderBy(x => x.Id)
+                .Take(MapBatchSize)
+                .Select(x => new
+                {
+                    x.Id, x.ThreadId, x.Info, x.Requirements, x.Rating, x.MapVersions,
+                    CategoryIds = x.Categories.Select(category => category.Id).ToArray()
+                })
+                .AsSplitQuery().ToArrayAsync(token);
+            if (maps.Length == 0)
+                break;
+
+            dbContext.Categories.AttachRange(categories.Values);
+            foreach (var map in maps)
+            {
+                var mapCategories = map.CategoryIds.Select(id => categories[id]).ToArray();
+                dbContext.RankedMaps.Add(new RankedMap
+                {
+                    GuildId = guildId, ContextId = targetId, Info = map.Info,
+                    Requirements = map.Requirements, Rating = map.Rating,
+                    Categories = mapCategories.ToList(),
+                    MapVersions = map.MapVersions.Select(version => new MapVersion
+                    {
+                        SongId = version.SongId, SongDifficultyId = version.SongDifficultyId,
+                        PlayModeId = version.PlayModeId, AddedAt = version.AddedAt, Order = version.Order
+                    }).ToList(),
+                    Thread = new MapRequestThread
+                    {
+                        ContextId = targetId, SourceThreadId = map.ThreadId, CreatedAt = now,
+                        Proposals =
+                        [
+                            new AcceptedProposal
+                            {
+                                CreatedAt = now, SubmittedAt = now, AcceptedAt = now, AcceptedById = managerId,
+                                Comment = $"Copied from context {sourceId}.",
+                                Change = new MapProposalChange.Rank
+                                {
+                                    Requirements = map.Requirements,
+                                    Rating = new MapProposalRating
+                                    {
+                                        AccStar = map.Rating.AccStar, DiffStar = map.Rating.DiffStar
+                                    },
+                                    MapVersions = map.MapVersions.Select(version => new MapProposalVersion
+                                    {
+                                        SongDifficultyId = version.SongDifficultyId,
+                                        PlayModeId = version.PlayModeId,
+                                        PlayModeName = playModes[version.PlayModeId],
+                                        Order = version.Order
+                                    }).ToList(),
+                                    Categories = mapCategories.Select(category => new MapProposalCategory
+                                    {
+                                        CategoryId = category.Id, Name = category.Info.Name
+                                    }).ToList()
+                                }
+                            }
+                        ]
+                    }
+                });
+            }
+
+            await dbContext.SaveChangesAsync(token);
+            dbContext.ChangeTracker.Clear();
+            cursor = maps[^1].Id;
+            mapCount += maps.Length;
+        }
+
+        return new CopySummary(mapCount, categories.Count);
     }
 
     public async Task RefreshScoresAsync(ContextId contextId, CancellationToken token)
@@ -155,13 +175,24 @@ public sealed class CopyContextRankingsPipeline(
             return;
 
         var players = dbContext.ContextMembers.Where(x => x.ContextId == contextId).Select(x => x.PlayerId);
-        var mapIds = await dbContext.MapVersions
-            .Where(x => dbContext.RankedMaps.Any(map => map.Id == x.RankedMapId && map.ContextId == contextId)
-                        && dbContext.Scores.Any(score => score.SongDifficultyId == x.SongDifficultyId
-                                                         && players.Contains(score.PlayerId)))
-            .Select(x => x.RankedMapId).Distinct().ToArrayAsync(token);
-        foreach (var mapId in mapIds)
-            await editPipeline.ExecuteAsync(mapId, refreshMemberStats: false, token);
+        var cursor = new RankedMapId(0);
+        while (true)
+        {
+            var mapIds = await dbContext.RankedMaps
+                .Where(map => map.ContextId == contextId && map.Id > cursor
+                                                         && map.MapVersions.Any(version => dbContext.Scores.Any(score =>
+                                                             score.SongDifficultyId == version.SongDifficultyId
+                                                             && players.Contains(score.PlayerId))))
+                .OrderBy(map => map.Id)
+                .Select(map => map.Id)
+                .Take(MapBatchSize)
+                .ToArrayAsync(token);
+            foreach (var mapId in mapIds)
+                await editPipeline.ExecuteAsync(mapId, refreshMemberStats: false, token);
+
+            if (mapIds.Length < MapBatchSize) break;
+            cursor = mapIds[^1];
+        }
 
         await memberStats.ExecuteAsync(context, players, token: token);
     }

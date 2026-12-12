@@ -4,15 +4,14 @@ using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Services;
+using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Api.Shared;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
-using GuildSaber.Database.Extensions;
 using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using SkiaSharp;
-using ServerCategory = GuildSaber.Database.Models.Server.Guilds.Contexts.Categories.Category;
 using ServerCategoryInfo = GuildSaber.Database.Models.Server.Guilds.Contexts.Categories.CategoryInfo;
 using static GuildSaber.Api.Features.Guilds.Contexts.Categories.Http.CategoryRequests;
 using static GuildSaber.Api.Features.Guilds.Contexts.Categories.Http.CategoryResponses;
@@ -59,12 +58,14 @@ public class CategoryEndpoints : IEndpoints
             .WithName("CreateCategory")
             .WithSummary("Create a category in a context.")
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireAnyGuildPermission(EPermission.RankingTeam | EPermission.GuildLeader);
 
         contextGroup.MapPut("/{categoryId}", UpdateContextCategoryAsync)
             .WithName("UpdateCategory")
             .WithSummary("Update a category in a context.")
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireAnyGuildPermission(EPermission.RankingTeam | EPermission.GuildLeader);
 
         contextGroup.MapPut("/{categoryId}/logo", UploadContextCategoryLogoAsync)
@@ -73,6 +74,7 @@ public class CategoryEndpoints : IEndpoints
             .WithDescription("Replace the category logo using the form field `file`. Upload a square static PNG "
                              + $"up to 2 MiB and {ImageUploadLimits.MaxIconDimension} pixels per side.")
             .WithImageUpload()
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireGuildPermission(EPermission.RankingTeam);
 
         contextGroup.MapDelete("/{categoryId}", DeleteContextCategoryAsync)
@@ -80,7 +82,8 @@ public class CategoryEndpoints : IEndpoints
             .WithSummary("Delete a category in a context.")
             .WithDescription(
                 "Delete a category in the context. " +
-                "Deletion returns a conflict if an achievement uses the category in a map pool, XP threshold, or completion reward. " +
+                "Deletion returns a conflict if an achievement uses the category in a map pool, XP threshold, or completion reward. "
+                +
                 "Ranked-map category associations and category-specific member stats are removed. " +
                 "Proposal history retains its category and achievement snapshots.")
             .Produces<AchievementDeletionConflict>(StatusCodes.Status409Conflict, "application/problem+json")
@@ -100,9 +103,9 @@ public class CategoryEndpoints : IEndpoints
             };
 
     private static async Task<Ok<PagedList<Category>>> GetCategoriesPaginatedAsync(
-        ServerDbContext dbContext, CancellationToken token,
-        [Range(1, int.MaxValue)] int page = 1,
-        [Range(1, 100)] int pageSize = 10)
+        ServerDbContext dbContext, [Range(1, int.MaxValue)] int page = 1,
+        [Range(1, 100)] int pageSize = 10,
+        CancellationToken token = default)
         => TypedResults.Ok(await dbContext.Categories
             .OrderBy(x => x.Id)
             .Select(x => x.Map())
@@ -124,44 +127,38 @@ public class CategoryEndpoints : IEndpoints
             .Select(x => x.Map())
             .ToArrayAsync(token));
 
-    private static async Task<Results<CreatedAtRoute<Category>, NotFound, ValidationProblem>>
+    private static async Task<Results<CreatedAtRoute<Category>, NotFound, ValidationProblem, ProblemHttpResult>>
         CreateContextCategoryAsync(
-            ContextId contextId, CreateCategory request, ServerDbContext dbContext,
-            CancellationToken token)
+            ContextId contextId, CreateCategory request, CategoryService service, CancellationToken token)
     {
-        var guildId = await dbContext.Contexts.Where(x => x.Id == contextId)
-            .Select(x => (GuildId?)x.GuildId).SingleOrDefaultAsync(token);
-        if (guildId is null)
-            return TypedResults.NotFound();
-
         if (!ParseCategoryInfo(request.Name, request.Description).TryGetValue(out var info, out var errors))
             return TypedResults.ValidationProblem(errors);
 
-        var category = await dbContext.AddAndSaveAsync(new ServerCategory
-        {
-            ContextId = contextId, GuildId = guildId.Value, Info = info
-        }, x => x.Map(), token);
-        return TypedResults.CreatedAtRoute(category, GetCategoryName, new { categoryId = category.Id });
+        return (await service.SaveAsync(contextId, null, info, token)).TryGetValue(out var category, out var error)
+            ? TypedResults.CreatedAtRoute(category.Map(), GetCategoryName, new { categoryId = category.Id })
+            : error switch
+            {
+                CategoryService.SaveError.NotFound => TypedResults.NotFound(),
+                CategoryService.SaveError.SyncTarget => GuildEndpoints.ReadOnlyTarget()
+            };
     }
 
-    private static async Task<Results<Ok<Category>, NotFound, ValidationProblem>> UpdateContextCategoryAsync(
-        ContextId contextId, CategoryId categoryId, UpdateCategory request,
-        ServerDbContext dbContext, CancellationToken token)
+    private static async Task<Results<Ok<Category>, NotFound, ValidationProblem, ProblemHttpResult>>
+        UpdateContextCategoryAsync(
+            ContextId contextId, CategoryId categoryId, UpdateCategory request,
+            CategoryService service, CancellationToken token)
     {
         if (!ParseCategoryInfo(request.Name, request.Description).TryGetValue(out var info, out var errors))
             return TypedResults.ValidationProblem(errors);
 
-        var category = await dbContext.Categories
-            .AsTracking()
-            .FirstOrDefaultAsync(x => x.ContextId == contextId && x.Id == categoryId, token);
-
-        if (category is null)
-            return TypedResults.NotFound();
-
-        category.Info = info;
-        await dbContext.SaveChangesAsync(token);
-
-        return TypedResults.Ok(category.Map());
+        return (await service.SaveAsync(contextId, categoryId, info, token)).TryGetValue(out var category,
+            out var error)
+            ? TypedResults.Ok(category.Map())
+            : error switch
+            {
+                CategoryService.SaveError.NotFound => TypedResults.NotFound(),
+                CategoryService.SaveError.SyncTarget => GuildEndpoints.ReadOnlyTarget()
+            };
     }
 
     private static Result<ServerCategoryInfo, Dictionary<string, string[]>> ParseCategoryInfo(
@@ -179,16 +176,30 @@ public class CategoryEndpoints : IEndpoints
             : Failure<ServerCategoryInfo, Dictionary<string, string[]>>(errors);
     }
 
-    private static async Task<Results<NotFound, Results<NoContent, ProblemHttpResult>>> UploadContextCategoryLogoAsync(
-        ContextId contextId, CategoryId categoryId, IFormFile file, ServerDbContext dbContext,
-        CategoryStorage storage, CancellationToken token)
-        => await dbContext.Categories.AnyAsync(x => x.ContextId == contextId && x.Id == categoryId, token) switch
-        {
-            false => TypedResults.NotFound(),
-            true => await file.WithValidatedImageAsync(
-                SKEncodedImageFormat.Png, ImageUploadLimits.MaxIconDimension, (1, 1), (storage, categoryId),
-                static (state, png, token) => state.storage.UploadLogoAsync(state.categoryId, png, token), token)
-        };
+    private static Task<Results<NotFound, ProblemHttpResult, Results<NoContent, ProblemHttpResult>>>
+        UploadContextCategoryLogoAsync(
+            ContextId contextId, CategoryId categoryId, IFormFile file, ServerDbContext dbContext,
+            CategoryService service, CancellationToken token)
+        => service.WithLogoLockAsync(contextId, categoryId, (contextId, categoryId, file, dbContext, service),
+            static (state, token) => UploadLogoUnderLockAsync(
+                state.contextId, state.categoryId, state.file, state.dbContext, state.service, token), token);
+
+    private static async Task<Results<NotFound, ProblemHttpResult, Results<NoContent, ProblemHttpResult>>>
+        UploadLogoUnderLockAsync(
+            ContextId contextId, CategoryId categoryId, IFormFile file, ServerDbContext dbContext,
+            CategoryService service, CancellationToken token)
+    {
+        if (!await dbContext.Categories.AnyAsync(x => x.ContextId == contextId && x.Id == categoryId, token))
+            return TypedResults.NotFound();
+
+        if (await dbContext.ContextSyncs.AnyAsync(x => x.TargetContextId == contextId, token))
+            return GuildEndpoints.ReadOnlyTarget();
+
+        return await file.WithValidatedImageAsync(
+            SKEncodedImageFormat.Png, ImageUploadLimits.MaxIconDimension, (1, 1), (service, contextId, categoryId),
+            static (state, png, token) => state.service.UploadLogoAsync(state.contextId, state.categoryId, png, token),
+            token);
+    }
 
     private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> DeleteContextCategoryAsync(
         ContextId contextId, CategoryId categoryId, AchievementService achievements, CancellationToken token)

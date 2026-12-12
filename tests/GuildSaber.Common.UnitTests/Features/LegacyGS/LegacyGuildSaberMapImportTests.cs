@@ -12,7 +12,10 @@ using GuildSaber.Common.StrongTypes;
 using GuildSaber.Common.UnitTests.Features.PointCurves;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds;
+using GuildSaber.Database.Models.Server.Guilds.Contexts;
 using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
+using GuildSaber.Database.Models.Server.MapRequests;
+using GuildSaber.Database.Models.Server.RankedMaps;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -55,6 +58,7 @@ public class LegacyGuildSaberMapImportTests
         public string CategoriesJson { get; set; } = "[]";
         public string LevelsJson { get; set; } = "[]";
         public string? Map { get; init; }
+        public string? CatalogOverride { get; init; }
         public int MapRequests { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -64,8 +68,9 @@ public class LegacyGuildSaberMapImportTests
             if (path.Contains("rankedmaps", StringComparison.Ordinal))
             {
                 var map = ++MapRequests == 1 ? Map : null;
-                json =
-                    $$$"""{"rankedMaps":[{{{map}}}],"metadata":{"page":1,"maxPage":1,"countPerPage":10,"totalCount":1}}""";
+                var count = map is null ? 0 : 1;
+                json = CatalogOverride ??
+                       $$$"""{"rankedMaps":[{{{map}}}],"metadata":{"page":1,"maxPage":1,"countPerPage":10,"totalCount":{{{count}}}}}""";
             }
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
@@ -101,7 +106,7 @@ public class LegacyGuildSaberMapImportTests
 
         await pipeline.ExecuteAsync(_guild, _context, default);
 
-        source.MapRequests.Should().Be(mapStillRanked ? 2 : 1);
+        source.MapRequests.Should().Be(1);
         (await db.RankedMaps.SelectMany(x => x.Categories.Select(tag => tag.Id)).SingleAsync()).Should()
             .Be(category.Id);
     }
@@ -163,6 +168,105 @@ public class LegacyGuildSaberMapImportTests
         var persisted = await db.Categories.SingleAsync(x => x.Id == category.Id);
         persisted.LegacyCategoryId.Should().Be(legacyId);
         persisted.Info.Name.ToString().Should().Be("Renamed jumps");
+    }
+
+    [Test]
+    [Arguments(true, null)]
+    [Arguments(false, null)]
+    [Arguments(true, "null")]
+    [Arguments(true, """{"rankedMaps":[],"metadata":{"page":1,"maxPage":1,"countPerPage":10,"totalCount":1}}""")]
+    public async Task LegacyImport_ShouldRemoveUnseenRankingsOnlyAfterACompleteCatalog(
+        bool connected, string? incompleteCatalog)
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        await using var db = database.CreateContext(retry: true);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        var source = new LegacySource
+        {
+            CategoriesJson = Categories(CategoryDefinition), LevelsJson = Levels(5), CatalogOverride = incompleteCatalog
+        };
+        using var http = new HttpClient(source);
+        var (pipeline, _) = CreatePipeline(db, http, services.GetRequiredService<IServiceScopeFactory>());
+        var target = new ContextId(3);
+        var previousXp = Xp.TryCreate(5).Value;
+        var map = await db.RankedMaps.SingleAsync();
+        await db.MapRequestThreads.ExecuteUpdateAsync(x => x.SetProperty(thread => thread.IsLegacyImport, true));
+        db.AddRange(
+            new Context
+            {
+                Id = target, GuildId = _guild, Type = Context.EContextType.Tournament,
+                Info = new ContextInfo("Target", "")
+            },
+            new ContextMember { GuildId = _guild, ContextId = target, PlayerId = new PlayerId(1), Xp = previousXp },
+            new RankedMap
+            {
+                Id = new RankedMapId(2), GuildId = _guild, ContextId = target,
+                Info = map.Info, Rating = map.Rating, Requirements = map.Requirements,
+                Thread = new MapRequestThread
+                {
+                    Id = new MapRequestThreadId(2), ContextId = target, SourceThreadId = map.ThreadId,
+                    CreatedAt = map.Info.CreatedAt
+                }
+            });
+        if (connected)
+            db.ContextSyncs.Add(new ContextSync
+                { GuildId = _guild, SourceContextId = _context, TargetContextId = target });
+        await db.SaveChangesAsync();
+
+        await pipeline.ExecuteAsync(_guild, _context, default);
+
+        if (incompleteCatalog is not null)
+        {
+            (await db.RankedMaps.Select(x => x.ContextId).ToArrayAsync()).Should().BeEquivalentTo([_context, target]);
+            return;
+        }
+
+        (await db.RankedMaps.AnyAsync(x => x.ContextId == _context)).Should().BeFalse();
+        (await db.RankedMaps.AnyAsync(x => x.ContextId == target)).Should().Be(!connected);
+        (await db.MapRequestThreads.CountAsync()).Should().Be(2);
+        (await db.Achievements.AnyAsync(x => x.ContextId == target)).Should().BeFalse();
+        (await db.AchievementLines.AnyAsync(x => x.ContextId == target)).Should().BeFalse();
+        var member = await db.ContextMembers.SingleAsync(x => x.ContextId == target);
+        member.Xp.Should().Be(connected ? null : previousXp);
+        var categories = db.Categories.Where(x => x.ContextId == target);
+        (await categories.AnyAsync()).Should().Be(connected);
+        if (!connected) return;
+
+        var category = await db.Categories.SingleAsync(x => x.ContextId == _context);
+        var copy = await categories.SingleAsync();
+        copy.SourceCategoryId.Should().Be(category.Id);
+        copy.LegacyCategoryId.Should().BeNull();
+        copy.Info.Should().Be(category.Info);
+        source.CategoriesJson = Categories(CategoryDefinition.Replace("Jumps", "Tech", StringComparison.Ordinal));
+        await pipeline.SyncLegacyDefinitionsAsync(_guild, _context, default);
+        (await categories.SingleAsync(x => x.Id == copy.Id)).Info.Name.ToString().Should().Be("Tech");
+    }
+
+    [Test]
+    public async Task LegacyImport_ShouldSkipADefaultContextReceivingRankings()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        var source = new LegacySource { CategoriesJson = Categories(CategoryDefinition), LevelsJson = Levels(5) };
+        using var http = new HttpClient(source);
+        var (pipeline, _) = CreatePipeline(db, http, services.GetRequiredService<IServiceScopeFactory>());
+        var other = new ContextId(3);
+        db.AddRange(
+            new Context
+            {
+                Id = other, GuildId = _guild, Type = Context.EContextType.Tournament,
+                Info = new ContextInfo("Source", "")
+            },
+            new ContextSync { GuildId = _guild, SourceContextId = other, TargetContextId = _context });
+        await db.SaveChangesAsync();
+
+        await pipeline.ExecuteAsync(_guild, _context, default);
+
+        source.MapRequests.Should().Be(0);
+        (await db.Categories.AnyAsync()).Should().BeFalse();
+        (await db.Achievements.AnyAsync()).Should().BeFalse();
+        (await db.RankedMaps.CountAsync()).Should().Be(1);
     }
 
     [Test]

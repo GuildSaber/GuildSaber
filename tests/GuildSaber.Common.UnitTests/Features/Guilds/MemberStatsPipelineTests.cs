@@ -1,11 +1,15 @@
 using System.Data.Common;
 using System.Net;
+using System.Security.Claims;
 using AwesomeAssertions;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.Guilds.ScoreVerdicts;
+using GuildSaber.Api.Features.MapRequests.Services;
 using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.PointCurves;
+using GuildSaber.Api.Features.RankedMaps;
 using GuildSaber.Api.Features.RankedMaps.Pipelines;
+using GuildSaber.Api.Features.RankedScores.Http;
 using GuildSaber.Api.Features.Scores.Jobs;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Features.Scores.Services;
@@ -14,6 +18,7 @@ using GuildSaber.Common.Result;
 using GuildSaber.Common.Services.BeatLeader;
 using GuildSaber.Common.Services.BeatLeader.Models.Responses;
 using GuildSaber.Common.Services.BeatLeader.Models.StrongTypes;
+using GuildSaber.Common.Services.BeatSaver.Models.StrongTypes;
 using GuildSaber.Common.Services.ScoreSaber;
 using GuildSaber.Common.Services.ScoreSaber.Models.StrongTypes;
 using GuildSaber.Common.StrongTypes;
@@ -22,11 +27,14 @@ using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
+using GuildSaber.Database.Models.Server.Guilds.Contexts;
 using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals;
+using GuildSaber.Database.Models.Server.MapRequests.Proposals.Snapshots;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals.Types;
 using GuildSaber.Database.Models.Server.RankedScores;
+using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
 using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -189,6 +197,9 @@ public class MemberStatsPipelineTests
             .AddTransient<EditRankedMapPipeline>()
             .AddTransient<CopyContextRankingsPipeline>()
             .AddTransient<ApplyMapProposalPipeline>()
+            .AddTransient<MapProposalService>()
+            .AddTransient<RankedMapLimitService>()
+            .AddTransient<MapProposalReviewService>()
             .BuildServiceProvider();
 
     [Test]
@@ -485,7 +496,7 @@ public class MemberStatsPipelineTests
         await using var scope = provider.CreateAsyncScope();
 
         await scope.ServiceProvider.GetRequiredService<ApplyMapProposalPipeline>()
-            .ExecuteAsync(_map, addedVersion ? [new SongDifficultyId(1)] : [], CancellationToken.None,
+            .ExecuteAsync(_map, addedVersion ? [new SongDifficultyId(1)] : [],
                 fetchLeaderboardScores: fetchLeaderboardScores);
 
         // Each member refresh updates all categories in one statement and reads achievements once.
@@ -500,6 +511,93 @@ public class MemberStatsPipelineTests
         stats[0].Points.Should().Be(115);
         stats[1].Points.Should().Be(120);
         stats.Should().OnlyContain(x => x.PassCount == 1);
+    }
+
+    [Test]
+    public async Task SyncedRevision_ShouldRemovePassesCommittedWhileWaitingForTheMapLock()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var play = await database.AddScoreAsync(1, 800);
+        var map = await db.RankedMaps.SingleAsync();
+        var version = await db.MapVersions.SingleAsync();
+        var original = await db.SongDifficulties.SingleAsync();
+        var replacement = new SongDifficulty
+        {
+            Id = new SongDifficultyId(2), SongId = original.SongId, GameModeId = original.GameModeId,
+            Difficulty = EDifficulty.Expert, Stats = original.Stats
+        };
+        var target = new ContextId(3);
+        db.AddRange(replacement,
+            new Context
+            {
+                Id = target, GuildId = map.GuildId, Info = new ContextInfo("Target", ""),
+                Points = [await db.Points.AsTracking().SingleAsync()]
+            },
+            new ContextMember { ContextId = target, GuildId = map.GuildId, PlayerId = play.PlayerId },
+            new DiffStarAchievement(default, target, new AchievementInfo("One pass", Color.White),
+                default, Xp.TryCreate(10).Value, default, 1));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await ResetSeededRankingSequencesAsync(db);
+
+        await using var scoring = Services(database, new StatsQueries());
+        await using var scorer = scoring.CreateAsyncScope();
+        var copy = scorer.ServiceProvider.GetRequiredService<CopyContextRankingsPipeline>();
+        (await copy.ExecuteAsync(map.ContextId, target, play.PlayerId, default)).IsSuccess.Should().BeTrue();
+        var revision = new SubmittedProposal
+        {
+            ThreadId = map.ThreadId, AuthorId = play.PlayerId, CreatedAt = play.SetAt, SubmittedAt = play.SetAt,
+            Change = new MapProposalChange.Rank
+            {
+                Requirements = map.Requirements,
+                Rating = new MapProposalRating { AccStar = map.Rating.AccStar, DiffStar = map.Rating.DiffStar },
+                MapVersions =
+                [
+                    new MapProposalVersion
+                    {
+                        SongDifficultyId = replacement.Id, PlayModeId = version.PlayModeId, PlayModeName = "Standard"
+                    }
+                ]
+            }
+        };
+        db.AddRange(revision, new ContextSync
+        {
+            GuildId = map.GuildId, SourceContextId = map.ContextId, TargetContextId = target
+        });
+        await db.SaveChangesAsync();
+
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var reviewing = Services(database, new PauseBeforeMapLock(reached, resume.Task));
+        await using var reviewer = reviewing.CreateAsyncScope();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        var review = reviewer.ServiceProvider.GetRequiredService<MapProposalReviewService>()
+            .AcceptAsync(map.ContextId, revision.Id, play.PlayerId, bypassVoteRequirements: true, token);
+        try
+        {
+            await reached.Task.WaitAsync(token);
+            await scorer.ServiceProvider.GetRequiredService<PlayerScoresPipeline>()
+                .RecalculatePlayerScoresAsync(play.PlayerId, token);
+            (await db.RankedScores.CountAsync(x => x.IsSelected, token)).Should().Be(2);
+            (await db.MemberAchievementStats.SingleAsync(token)).IsEarned.Should().BeTrue();
+        }
+        finally
+        {
+            resume.TrySetResult();
+        }
+
+        (await review).Should().BeOfType<MapProposalReviewService.ReviewResponse.Accepted>();
+        var queue = reviewer.ServiceProvider.GetRequiredService<IBackgroundTaskQueue>();
+        await (await queue.DequeueAsync(token))(token);
+
+        (await db.RankedScores.AnyAsync(token)).Should().BeFalse();
+        (await db.Scores.SingleAsync(token)).Id.Should().Be(play.Id);
+        (await db.MemberPointStats.ToArrayAsync(token)).Should().HaveCount(2)
+            .And.OnlyContain(x => x.PassCount == 0 && x.Points == 0);
+        (await db.MemberAchievementStats.AnyAsync(token)).Should().BeFalse();
+        (await db.ContextMembers.SingleAsync(x => x.ContextId == target, token)).Xp.Should().Be(default(Xp));
     }
 
     [Test]
@@ -535,6 +633,35 @@ public class MemberStatsPipelineTests
             .Select(x => (x.PassCount, x.Points))
             .Should().HaveCount(3).And.AllBeEquivalentTo((1, 120f));
         stats.Should().ContainSingle(x => x.CategoryId == categories[2].Id && x.PassCount == 0 && x.Points == 0);
+    }
+
+    [Test]
+    public async Task RankedMapExclusion_ShouldKeepPassProgressAndRewardsWhenTheScoreIsRanked()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        await database.AddScoreAsync(1, 600);
+        var db = database.Context;
+        var context = new ContextId(2);
+        var achievement = new DiffStarAchievement(default, context, new AchievementInfo("One pass", Color.White),
+            default, Xp.TryCreate(10).Value, default, 1)
+        {
+            ExcludeFromRankedMaps = true, PerPassXp = Xp.TryCreate(2.5f).Value
+        };
+        db.Achievements.Add(achievement);
+        await db.SaveChangesAsync();
+
+        await using var provider = Services(database, new StatsQueries());
+        await using var scope = provider.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<MapPointCurvePipeline>()
+            .ExecuteAsync(_map, _point, regenerate: false, token: CancellationToken.None);
+
+        var stat = await db.MemberAchievementStats.SingleAsync();
+        stat.AchievementId.Should().Be(achievement.Id);
+        stat.PassCount.Should().Be(1);
+        stat.IsEarned.Should().BeTrue();
+        (await db.ContextMembers.SingleAsync()).Xp.Should().Be(Xp.TryCreate(12.5f).Value);
+        var scores = await RankedScoreEndpoints.GetRankedScoresAsync(context, db, new ClaimsPrincipal(), default);
+        scores.Value.Data.Single().RankedMap.Achievements.Should().BeEmpty();
     }
 
     [Test]

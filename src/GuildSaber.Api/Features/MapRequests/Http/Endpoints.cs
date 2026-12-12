@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
+using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Api.Features.MapRequests.Services;
 using GuildSaber.Api.Features.MapRequests.Settings;
 using GuildSaber.Api.Shared;
@@ -417,11 +418,11 @@ public sealed class MapRequestEndpoints : IEndpoints
         MapRequestQueries queries,
         ClaimsPrincipal user,
         [AsParameters] Filters filters,
-        CancellationToken token,
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, 100)] int pageSize = 10,
         EMapRequestSorter sortBy = EMapRequestSorter.Priority,
-        EOrder order = EOrder.Desc)
+        EOrder order = EOrder.Desc,
+        CancellationToken token = default)
         => TypedResults.Ok(await queries.GetQueueAsync(
             contextId, user.GetPlayerId(), filters, sortBy, order, page, pageSize, token));
 
@@ -468,11 +469,11 @@ public sealed class MapRequestEndpoints : IEndpoints
     /// <param name="order">Sort direction. Descending CreatedAt shows newest threads first.</param>
     private static async Task<Ok<PagedList<ThreadMatch>>> GetMatchesAsync(
         ContextId contextId, MapRequestQueries queries, ClaimsPrincipal user, [AsParameters] MatchFilters filters,
-        CancellationToken token,
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, 100)] int pageSize = 10,
         EMapThreadSorter sortBy = EMapThreadSorter.CreatedAt,
-        EOrder order = EOrder.Desc)
+        EOrder order = EOrder.Desc,
+        CancellationToken token = default)
         => TypedResults.Ok(await queries.GetMatchesAsync(contextId, user.GetPlayerId(), filters, sortBy, order,
             page, pageSize, token));
 
@@ -493,11 +494,11 @@ public sealed class MapRequestEndpoints : IEndpoints
         MapRequestQueries queries,
         ClaimsPrincipal user,
         [AsParameters] Filters filters,
-        CancellationToken token,
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, 100)] int pageSize = 10,
         EMapProposalSorter sortBy = EMapProposalSorter.CreatedAt,
-        EOrder order = EOrder.Desc)
+        EOrder order = EOrder.Desc,
+        CancellationToken token = default)
         => TypedResults.Ok(await queries.GetMineAsync(
             contextId, user.GetPlayerId()!.Value, filters, sortBy, order, page, pageSize, token));
 
@@ -535,14 +536,15 @@ public sealed class MapRequestEndpoints : IEndpoints
         MapProposalDraftService service, MapRequestQueries queries, ClaimsPrincipal user,
         IAuthorizationService authorization, CancellationToken token)
         => await CreateResultAsync(service.ReplaceAsync(contextId, threadId, proposalId, user.GetPlayerId()!.Value,
-                request, token, await CanEditAchievementsAsync(request, user, authorization)), contextId, queries,
+                request, await CanEditAchievementsAsync(request, user, authorization), token), contextId, queries,
             user.GetPlayerId()!.Value, token);
 
     private static async Task<IResult> CreateAsync(
         ContextId contextId, MapRequestThreadId? threadId, CreateDraft request, MapProposalDraftService service,
         MapRequestQueries queries, ClaimsPrincipal user, IAuthorizationService authorization, CancellationToken token)
-        => await CreateResultAsync(service.CreateAsync(contextId, threadId, user.GetPlayerId()!.Value, request, token,
-                await CanEditAchievementsAsync(request, user, authorization)),
+        => await CreateResultAsync(
+            service.CreateAsync(contextId, threadId, user.GetPlayerId()!.Value, request,
+                await CanEditAchievementsAsync(request, user, authorization), token),
             contextId, queries, user.GetPlayerId()!.Value, token);
 
     private static async Task<bool> CanEditAchievementsAsync(
@@ -583,6 +585,7 @@ public sealed class MapRequestEndpoints : IEndpoints
                     "BeatSaver is rate limiting requests.",
                     new Dictionary<string, object?> { ["retryAfterSeconds"] = retryAfter.TotalSeconds }),
             MapProposalDraftService.CreateResponse.Conflict => Conflict(),
+            MapProposalDraftService.CreateResponse.SyncTarget => GuildEndpoints.ReadOnlyTarget(),
             MapProposalDraftService.CreateResponse.TargetChanged => TargetChanged()
         };
 
@@ -591,8 +594,8 @@ public sealed class MapRequestEndpoints : IEndpoints
         [AsParameters] SubmissionOptions options, MapProposalService service, MapRequestQueries queries,
         HttpContext http, CancellationToken token)
         => await TransitionAsync(
-            await service.SubmitAsync(contextId, proposalId, http.User.GetPlayerId()!.Value, token, options.Force,
-                bypassAmendmentRequirement: await CanAmendAsync(http)),
+            await service.SubmitAsync(contextId, proposalId, http.User.GetPlayerId()!.Value, options.Force,
+                bypassAmendmentRequirement: await CanAmendAsync(http), token: token),
             contextId, threadId, proposalId, queries, http.User, token);
 
     private static async Task<IResult> CloseAsync(
@@ -629,6 +632,7 @@ public sealed class MapRequestEndpoints : IEndpoints
                 Problem(StatusCodes.Status409Conflict, "invalid_state",
                     "The proposal is no longer in the required state."),
             MapProposalService.TransitionResponse.Conflict => Conflict(),
+            MapProposalService.TransitionResponse.SyncTarget => GuildEndpoints.ReadOnlyTarget(),
             MapProposalService.TransitionResponse.TargetChanged => TargetChanged(),
             MapProposalService.TransitionResponse.LimitReached(var limit) =>
                 Problem(StatusCodes.Status429TooManyRequests, "submission_limit",
@@ -649,9 +653,9 @@ public sealed class MapRequestEndpoints : IEndpoints
         ContextId contextId, MapRequestThreadId threadId, MapProposalId proposalId, MapProposalReviewService service,
         MapRequestQueries queries, IAuthorizationService authorization, ClaimsPrincipal user, CancellationToken token)
         => await ReviewAsync(
-            await service.AcceptAsync(contextId, proposalId, user.GetPlayerId()!.Value, token,
+            await service.AcceptAsync(contextId, proposalId, user.GetPlayerId()!.Value,
                 bypassVoteRequirements: (await authorization.AuthorizeAsync(user, null,
-                    new GuildPermissionRequirement(EPermission.GuildLeader))).Succeeded),
+                    new GuildPermissionRequirement(EPermission.GuildLeader))).Succeeded, token: token),
             contextId, threadId, proposalId, queries, user, token);
 
     private static async Task<IResult> DenyAsync(
@@ -684,6 +688,7 @@ public sealed class MapRequestEndpoints : IEndpoints
                 Problem(StatusCodes.Status409Conflict, "invalid_state",
                     "Only submitted proposals can be reviewed."),
             MapProposalReviewService.ReviewResponse.Conflict => Conflict(),
+            MapProposalReviewService.ReviewResponse.SyncTarget => GuildEndpoints.ReadOnlyTarget(),
             MapProposalReviewService.ReviewResponse.VoteRequirementsNotMet(
                 var positive, var negative, var required, var noNegative) => Problem(
                     StatusCodes.Status409Conflict, "vote_requirements",

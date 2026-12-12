@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using CSharpFunctionalExtensions;
 using GuildSaber.Common.Services.BeatLeader.Models.StrongTypes;
@@ -64,55 +65,70 @@ public class LegacyGuildSaberApi(HttpClient httpClient)
     /// </summary>
     /// <param name="guildId">The ID of the guild whose ranked maps to retrieve.</param>
     /// <param name="requestOptions">Pagination, sorting, and ordering settings for the request.</param>
-    /// <returns>
-    /// An async enumerable sequence of <see cref="Result{T}" /> containing nullable arrays of
-    /// <see cref="PagedRankedDifficulties.RankedMapData" />.
-    /// </returns>
-    /// <remarks>
-    /// Each successful result contains:
-    /// - A page of ranked difficulties when data is available
-    /// - An empty array when no more data is available (HTTP 2XX)
-    /// Enumeration stops automatically after receiving null, an empty array, or an error.
-    /// </remarks>
-    public async IAsyncEnumerable<Result<PagedRankedDifficulties.RankedMapData[]?>> GetGuildRankedMaps(
-        GuildId guildId, PaginatedRequestOptions<RankedMapsSortBy> requestOptions)
+    /// <param name="token">Cancels page downloads and rate-limit waits.</param>
+    /// <returns>One result per page. A failed or incomplete page ends enumeration with a failure.</returns>
+    public async IAsyncEnumerable<Result<PagedRankedDifficulties.RankedMapData[]>> GetGuildRankedMaps(
+        GuildId guildId, PaginatedRequestOptions<RankedMapsSortBy> requestOptions,
+        [EnumeratorCancellation] CancellationToken token = default)
     {
-        var rateLimitRetries = 0;
+        int? total = null;
+        var seen = new HashSet<int>();
         while (requestOptions.Page <= requestOptions.MaxPage)
         {
             var url = GetRankedDifficultiesUrl(guildId, requestOptions);
-            var response = await httpClient.GetAsync(url);
-            if (response.StatusCode == (HttpStatusCode)429)
+            if (!(await GetRankedPageAsync(url, token)).TryGetValue(out var page, out var error))
             {
-                rateLimitRetries++;
-                if (rateLimitRetries > 8)
-                {
-                    yield return Failure<PagedRankedDifficulties.RankedMapData[]?>(
-                        $"Exceeded maximum retries due to rate limiting when retrieving ranked difficulties for guild {guildId} at page {requestOptions.Page}");
-                    yield break;
-                }
-
-                await Task.Delay(TimeSpan.FromSeconds(4));
-                continue;
+                yield return Failure<PagedRankedDifficulties.RankedMapData[]>(error);
+                yield break;
             }
 
-            requestOptions.Page++;
-            rateLimitRetries = 0;
-
-            Result<PagedRankedDifficulties.RankedMapData[]?> result;
-            yield return result = response switch
+            // The importer removes unseen rankings only after a complete enumeration. A repeated page,
+            // changing total or truncated response must not be mistaken for the end of the catalog.
+            var number = requestOptions.Page;
+            if (page is not { Metadata: { } metadata, RankedMaps: { } maps }
+                || metadata.Page != number || metadata.CountPerPage != requestOptions.PageSize
+                || metadata.TotalCount < 0 || total.HasValue && total != metadata.TotalCount
+                || maps.Length != Math.Clamp(metadata.TotalCount - (number - 1L) * metadata.CountPerPage,
+                    0, metadata.CountPerPage)
+                || maps.Any(map => map.Difficulties is null || !seen.Add(map.MapId)))
             {
-                { StatusCode: HttpStatusCode.NotFound } => Success<PagedRankedDifficulties.RankedMapData[]?>(null),
-                { IsSuccessStatusCode: false } => Failure<PagedRankedDifficulties.RankedMapData[]?>(
-                    $"Failed to retrieve ranked difficulties for guild {guildId} at page {requestOptions.Page - 1}" +
-                    $": {response.StatusCode} {response.ReasonPhrase}"),
-                _ => await Try(() => response.Content
-                        .ReadFromJsonAsync<PagedRankedDifficulties>(_jsonOptions))
-                    .Map(PagedRankedDifficulties.RankedMapData[]? (parsed) => parsed is null ? [] : parsed.RankedMaps)
-            };
-
-            if (result is { IsFailure: true } or { Value: null or [] })
+                yield return Failure<PagedRankedDifficulties.RankedMapData[]>(
+                    $"Incomplete ranked map catalog for guild {guildId} at page {number}.");
                 yield break;
+            }
+
+            total = metadata.TotalCount;
+            yield return Success(maps);
+            if ((long)number * metadata.CountPerPage >= total) yield break;
+            requestOptions.Page++;
+        }
+    }
+
+    private async Task<Result<PagedRankedDifficulties>> GetRankedPageAsync(Uri url, CancellationToken token)
+    {
+        try
+        {
+            for (var retries = 0;; retries++)
+            {
+                using var response = await httpClient.GetAsync(url, token);
+                if (response.StatusCode == (HttpStatusCode)429 && retries < 8)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(4), token);
+                    continue;
+                }
+
+                if (!response.IsSuccessStatusCode)
+                    return Failure<PagedRankedDifficulties>($"{response.StatusCode} {response.ReasonPhrase}");
+
+                return await response.Content.ReadFromJsonAsync<PagedRankedDifficulties>(_jsonOptions, token)
+                       ?? throw new JsonException("Expected a ranked map catalog.");
+            }
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or IOException ||
+                                          exception is OperationCanceledException && !token.IsCancellationRequested)
+        {
+            token.ThrowIfCancellationRequested();
+            return Failure<PagedRankedDifficulties>(exception.Message);
         }
     }
 

@@ -1,6 +1,7 @@
 using GuildSaber.Api.Features.Guilds.Achievements.Lines;
 using GuildSaber.Api.Features.Guilds.Achievements.Profiles;
 using GuildSaber.Api.Features.Guilds.Achievements.Services;
+using GuildSaber.Api.Features.Guilds.Contexts;
 using GuildSaber.Api.Features.Guilds.Contexts.Categories;
 using GuildSaber.Api.Features.Guilds.ScoreVerdicts;
 
@@ -10,6 +11,9 @@ public static class GuildsInstaller
 {
     public static IServiceCollection AddGuildsFeature(this IServiceCollection services) => services
         .AddScoped<GuildService>()
+        .AddScoped<ContextSyncService>()
+        .AddScoped<GuildContextService>()
+        .AddScoped<CategoryService>()
         .AddScoped<ScoreVerdictService>()
         .AddScoped<AchievementService>()
         .AddScoped<AchievementQueries>()

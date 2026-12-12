@@ -12,6 +12,21 @@ public static class GuildRequests
         [property: Required, JsonRequired] GuildResponses.GuildRequirements Requirements
     );
 
+    /// <param name="Name">Display name of the new context, up to 64 characters.</param>
+    /// <param name="Description">Optional description of up to 128 characters. Defaults to empty.</param>
+    public sealed record CreateContext(
+        [property: Required, JsonRequired, StringLength(64, MinimumLength = 1),
+                   RegularExpression(@"[^\x00]*")] string Name,
+        [property: MaxLength(128), RegularExpression(@"[^\x00]*")] string? Description = null
+    );
+
+    /// <param name="SourceContextId">The guild context whose categories and rankings remain editable.</param>
+    /// <param name="TargetContextId">A different context in the guild that receives those categories and rankings.</param>
+    public sealed record SetContextSync(
+        [property: JsonRequired] ContextId SourceContextId,
+        [property: JsonRequired] ContextId TargetContextId
+    );
+
     public enum EGuildSorter
     {
         Id = 0,

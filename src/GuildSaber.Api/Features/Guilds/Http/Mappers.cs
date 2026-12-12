@@ -2,11 +2,17 @@ using System.Linq.Expressions;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Database.Models.Server.Guilds;
+using GuildSaber.Database.Models.Server.Guilds.Contexts;
 
 namespace GuildSaber.Api.Features.Guilds.Http;
 
 public static class GuildMappers
 {
+    private static Func<Context, GuildResponses.GuildContext>? _mapGuildContextImpl;
+
+    public static Expression<Func<ContextSync, GuildResponses.ContextSync>> MapContextSyncExpression
+        => self => new GuildResponses.ContextSync(self.SourceContextId, self.TargetContextId);
+
     public static Expression<Func<Guild, GuildResponses.Guild>> MapGuildExpression
         => self => new GuildResponses.Guild(
             self.Id,
@@ -57,16 +63,8 @@ public static class GuildMappers
                 self.Status.Map(),
                 self.DiscordInfo.Map()
             ),
-            self.Contexts.OrderBy(c => c.Type).ThenBy(c => c.Id).Select(c => new GuildResponses.GuildContext(
-                c.Id,
-                c.Type.Map(),
-                new GuildResponses.GuildContextInfo
-                {
-                    Name = c.Info.Name,
-                    Description = c.Info.Description
-                },
-                c.Points.Select(x => (int)x.Id).ToArray()
-            )).ToArray(),
+            self.Contexts.OrderBy(c => c.Type).ThenBy(c => c.Id)
+                .Select(c => c.Map()).ToArray(),
             self.Points.Select(p => new GuildResponses.PointLite
             {
                 Id = p.Id,
@@ -75,6 +73,15 @@ public static class GuildMappers
             self.Contexts.SelectMany(context => context.Categories)
                 .Select(c => c.Map()).ToArray()
         );
+
+    [Expandable(nameof(MapGuildContextExpression))]
+    public static GuildResponses.GuildContext Map(this Context self)
+        => (_mapGuildContextImpl ??= MapGuildContextExpression().Compile())(self);
+
+    public static Expression<Func<Context, GuildResponses.GuildContext>> MapGuildContextExpression()
+        => self => new GuildResponses.GuildContext(
+            self.Id, self.Type.Map(), new GuildResponses.GuildContextInfo(self.Info.Name, self.Info.Description),
+            self.Points.Select(x => (int)x.Id).ToArray());
 
     public static GuildResponses.Guild Map(this Guild self) => new(
         self.Id,
@@ -151,6 +158,7 @@ public static class GuildMappers
     {
         Context.EContextType.Default => GuildResponses.EContextType.Default,
         Context.EContextType.Tournament => GuildResponses.EContextType.Tournament,
+        Context.EContextType.Custom => GuildResponses.EContextType.Custom,
         Context.EContextType.Temporary => GuildResponses.EContextType.Temporary,
         _ => throw new ArgumentOutOfRangeException(nameof(self), self, null)
     };

@@ -195,7 +195,7 @@ public class SongDifficultyResolutionTests
 
         (await service.CreateAsync(new ContextId(1), null, new PlayerId(1), CreateDraftRequest(
                 new MapProposalRequests.MapVersionInput(new MapProposalRequests.SongReference.ByKey(beatMap.Id),
-                    "Standard", EDifficulty.Expert, "Standard", 0)), CancellationToken.None))
+                    "Standard", EDifficulty.Expert, "Standard", 0))))
             .Should().BeOfType<DraftResponse.Success>();
 
         failure.Attempts.Should().Be(2);
@@ -232,13 +232,13 @@ public class SongDifficultyResolutionTests
                 Rating = new RankedMapRequests.ManualRating(1, .5f), Comment = "Original draft"
             };
         var original =
-            (await service.CreateAsync(new ContextId(1), null, new PlayerId(1), request, CancellationToken.None))
+            (await service.CreateAsync(new ContextId(1), null, new PlayerId(1), request))
             .Should().BeOfType<DraftResponse.Success>().Which.Proposal;
 
-        (await service.ReplaceAsync(new ContextId(1), original.ThreadId, original.Id, new PlayerId(2), request,
-            CancellationToken.None)).Should().BeOfType<DraftResponse.DraftNotFound>();
-        (await service.ReplaceAsync(new ContextId(2), original.ThreadId, original.Id, new PlayerId(1), request,
-            CancellationToken.None)).Should().BeOfType<DraftResponse.DraftNotFound>();
+        (await service.ReplaceAsync(new ContextId(1), original.ThreadId, original.Id, new PlayerId(2), request))
+            .Should().BeOfType<DraftResponse.DraftNotFound>();
+        (await service.ReplaceAsync(new ContextId(2), original.ThreadId, original.Id, new PlayerId(1), request))
+            .Should().BeOfType<DraftResponse.DraftNotFound>();
 
         if (outcome == "delete_failure")
             await db.Database.ExecuteSqlRawAsync("""
@@ -253,7 +253,7 @@ public class SongDifficultyResolutionTests
             {
                 Comment = "Revised draft",
                 CategoryIds = outcome == "validation" ? [new CategoryId(999)] : request.CategoryIds
-            }, CancellationToken.None);
+            });
 
         if (outcome == "success")
         {
@@ -266,10 +266,10 @@ public class SongDifficultyResolutionTests
 
             var submission =
                 new MapProposalService(db, TimeProvider.System, new BeatLeaderApi(beatLeaderClient), settings);
-            (await submission.SubmitAsync(new ContextId(1), replacement.Id, new PlayerId(1), CancellationToken.None))
+            (await submission.SubmitAsync(new ContextId(1), replacement.Id, new PlayerId(1)))
                 .Should().BeOfType<MapProposalService.TransitionResponse.Success>();
             (await service.ReplaceAsync(new ContextId(1), replacement.ThreadId, replacement.Id, new PlayerId(1),
-                request, CancellationToken.None)).Should().BeOfType<DraftResponse.DraftNotFound>();
+                request)).Should().BeOfType<DraftResponse.DraftNotFound>();
         }
         else
         {
@@ -324,7 +324,7 @@ public class SongDifficultyResolutionTests
                 "Standard", 0));
 
         var draft =
-            (await service.CreateAsync(new ContextId(1), null, new PlayerId(1), request, CancellationToken.None))
+            (await service.CreateAsync(new ContextId(1), null, new PlayerId(1), request))
             .Should().BeOfType<DraftResponse.Success>().Which.Proposal;
 
         draft.Id.Value.Should().BeGreaterThan(0);
@@ -342,9 +342,9 @@ public class SongDifficultyResolutionTests
             .Select(x => db.Songs.Single(song => song.Id == x.SongDifficulty.SongId).Hash).ToArrayAsync();
         hashes.Should().Equal(historical.Hash, _hash);
 
-        (await service.CreateAsync(new ContextId(2), draft.ThreadId, new PlayerId(1), request, CancellationToken.None))
+        (await service.CreateAsync(new ContextId(2), draft.ThreadId, new PlayerId(1), request))
             .Should().BeOfType<DraftResponse.ThreadNotFound>();
-        (await service.CreateAsync(new ContextId(1), draft.ThreadId, new PlayerId(1), request, CancellationToken.None))
+        (await service.CreateAsync(new ContextId(1), draft.ThreadId, new PlayerId(1), request))
             .Should().BeOfType<DraftResponse.Success>();
         (await db.MapRequestThreads.CountAsync()).Should().Be(1);
         (await db.MapProposals.CountAsync()).Should().Be(2);
@@ -386,7 +386,7 @@ public class SongDifficultyResolutionTests
                 0));
 
         var result =
-            await service.CreateAsync(new ContextId(1), null, new PlayerId(1), request, CancellationToken.None);
+            await service.CreateAsync(new ContextId(1), null, new PlayerId(1), request);
 
         if (ambiguousRatingSource) result.Should().BeOfType<DraftResponse.ValidationFailure>();
         else result.Should().BeOfType<DraftResponse.ResolutionFailure>();

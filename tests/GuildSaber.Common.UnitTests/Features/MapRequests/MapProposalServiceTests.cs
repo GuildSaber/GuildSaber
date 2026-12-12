@@ -124,7 +124,8 @@ public partial class MapProposalServiceTests : IDisposable
                 .AddInterceptors(interceptor)
                 .Options);
 
-        public static async Task<TestDatabase> CreateAsync(MapProposalRating? rating = null)
+        public static async Task<TestDatabase> CreateAsync(
+            MapProposalRating? rating = null, string? targetMigration = null)
         {
             var connectionString = await PostgresTestServer.GetConnectionStringAsync();
             var connection = new NpgsqlConnectionStringBuilder(connectionString)
@@ -138,7 +139,7 @@ public partial class MapProposalServiceTests : IDisposable
             var database = new TestDatabase(optionsBuilder.Options);
             try
             {
-                await database.Context.Database.MigrateAsync();
+                await database.Context.Database.MigrateAsync(targetMigration);
                 await SeedAsync(database.Context, rating);
                 return database;
             }
@@ -237,8 +238,7 @@ public partial class MapProposalServiceTests : IDisposable
         var db = database.Context;
         var service = CreateService(db);
 
-        var result = await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-            CancellationToken.None);
+        var result = await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
         var submitted = result.Should().BeOfType<Response.Success>().Which.Proposal
             .Should().BeOfType<SubmittedProposal>().Which;
         submitted.Id.Should().Be(new MapProposalId(1));
@@ -284,7 +284,7 @@ public partial class MapProposalServiceTests : IDisposable
         (await db.MapProposalVotes.CountAsync()).Should().Be(2);
         (await db.MapProposalVotes.OfType<RankingTeamProposalVote>().SingleAsync()).Reason
             .Should().Be("The difficulty rating needs adjustment.");
-        (await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None))
+        (await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1)))
             .Should().BeOfType<Response.InvalidState>();
     }
 
@@ -297,7 +297,7 @@ public partial class MapProposalServiceTests : IDisposable
         var service = CreateService(database.Context);
 
         var result = await service.SubmitAsync(new ContextId(wrongContext ? 2 : 1), new MapProposalId(1),
-            new PlayerId(wrongContext ? 1 : 2), CancellationToken.None);
+            new PlayerId(wrongContext ? 1 : 2));
 
         if (wrongContext) result.Should().BeOfType<Response.NotFound>();
         else result.Should().BeOfType<Response.Forbidden>();
@@ -317,8 +317,7 @@ public partial class MapProposalServiceTests : IDisposable
         else await db.PlayModes.ExecuteDeleteAsync();
 
         var service = CreateService(db);
-        var result = await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-            CancellationToken.None);
+        var result = await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
 
         result.Should().BeOfType<Response.ValidationFailure>().Which.Errors.Should().Contain(x => x.Key == field);
         (await db.MapProposals.Include(x => x.Change).SingleAsync()).Should().BeOfType<DraftProposal>();
@@ -339,7 +338,7 @@ public partial class MapProposalServiceTests : IDisposable
         db.ChangeTracker.Clear();
 
         var result = await CreateService(db)
-            .SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None);
+            .SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
 
         result.Should().BeOfType<Response.ValidationFailure>().Which.Errors
             .Should().Contain(x => x.Key == nameof(MapProposalChange.Rank.Achievements));
@@ -355,8 +354,8 @@ public partial class MapProposalServiceTests : IDisposable
         var second = CreateService(secondContext);
 
         var results = await Task.WhenAll(
-            first.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None),
-            second.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None));
+            first.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1)),
+            second.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1)));
 
         results.Count(x => x is Response.Success).Should().Be(1);
         results.Count(x => x is Response.Conflict or Response.InvalidState).Should().Be(1);
@@ -374,7 +373,7 @@ public partial class MapProposalServiceTests : IDisposable
         player.IsManager = true;
 
         var result = await CreateService(db)
-            .SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None);
+            .SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
 
         result.Should().BeOfType<Response.Success>();
         db.Entry(draft).State.Should().Be(EntityState.Detached);
@@ -399,7 +398,7 @@ public partial class MapProposalServiceTests : IDisposable
 
         var service = CreateService(db);
         var submit = ()
-            => service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None);
+            => service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
 
         await submit.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("Save or discard pending proposal changes before transitioning it.");
@@ -434,8 +433,7 @@ public partial class MapProposalServiceTests : IDisposable
         using var client = new HttpClient(handler);
         var service = CreateService(db, new BeatLeaderApi(client));
 
-        var result = await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-            CancellationToken.None);
+        var result = await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
 
         var submitted = result.Should().BeOfType<Response.Success>().Which.Proposal
             .Should().BeOfType<SubmittedProposal>().Which;
@@ -487,8 +485,7 @@ public partial class MapProposalServiceTests : IDisposable
         using var client = new HttpClient(handler);
         var service = CreateService(db, new BeatLeaderApi(client));
 
-        var result = await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-            CancellationToken.None);
+        var result = await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
 
         result.Should().BeOfType<Response.Success>();
         handler.RequestUri!.AbsolutePath.Should()
@@ -531,8 +528,7 @@ public partial class MapProposalServiceTests : IDisposable
         using var client = new HttpClient(handler);
         var service = CreateService(database.Context, new BeatLeaderApi(client));
 
-        var submit = () => service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-            CancellationToken.None);
+        var submit = () => service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
 
         if (failure == "network-error")
             await submit.Should().ThrowAsync<HttpRequestException>();
@@ -557,8 +553,7 @@ public partial class MapProposalServiceTests : IDisposable
         using var client = new HttpClient(handler);
         var service = CreateService(database.Context, new BeatLeaderApi(client));
 
-        var result = await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-            CancellationToken.None);
+        var result = await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
 
         var submitted = result.Should().BeOfType<Response.Success>().Which.Proposal.Should()
             .BeOfType<SubmittedProposal>().Which;
@@ -583,7 +578,7 @@ public partial class MapProposalServiceTests : IDisposable
         using var client = new HttpClient(handler);
         var service = CreateService(database.Context, new BeatLeaderApi(client));
         var token = cancellation.Token;
-        var submit = () => service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), token);
+        var submit = () => service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), token: token);
 
         await submit.Should().ThrowAsync<OperationCanceledException>();
         var persisted = await database.Context.MapProposals.Include(x => x.Change).SingleAsync();
@@ -602,7 +597,7 @@ public partial class MapProposalServiceTests : IDisposable
 
         var queue = new RecordingQueue();
         var response = await CreateReviewService(db, queue).AcceptAsync(new ContextId(1), new MapProposalId(1),
-            new PlayerId(1), CancellationToken.None, bypassVoteRequirements: true);
+            new PlayerId(1), bypassVoteRequirements: true);
 
         response.Should().BeOfType<ReviewResponse.ValidationFailure>().Which.Errors
             .Should().Contain(x => x.Key == nameof(MapProposalChange.Rank.Rating));
@@ -635,8 +630,8 @@ public partial class MapProposalServiceTests : IDisposable
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         var transitions = CreateService(db);
-        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None);
-        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1), CancellationToken.None);
+        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
+        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1));
         db.MapRequestThreadBoosts.Add(new MapRequestThreadBoost
             { ThreadId = new MapRequestThreadId(1), PlayerId = new PlayerId(1) });
         await db.SaveChangesAsync();
@@ -644,7 +639,6 @@ public partial class MapProposalServiceTests : IDisposable
         var reviews = CreateReviewService(db, queue);
 
         var first = (await reviews.AcceptAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-                CancellationToken.None,
                 bypassVoteRequirements: true))
             .Should().BeOfType<ReviewResponse.Accepted>().Which;
 
@@ -669,9 +663,9 @@ public partial class MapProposalServiceTests : IDisposable
         original.Achievements.Should().ContainSingle();
         original.MapVersions.Should().HaveCount(2);
 
-        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(3), new PlayerId(1), CancellationToken.None);
+        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(3), new PlayerId(1));
         var second =
-            (await reviews.AcceptAsync(new ContextId(1), new MapProposalId(3), new PlayerId(1), CancellationToken.None,
+            (await reviews.AcceptAsync(new ContextId(1), new MapProposalId(3), new PlayerId(1),
                 bypassVoteRequirements: true))
             .Should().BeOfType<ReviewResponse.Accepted>().Which;
 
@@ -703,7 +697,7 @@ public partial class MapProposalServiceTests : IDisposable
         await using var database = await TestDatabase.CreateAsync();
         var db = database.Context;
         await CreateService(db)
-            .SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None);
+            .SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
         var queue = new RecordingQueue();
         var reviews = CreateReviewService(db, queue);
         db.MapProposalVotes.Add(new CommunityProposalVote
@@ -711,7 +705,7 @@ public partial class MapProposalServiceTests : IDisposable
             ProposalId = new MapProposalId(1), PlayerId = new PlayerId(1), IsPositive = true, VotedAt = _transitionAt
         });
         await db.SaveChangesAsync();
-        (await reviews.AcceptAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None))
+        (await reviews.AcceptAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1)))
             .Should().Be(new ReviewResponse.VoteRequirementsNotMet(0, 0, 3, true));
 
         for (var id = 1; id <= 4; id++)
@@ -730,13 +724,13 @@ public partial class MapProposalServiceTests : IDisposable
         }
 
         await db.SaveChangesAsync();
-        (await reviews.AcceptAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None))
+        (await reviews.AcceptAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1)))
             .Should().Be(new ReviewResponse.VoteRequirementsNotMet(3, 1, 3, true));
         (await db.RankedMaps.CountAsync()).Should().Be(0);
         queue.Count.Should().Be(0);
 
         await db.MapProposalVotes.OfType<RankingTeamProposalVote>().Where(x => !x.IsPositive).ExecuteDeleteAsync();
-        (await reviews.AcceptAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None))
+        (await reviews.AcceptAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1)))
             .Should().BeOfType<ReviewResponse.Accepted>();
         (await db.MapProposalVotes.CountAsync()).Should().Be(4);
         queue.Count.Should().Be(1);
@@ -756,8 +750,8 @@ public partial class MapProposalServiceTests : IDisposable
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         var transitions = CreateService(db);
-        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None);
-        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1), CancellationToken.None);
+        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
+        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1));
         db.MapRequestThreadBoosts.Add(new MapRequestThreadBoost
             { ThreadId = new MapRequestThreadId(1), PlayerId = new PlayerId(1) });
         await db.SaveChangesAsync();
@@ -765,7 +759,7 @@ public partial class MapProposalServiceTests : IDisposable
         var queue = new RecordingQueue();
         var reviews = CreateReviewService(db, queue);
 
-        (await reviews.AcceptAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None,
+        (await reviews.AcceptAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
                 bypassVoteRequirements: true))
             .Should().BeOfType<ReviewResponse.ValidationFailure>();
         (await db.MapProposals.OfType<SubmittedProposal>().CountAsync()).Should().Be(2);
@@ -796,8 +790,8 @@ public partial class MapProposalServiceTests : IDisposable
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         var transitions = CreateService(db);
-        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None);
-        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1), CancellationToken.None);
+        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
+        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1));
         await using var firstContext = database.CreateContext();
         await using var secondContext = database.CreateContext();
         var firstQueue = new RecordingQueue();
@@ -805,11 +799,9 @@ public partial class MapProposalServiceTests : IDisposable
 
         var results = await Task.WhenAll(
             CreateReviewService(firstContext, firstQueue).AcceptAsync(new ContextId(1), new MapProposalId(1),
-                new PlayerId(1), CancellationToken.None,
-                bypassVoteRequirements: true),
+                new PlayerId(1), bypassVoteRequirements: true),
             CreateReviewService(secondContext, secondQueue)
-                .AcceptAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1), CancellationToken.None,
-                    bypassVoteRequirements: true));
+                .AcceptAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1), bypassVoteRequirements: true));
 
         results.Count(x => x is ReviewResponse.Accepted).Should().Be(1);
         results.Count(x => x is ReviewResponse.Conflict or ReviewResponse.InvalidState).Should().Be(1);
@@ -868,7 +860,7 @@ public partial class MapProposalServiceTests : IDisposable
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         await CreateService(db)
-            .SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None);
+            .SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
         var votes = new MapProposalVoteService(db, new FixedTimeProvider());
         (await votes.SetCommunityAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), true,
                 CancellationToken.None))
@@ -964,20 +956,17 @@ public partial class MapProposalServiceTests : IDisposable
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         var service = CreateService(db);
-        await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None);
-        var warning = (await service.SubmitAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1),
-                CancellationToken.None))
+        await service.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
+        var warning = (await service.SubmitAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1)))
             .Should().BeOfType<Response.Duplicates>().Which;
         warning.Matches.Should().ContainSingle().Which.ProposalId.Should().Be(new MapProposalId(1));
         (await db.MapProposals.Include(x => x.Change).SingleAsync(x => x.Id == new MapProposalId(2))).Should()
             .BeOfType<DraftProposal>();
         var limited = new MapProposalService(db, new FixedTimeProvider(), new BeatLeaderApi(_unusedHttpClient),
             Options.Create(new MapRequestSettings { MaxRankingRequestsPerPlayer = 1 }));
-        (await limited.SubmitAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1), CancellationToken.None,
-                force: true))
+        (await limited.SubmitAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1), force: true))
             .Should().BeOfType<Response.LimitReached>();
-        (await service.SubmitAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1), CancellationToken.None,
-                force: true))
+        (await service.SubmitAsync(new ContextId(1), new MapProposalId(2), new PlayerId(1), force: true))
             .Should().BeOfType<Response.Success>();
     }
 

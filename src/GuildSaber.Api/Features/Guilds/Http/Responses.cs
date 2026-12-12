@@ -5,6 +5,12 @@ namespace GuildSaber.Api.Features.Guilds.Http;
 
 public static class GuildResponses
 {
+    public sealed record ContextLimit(int Current, int Maximum, int BoostPoints, int RequiredBoostPoints);
+
+    public sealed record ContextSync(ContextId SourceContextId, ContextId TargetContextId);
+
+    public sealed record RankingsDeletionConflict(int Status, string Detail, AchievementId[] AchievementIds);
+
     public record GuildInfo(
         string Name,
         string SmallName,
@@ -112,6 +118,7 @@ public static class GuildResponses
     {
         Default = 0,
         Tournament = 1 << 0,
-        Temporary = 1 << 1
+        Temporary = 1 << 1,
+        Custom = 1 << 2
     }
 }

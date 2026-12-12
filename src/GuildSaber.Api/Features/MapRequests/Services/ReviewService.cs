@@ -1,5 +1,6 @@
 using System.Data;
 using System.Runtime.CompilerServices;
+using GuildSaber.Api.Features.Guilds.Contexts;
 using GuildSaber.Api.Features.MapRequests.Settings;
 using GuildSaber.Api.Features.RankedMaps;
 using GuildSaber.Api.Features.RankedMaps.Pipelines;
@@ -9,6 +10,7 @@ using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 using GuildSaber.Database.Models.Server.MapRequests;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals;
+using GuildSaber.Database.Models.Server.MapRequests.Proposals.Snapshots;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals.Types;
 using GuildSaber.Database.Models.Server.MapRequests.Votes;
 using GuildSaber.Database.Models.Server.RankedMaps;
@@ -50,7 +52,7 @@ public sealed class MapProposalReviewService(
               "{{nameof(ClosedProposal.ClosedAt)}}" = {0},
               "{{nameof(ClosedProposal.ClosedById)}}" = {1},
               "{{nameof(ClosedProposal.Reason)}}" = {2}
-          WHERE "{{nameof(MapProposal.ThreadId)}}" = {3}
+          WHERE "{{nameof(MapProposal.ThreadId)}}" IN ({3}, {4}::bigint)
               AND "status" = {{(byte)MapProposalStatus.Submitted}}
           """;
 
@@ -59,12 +61,20 @@ public sealed class MapProposalReviewService(
         public sealed record Accepted(
             AcceptedProposal Proposal,
             RankedMapId RankedMapId,
-            SongDifficultyId[] AddedDifficultyIds) : ReviewResponse;
+            SongDifficultyId[] AddedDifficultyIds) : ReviewResponse
+        {
+            public RankedMapId? TargetRankedMapId { get; init; }
+            public ContextId? TargetContextId { get; init; }
+            public bool RemovedDifficulties { get; init; }
+        }
 
         public sealed record Unranked(
             AcceptedProposal Proposal,
             RankedMapId RemovedRankedMapId,
-            ContextId ContextId) : ReviewResponse;
+            ContextId ContextId) : ReviewResponse
+        {
+            public ContextId? TargetContextId { get; init; }
+        }
 
         public sealed record TargetChanged : ReviewResponse;
 
@@ -75,6 +85,8 @@ public sealed class MapProposalReviewService(
         public sealed record InvalidState : ReviewResponse;
 
         public sealed record Conflict : ReviewResponse;
+
+        public sealed record SyncTarget : ReviewResponse;
 
         public sealed record VoteRequirementsNotMet(
             int PositiveVotes,
@@ -88,41 +100,47 @@ public sealed class MapProposalReviewService(
     }
 
     public async Task<ReviewResponse> AcceptAsync(
-        ContextId contextId, MapProposalId proposalId, PlayerId playerId, CancellationToken token,
-        bool bypassVoteRequirements = false)
+        ContextId contextId, MapProposalId proposalId, PlayerId playerId, bool bypassVoteRequirements = false,
+        CancellationToken token = default)
     {
-        var response = await ReviewAsync(contextId, proposalId, playerId, MapProposalStatus.Accepted, null, token,
-            bypassVoteRequirements);
-        if (response is ReviewResponse.Accepted { RankedMapId: var mapId, AddedDifficultyIds: var addedDifficulties })
+        var response = await ReviewAsync(contextId, proposalId, playerId, MapProposalStatus.Accepted, null,
+            bypassVoteRequirements, token);
+        if (response is ReviewResponse.Accepted accepted)
             await taskQueue.QueueBackgroundWorkItemAsync(async cancellationToken =>
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<ApplyMapProposalPipeline>()
-                    .ExecuteAsync(mapId, addedDifficulties, cancellationToken);
+                var pipeline = scope.ServiceProvider.GetRequiredService<ApplyMapProposalPipeline>();
+                await pipeline.ExecuteAsync(accepted.RankedMapId, accepted.AddedDifficultyIds,
+                    removedDifficulties: accepted.RemovedDifficulties, token: cancellationToken);
+                if (accepted.TargetRankedMapId is { } targetId)
+                    await pipeline.ExecuteAsync(targetId, [], fetchLeaderboardScores: false,
+                        removedDifficulties: accepted.RemovedDifficulties, token: cancellationToken);
             });
-        if (response is ReviewResponse.Unranked { ContextId: var affectedContext })
+        if (response is ReviewResponse.Unranked unranked)
             await taskQueue.QueueBackgroundWorkItemAsync(async cancellationToken =>
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<ApplyMapProposalPipeline>()
-                    .ExecuteUnrankingAsync(affectedContext, cancellationToken);
+                var pipeline = scope.ServiceProvider.GetRequiredService<ApplyMapProposalPipeline>();
+                await pipeline.ExecuteUnrankingAsync(unranked.ContextId, cancellationToken);
+                if (unranked.TargetContextId is { } targetId)
+                    await pipeline.ExecuteUnrankingAsync(targetId, cancellationToken);
             });
         return response;
     }
 
     public Task<ReviewResponse> DenyAsync(
         ContextId contextId, MapProposalId proposalId, PlayerId playerId, string? reason, CancellationToken token)
-        => ReviewAsync(contextId, proposalId, playerId, MapProposalStatus.Closed, reason, token);
+        => ReviewAsync(contextId, proposalId, playerId, MapProposalStatus.Closed, reason, token: token);
 
     // Trusted import applies refreshes inline. Enqueuing from the import worker could fill its own bounded queue.
     internal Task<ReviewResponse> AcceptImportedAsync(
         ContextId contextId, MapProposalId proposalId, CancellationToken token)
-        => ReviewAsync(contextId, proposalId, null, MapProposalStatus.Accepted, null, token,
-            bypassVoteRequirements: true);
+        => ReviewAsync(contextId, proposalId, null, MapProposalStatus.Accepted, null, bypassVoteRequirements: true,
+            token: token);
 
     private Task<ReviewResponse> ReviewAsync(
         ContextId contextId, MapProposalId proposalId, PlayerId? playerId, MapProposalStatus status, string? reason,
-        CancellationToken token, bool bypassVoteRequirements = false)
+        bool bypassVoteRequirements = false, CancellationToken token = default)
         => dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
             (service: this, contextId, proposalId, playerId, status, reason, bypassVoteRequirements),
             static (state, cancellationToken) => state.service.ReviewCoreAsync(
@@ -156,9 +174,16 @@ public sealed class MapProposalReviewService(
 
             var now = timeProvider.GetUtcNow();
             RankedMap? map = null;
+            RankedMap? targetMap = null;
+            MapRequestThreadId? targetThreadId = null;
             SongDifficultyId[] addedDifficulties = [];
+            var removedDifficulties = false;
             if (status == MapProposalStatus.Accepted)
             {
+                var sync = await ContextSyncService.GetForWriteAsync(dbContext, contextId, token);
+                if (sync?.TargetContextId == contextId)
+                    return new ReviewResponse.SyncTarget();
+
                 if (!bypassVoteRequirements)
                 {
                     var votes = await dbContext.MapProposalVotes.OfType<RankingTeamProposalVote>()
@@ -188,23 +213,29 @@ public sealed class MapProposalReviewService(
                 if (errors.Count > 0)
                     return new ReviewResponse.ValidationFailure(errors);
 
-                var mapQuery = dbContext.RankedMaps.AsTracking().Where(x => x.ThreadId == proposal.ThreadId);
-                map = submitted.Change is MapProposalChange.Rank
-                    ? await mapQuery.Include(x => x.MapVersions).Include(x => x.Categories)
-                        .Include(x => x.Achievements).AsSplitQuery().SingleOrDefaultAsync(token)
-                    : await mapQuery.SingleOrDefaultAsync(token);
+                var targetContextId = sync?.TargetContextId;
+                var targetThread = targetContextId.HasValue
+                    ? await dbContext.MapRequestThreads.AsTracking()
+                        .SingleOrDefaultAsync(x => x.ContextId == targetContextId
+                                                   && x.SourceThreadId == proposal.ThreadId, token)
+                    : null;
+                targetThreadId = targetThread?.Id;
+                (map, targetMap) = await LoadRankingsForUpdateAsync(submitted, targetThreadId, token);
 
-                if (map is not null && (map.ContextId != contextId || map.GuildId != guildId))
+                if (map is not null && (map.ContextId != contextId || map.GuildId != guildId)
+                    || targetMap is not null
+                    && (targetMap.ContextId != targetContextId || targetMap.GuildId != guildId))
                     return new ReviewResponse.ValidationFailure([
                         new KeyValuePair<string, string[]>(nameof(MapRequestThread.ContextId),
                             ["The ranked map and thread must belong to the same context."])
                     ]);
 
-                if (map is not null)
-                    await RankedScoreUpdateRankPipeline.LockMapsAsync([map.Id], dbContext, token);
+                if (targetContextId.HasValue && map is null != targetMap is null)
+                    return new ReviewResponse.Conflict();
 
                 var latestAcceptance = await dbContext.MapProposals.OfType<AcceptedProposal>()
-                    .Where(x => x.ThreadId == proposal.ThreadId).Select(x => (DateTimeOffset?)x.AcceptedAt)
+                    .Where(x => x.ThreadId == proposal.ThreadId || x.ThreadId == targetThreadId)
+                    .Select(x => (DateTimeOffset?)x.AcceptedAt)
                     .MaxAsync(token);
                 // PostgreSQL timestamps have microsecond precision. Accepted changes need an unambiguous order.
                 if (latestAcceptance is { } previous && now < previous.AddMicroseconds(1))
@@ -214,22 +245,50 @@ public sealed class MapProposalReviewService(
                 {
                     case MapProposalChange.Rank rank:
                         if (map is null && rankedMapService.ValidateRankedMapCreationLimit(
-                                await rankedMapService.GetCurrentGuildRankedMapCount(guildId),
-                                await rankedMapService.GetBoostsCountsAsync(guildId)).TryGetError(out var limit))
+                                await rankedMapService.GetCurrentGuildRankedMapCount(guildId, token),
+                                await rankedMapService.GetBoostsCountsAsync(guildId, token),
+                                countToAdd: targetContextId.HasValue ? 2 : 1).TryGetError(out var limit))
                             return new ReviewResponse.TooManyRankedMaps(limit.current, limit.max);
 
                         var previousDifficulties = map?.MapVersions.Select(x => x.SongDifficultyId)
                             .Distinct().ToArray() ?? [];
-                        map = await ApplyAsync(map, guildId, contextId, submitted.ThreadId, rank, now, token);
-                        addedDifficulties =
-                        [
-                            .. rank.MapVersions.Select(x => x.SongDifficultyId).Distinct()
-                                .Except(previousDifficulties)
-                        ];
+                        map = await ApplyAsync(map, guildId, contextId, submitted.ThreadId, rank, now, null, token);
+                        if (targetContextId.HasValue)
+                        {
+                            targetThread ??= new MapRequestThread
+                            {
+                                ContextId = targetContextId.Value, SourceThreadId = proposal.ThreadId, CreatedAt = now
+                            };
+                            targetMap = await ApplyAsync(targetMap, guildId, targetThread.ContextId, targetThread.Id,
+                                rank, now, targetThread, token);
+                            if (targetMap.Categories.Count != map.Categories.Count)
+                                return new ReviewResponse.Conflict();
+
+                            RecordSync(targetThread, contextId, playerId, now, Snapshot(targetMap, rank));
+                        }
+
+                        var difficulties = rank.MapVersions.Select(x => x.SongDifficultyId).ToHashSet();
+                        addedDifficulties = [.. difficulties.Except(previousDifficulties)];
+                        removedDifficulties = previousDifficulties.Any(id => !difficulties.Contains(id));
                         break;
-                    case MapProposalChange.Unrank:
+                    case MapProposalChange.Unrank removal:
                         if (map is null) return new ReviewResponse.TargetChanged();
                         dbContext.RankedMaps.Remove(map);
+                        if (targetMap is not null && targetThread is not null)
+                        {
+                            var acceptedId = await dbContext.MapProposals.OfType<AcceptedProposal>()
+                                .Where(x => x.ThreadId == targetMap.ThreadId)
+                                .OrderByDescending(x => x.AcceptedAt).ThenByDescending(x => x.Id)
+                                .Select(x => (MapProposalId?)x.Id).FirstOrDefaultAsync(token);
+                            if (acceptedId is null) return new ReviewResponse.Conflict();
+
+                            RecordSync(targetThread, contextId, playerId, now, new MapProposalChange.Unrank
+                            {
+                                TargetAcceptedProposalId = acceptedId.Value, Reason = removal.Reason
+                            });
+                            dbContext.RankedMaps.Remove(targetMap);
+                        }
+
                         break;
                 }
             }
@@ -242,28 +301,30 @@ public sealed class MapProposalReviewService(
             if (status == MapProposalStatus.Accepted)
                 await dbContext.Database.ExecuteSqlAsync(FormattableStringFactory.Create(
                     _closeAlternativesFormattableString, now, playerId?.Value!, "Another proposal was accepted.",
-                    proposal.ThreadId.Value), token);
+                    proposal.ThreadId.Value, targetThreadId?.Value!), token);
 
             if (status == MapProposalStatus.Accepted || !await dbContext.MapProposals.OfType<SubmittedProposal>()
                     .AnyAsync(x => x.ThreadId == proposal.ThreadId, token))
-                await dbContext.MapRequestThreadBoosts.Where(x => x.ThreadId == proposal.ThreadId)
+                await dbContext.MapRequestThreadBoosts
+                    .Where(x => x.ThreadId == proposal.ThreadId || x.ThreadId == targetThreadId)
                     .ExecuteDeleteAsync(token);
 
             await dbContext.SaveChangesAsync(token);
-            if (map is not null && submitted.Change is MapProposalChange.Rank)
-                await dbContext.RankedScores.Where(score => score.RankedMapId == map.Id
-                                                            && !dbContext.MapVersions.Any(version
-                                                                => version.RankedMapId == map.Id
-                                                                   && version.SongDifficultyId ==
-                                                                   score.SongDifficultyId)).ExecuteDeleteAsync(token);
+            if (removedDifficulties)
+                await ApplyMapProposalPipeline.DeleteObsoleteScoresAsync(dbContext, map!.Id, targetMap?.Id, token);
 
             var updated = await GetProposal(contextId, proposalId).SingleAsync(token);
             await transaction.CommitAsync(token);
             return updated switch
             {
                 AcceptedProposal accepted when submitted.Change is MapProposalChange.Unrank =>
-                    new ReviewResponse.Unranked(accepted, map!.Id, contextId),
-                AcceptedProposal accepted => new ReviewResponse.Accepted(accepted, map!.Id, addedDifficulties),
+                    new ReviewResponse.Unranked(accepted, map!.Id, contextId)
+                        { TargetContextId = targetMap?.ContextId },
+                AcceptedProposal accepted => new ReviewResponse.Accepted(accepted, map!.Id, addedDifficulties)
+                {
+                    TargetRankedMapId = targetMap?.Id, TargetContextId = targetMap?.ContextId,
+                    RemovedDifficulties = removedDifficulties
+                },
                 ClosedProposal closed => new ReviewResponse.Denied(closed),
                 _ => throw new InvalidOperationException(
                     "The proposal did not transition to the requested review state.")
@@ -290,13 +351,56 @@ public sealed class MapProposalReviewService(
             .Include(x => x.Change).ThenInclude(x => ((MapProposalChange.Rank)x).Categories)
             .Include(x => x.Change).ThenInclude(x => ((MapProposalChange.Rank)x).Achievements).AsSplitQuery();
 
+    private async Task<(RankedMap? Source, RankedMap? Target)> LoadRankingsForUpdateAsync(
+        SubmittedProposal proposal, MapRequestThreadId? targetThreadId, CancellationToken token)
+    {
+        var query = dbContext.RankedMaps.AsTracking()
+            .Where(x => x.ThreadId == proposal.ThreadId || x.ThreadId == targetThreadId);
+        var ids = await query.Select(x => x.Id).ToArrayAsync(token);
+        if (ids.Length == 0)
+            return (null, null);
+
+        await RankedScoreUpdateRankPipeline.LockMapsAsync(ids, dbContext, token);
+        var maps = proposal.Change is MapProposalChange.Rank
+            ? await query.Include(x => x.MapVersions).Include(x => x.Categories)
+                .Include(x => x.Achievements).AsSplitQuery().ToArrayAsync(token)
+            : await query.ToArrayAsync(token);
+        return (maps.SingleOrDefault(x => x.ThreadId == proposal.ThreadId),
+            maps.SingleOrDefault(x => x.ThreadId == targetThreadId));
+    }
+
+    private void RecordSync(
+        MapRequestThread thread, ContextId sourceId, PlayerId? playerId, DateTimeOffset now, MapProposalChange change)
+        => dbContext.MapProposals.Add(new AcceptedProposal
+        {
+            Thread = thread, CreatedAt = now, SubmittedAt = now, AcceptedAt = now, AcceptedById = playerId,
+            Comment = $"Synced from context {sourceId}.", Change = change
+        });
+
+    private static MapProposalChange.Rank Snapshot(RankedMap target, MapProposalChange.Rank source)
+        => new()
+        {
+            Requirements = source.Requirements, Rating = source.Rating,
+            MapVersions = source.MapVersions.Select(version => new MapProposalVersion
+            {
+                SongDifficultyId = version.SongDifficultyId, PlayModeId = version.PlayModeId,
+                PlayModeName = version.PlayModeName, Order = version.Order
+            }).ToList(),
+            Categories = target.Categories.Select(category => new MapProposalCategory
+            {
+                CategoryId = category.Id, Name = category.Info.Name
+            }).ToList(),
+            Achievements = target.Achievements.Select(achievement => new MapProposalAchievement
+            {
+                AchievementId = achievement.Id, Name = achievement.Info.Name
+            }).ToList()
+        };
+
     private async Task<RankedMap> ApplyAsync(
         RankedMap? map, GuildId guildId, ContextId contextId, MapRequestThreadId threadId,
-        MapProposalChange.Rank proposal, DateTimeOffset now,
+        MapProposalChange.Rank proposal, DateTimeOffset now, MapRequestThread? targetThread,
         CancellationToken token)
     {
-        var categoryIds = proposal.Categories.Select(x => x.CategoryId);
-        var achievementIds = proposal.Achievements.Select(x => x.AchievementId);
         var difficultyIds = proposal.MapVersions.Select(x => x.SongDifficultyId).Distinct();
         var songs = await dbContext.SongDifficulties
             .Where(x => difficultyIds.Contains(x.Id))
@@ -309,6 +413,7 @@ public sealed class MapProposalReviewService(
                 GuildId = guildId,
                 ContextId = contextId,
                 ThreadId = threadId,
+                Thread = targetThread!,
                 Info = new RankedMapInfo(now, now),
                 Requirements = proposal.Requirements,
                 Rating = new RankedMapRating
@@ -356,12 +461,19 @@ public sealed class MapProposalReviewService(
             });
 
         map.Categories.Clear();
-        await foreach (var category in dbContext.Categories.AsTracking()
-                           .Where(x => x.ContextId == contextId && categoryIds.Contains(x.Id))
-                           .AsAsyncEnumerable()
-                           .WithCancellation(token))
+        var categoryIds = proposal.Categories.Select(x => x.CategoryId);
+        var categories = dbContext.Categories.AsTracking().Where(x => x.ContextId == contextId);
+        categories = targetThread is null
+            ? categories.Where(x => categoryIds.Contains(x.Id))
+            : categories.Where(x => x.SourceCategoryId != null && categoryIds.Contains(x.SourceCategoryId.Value));
+        await foreach (var category in categories.AsAsyncEnumerable().WithCancellation(token))
             map.Categories.Add(category);
 
+        // A synchronized revision keeps the target's own ranked-map-list memberships.
+        if (targetThread is not null)
+            return map;
+
+        var achievementIds = proposal.Achievements.Select(x => x.AchievementId);
         map.Achievements.Clear();
         await foreach (var achievement in dbContext.Achievements.OfType<RankedMapListAchievement>().AsTracking()
                            .Where(x => achievementIds.Contains(x.Id))

@@ -6,6 +6,8 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Amazon.Runtime;
+using Amazon.S3;
 using AwesomeAssertions;
 using Client::GuildSaber.Api.Shared;
 using GuildSaber.Api.Features.Auth;
@@ -14,16 +16,25 @@ using GuildSaber.Api.Features.Auth.CustomApiKey;
 using GuildSaber.Api.Features.Auth.CustomApiKey.Interfaces;
 using GuildSaber.Api.Features.Auth.CustomApiKey.ValidationTypes;
 using GuildSaber.Api.Features.Auth.Sessions;
+using GuildSaber.Api.Features.Guilds;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
-using GuildSaber.Api.Features.Guilds.Achievements.Lines;
 using GuildSaber.Api.Features.Guilds.Achievements.Lines.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Playlists.Http;
-using GuildSaber.Api.Features.Guilds.Achievements.Services;
-using GuildSaber.Api.Features.Guilds.Contexts.Categories;
+using GuildSaber.Api.Features.Guilds.Contexts;
 using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
+using GuildSaber.Api.Features.Guilds.GuildStats.Http;
+using GuildSaber.Api.Features.Guilds.Http;
+using GuildSaber.Api.Features.Guilds.Members;
+using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Api.Features.MapRequests;
 using GuildSaber.Api.Features.MapRequests.Http;
+using GuildSaber.Api.Features.Players.Http;
+using GuildSaber.Api.Features.Players.Notifications.Http;
+using GuildSaber.Api.Features.Players.Pipelines;
+using GuildSaber.Api.Features.PointCurves;
+using GuildSaber.Api.Features.RankedMaps;
 using GuildSaber.Api.Features.RankedMaps.Http;
+using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Features.Songs;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Api.Setup;
@@ -51,6 +62,7 @@ using ClientCategoryRequests = Client::GuildSaber.Api.Features.Guilds.Contexts.C
 using ClientAchievementRequests = Client::GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementRequests;
 using ClientAchievementResponses = Client::GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementResponses;
 using ClientPlaylistRequests = Client::GuildSaber.Api.Features.Guilds.Achievements.Playlists.Http.PlaylistRequests;
+using GuildSaberClient = Client::GuildSaber.CSharpClient.GuildSaberClient;
 using RankedMapRequests = Client::GuildSaber.Api.Features.RankedMaps.Http.RankedMapRequests;
 
 namespace GuildSaber.Common.UnitTests.Features.MapRequests;
@@ -97,12 +109,10 @@ public partial class MapProposalServiceTests
             .BeOfType<MapProposalRequests.CreateDraft.Rank>().Which.AchievementIds.Should().Equal(achievementId);
     }
 
-    [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task HttpClientWorkflow_ShouldPublishVoteBoostAcceptAndExposeHistory(bool manager)
+    private async Task RunApiAsync(
+        TestDatabase database, Func<GuildSaberClient, RecordingQueue, Task> run, bool manager = false,
+        int mapLimit = 2, AmazonS3Client? storage = null, BeatLeaderApi? beatLeader = null)
     {
-        await using var database = await TestDatabase.CreateAsync();
         await database.Context.Players.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsManager, manager));
         if (!manager)
             database.Context.Members.Add(new Member
@@ -117,8 +127,10 @@ public partial class MapProposalServiceTests
         });
         await database.Context.SaveChangesAsync();
         await database.Context.Database.ExecuteSqlRawAsync("""
+                                                           SELECT setval(pg_get_serial_sequence('"Contexts"', 'Id'), (SELECT MAX("Id") FROM "Contexts"));
                                                            SELECT setval(pg_get_serial_sequence('"Categories"', 'Id'), (SELECT MAX("Id") FROM "Categories"));
                                                            SELECT setval(pg_get_serial_sequence('"Achievements"', 'Id'), (SELECT MAX("Id") FROM "Achievements"));
+                                                           SELECT setval(pg_get_serial_sequence('"MapRequestThreads"', 'Id'), (SELECT MAX("Id") FROM "MapRequestThreads"));
                                                            """);
         var queue = new RecordingQueue();
         var builder = WebApplication.CreateBuilder();
@@ -143,31 +155,46 @@ public partial class MapProposalServiceTests
         builder.Services.AddTransient<IClaimsTransformation, GuildPermissionClaimTransformer>();
         builder.Services.AddScoped<ServerDbContext>(_ => database.CreateContext());
         builder.Services.AddSingleton<IBackgroundTaskQueue>(queue);
-        builder.Services.AddScoped<AchievementService>();
-        builder.Services.AddScoped<AchievementQueries>();
-        builder.Services.AddScoped<AchievementLineService>();
-        builder.Services.AddSingleton<AchievementStorage>(_
-            => throw new InvalidOperationException("No achievement cover storage in this test."));
-        builder.Services.AddSingleton<CategoryStorage>(_
-            => throw new InvalidOperationException("No logo storage in this test."));
+        builder.Services.AddSingleton<IHeavyBackgroundTaskQueue>(new HeavyBackgroundTaskQueue(16));
+        builder.Services.AddGuildsFeature();
+        builder.Services.AddGuildMembersFeature();
+        builder.Services.AddPointCurvesFeature();
+        builder.Services.AddTransient<ScoreAddOrUpdatePipeline>();
+        builder.Services.AddScoped<PlayerDeletionPipeline>();
+        builder.Services.AddSingleton(Options.Create(new GuildContextSettings { RequiredBoostPoints = 3 }));
         builder.Services.AddHttpClient();
         var unusedUri = new Uri("http://127.0.0.1:1/");
+        builder.Services.AddSingleton(_ => storage ?? new AmazonS3Client(new AnonymousAWSCredentials(),
+            new AmazonS3Config { ServiceURL = unusedUri.AbsoluteUri }));
+        builder.Services.AddSingleton(Options.Create(new S3Settings
+        {
+            Endpoint = unusedUri, BucketName = "test", AccessKeyId = "", SecretAccessKey = ""
+        }));
         builder.Services.AddSingleton(Options.Create(new LinkSettings
         {
             ApiBaseUri = unusedUri, WebsiteBaseUri = unusedUri, CdnBaseUri = unusedUri
         }));
         builder.Services.AddSingleton<TimeProvider>(new FixedTimeProvider());
-        builder.Services.AddSingleton(new BeatLeaderApi(_unusedHttpClient));
+        builder.Services.AddSingleton(beatLeader ?? new BeatLeaderApi(_unusedHttpClient));
         builder.Services.AddSingleton(new BeatSaverApi(_unusedHttpClient));
         builder.Services.AddSingleton(new ScoreSaberApi(_unusedHttpClient));
         builder.Services.AddScoped<SongService>();
         builder.Services.AddMapRequestsFeature();
-        builder.Services.AddScoped(provider
-            => CreateReviewService(provider.GetRequiredService<ServerDbContext>(), queue));
+        builder.Services.AddScoped<RankedMapLimitService>();
+        builder.Services.AddSingleton(Options.Create(new RankedMapSettings
+        {
+            DefaultSettings = new RankedMapDefaultSettings { MaxRankedMapCount = mapLimit },
+            BoostSettings = new RankedMapBoostSettings()
+        }));
         await using var app = builder.Build();
         app.UseExceptionHandler().UseStatusCodePages();
         app.UseAuthentication();
         app.UseAuthorization();
+        GuildEndpoints.MapEndpoints(app);
+        GuildStatsEndpoints.MapEndpoints(app);
+        MemberEndpoints.MapEndpoints(app);
+        PlayerEndpoints.MapEndpoints(app);
+        NotificationEndpoints.MapEndpoints(app);
         MapRequestEndpoints.MapEndpoints(app);
         RankedMapEndpoints.MapEndpoints(app);
         CategoryEndpoints.MapEndpoints(app);
@@ -178,7 +205,23 @@ public partial class MapProposalServiceTests
         try
         {
             var uri = new Uri(app.Urls.Single());
-            using var client = new Client::GuildSaber.CSharpClient.GuildSaberClient(uri, uri, null);
+            using var client = new GuildSaberClient(uri, uri, null);
+            await run(client, queue);
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task HttpClientWorkflow_ShouldPublishVoteBoostAcceptAndExposeHistory(bool manager)
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await RunApiAsync(database, async (client, queue) =>
+        {
             var api = client.MapRequests;
             var matchFilters = new ClientRequests.MatchFilters(SongHash.CreateUnsafe(new string('a', 40)).Value,
                 "Standard", EDifficulty.ExpertPlus);
@@ -372,15 +415,11 @@ public partial class MapProposalServiceTests
                 .Should().Be("unranking_target_changed");
             queue.Count.Should().Be(2);
             await VerifyPrerequisiteDeletionAsync(client, otherCategory.Id, queue);
-        }
-        finally
-        {
-            await app.StopAsync();
-        }
+        }, manager, mapLimit: 1);
     }
 
     private static async Task VerifyPrerequisiteDeletionAsync(
-        Client::GuildSaber.CSharpClient.GuildSaberClient client, CategoryId categoryId, RecordingQueue queue)
+        GuildSaberClient client, CategoryId categoryId, RecordingQueue queue)
     {
         var contextId = new ContextId(2);
         using var lateDiscriminator = new StringContent(

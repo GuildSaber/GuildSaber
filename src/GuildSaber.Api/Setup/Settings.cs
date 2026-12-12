@@ -1,6 +1,7 @@
 using System.Reflection;
 using GuildSaber.Api.Features.Auth;
 using GuildSaber.Api.Features.Guilds;
+using GuildSaber.Api.Features.Guilds.Contexts;
 using GuildSaber.Api.Features.MapRequests.Settings;
 using GuildSaber.Api.Features.RankedMaps;
 using GuildSaber.Common.Settings;
@@ -44,6 +45,9 @@ public static class SettingsSetup
         builder.Services
             .AddOptionsWithValidateOnStart<GuildCreationSettings>()
             .Bind(guildSettings.GetSection(nameof(GuildSettings.Creation))).ValidateDataAnnotations();
+        builder.Services
+            .AddOptionsWithValidateOnStart<GuildContextSettings>()
+            .Bind(guildSettings.GetSection(nameof(GuildSettings.Contexts))).ValidateDataAnnotations();
 
         var s3Options = builder.Services.AddOptions<S3Settings>()
             .Bind(builder.Configuration.GetSection(S3Settings.SectionKey)).ValidateDataAnnotations()

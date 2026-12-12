@@ -1,4 +1,5 @@
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
+using GuildSaber.Api.Features.RankedScores.Pipelines;
 using GuildSaber.Database.Contexts.Server;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,8 +13,8 @@ public sealed class ApplyMapProposalPipeline(
     MemberStatsPipeline memberStatsPipeline)
 {
     public async Task ExecuteAsync(
-        RankedMapId rankedMapId, SongDifficultyId[] addedDifficultyIds, CancellationToken token,
-        bool fetchLeaderboardScores = true, bool refreshMemberStats = true)
+        RankedMapId rankedMapId, SongDifficultyId[] addedDifficultyIds, bool fetchLeaderboardScores = true,
+        bool refreshMemberStats = true, bool removedDifficulties = false, CancellationToken token = default)
     {
         var context = await dbContext.RankedMaps
             .Where(x => x.Id == rankedMapId)
@@ -23,6 +24,18 @@ public sealed class ApplyMapProposalPipeline(
 
         if (context is null)
             return;
+
+        // A scorer may have committed while review waited for the map lock, after its serializable snapshot.
+        // Recheck the current versions under the lock in case a later revision restored a difficulty.
+        if (removedDifficulties)
+            await dbContext.Database.CreateExecutionStrategy().ExecuteAsync((dbContext, rankedMapId),
+                static async (state, token) =>
+                {
+                    await using var transaction = await state.dbContext.Database.BeginTransactionAsync(token);
+                    await RankedScoreUpdateRankPipeline.LockMapsAsync([state.rankedMapId], state.dbContext, token);
+                    await DeleteObsoleteScoresAsync(state.dbContext, state.rankedMapId, null, token);
+                    await transaction.CommitAsync(token);
+                }, token);
 
         if (fetchLeaderboardScores)
         {
@@ -52,6 +65,14 @@ public sealed class ApplyMapProposalPipeline(
 
         await memberStatsPipeline.ExecuteAsync(context, players, token: token);
     }
+
+    internal static Task<int> DeleteObsoleteScoresAsync(
+        ServerDbContext db, RankedMapId mapId, RankedMapId? targetId, CancellationToken token)
+        => db.RankedScores
+            .Where(score => (score.RankedMapId == mapId || score.RankedMapId == targetId)
+                            && !db.MapVersions.Any(version => version.RankedMapId == score.RankedMapId
+                                                              && version.SongDifficultyId == score.SongDifficultyId))
+            .ExecuteDeleteAsync(token);
 
     public async Task ExecuteUnrankingAsync(ContextId contextId, CancellationToken token)
     {

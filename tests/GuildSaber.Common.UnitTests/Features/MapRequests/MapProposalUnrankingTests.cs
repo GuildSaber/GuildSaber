@@ -29,31 +29,30 @@ public partial class MapProposalServiceTests
         var db = database.Context;
         var transitions = CreateService(db);
         var reviews = CreateReviewService(db, new RecordingQueue());
-        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1), CancellationToken.None);
+        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1));
         var original = (await reviews.AcceptAsync(new ContextId(1), new MapProposalId(1), new PlayerId(1),
-            CancellationToken.None, bypassVoteRequirements: true)).Should().BeOfType<ReviewResponse.Accepted>().Which;
+            bypassVoteRequirements: true)).Should().BeOfType<ReviewResponse.Accepted>().Which;
 
         var drafts = new MapProposalDraftService(db, new BeatSaverApi(_unusedHttpClient),
             new SongService(db, new BeatLeaderApi(_unusedHttpClient), new ScoreSaberApi(_unusedHttpClient)),
             new FixedTimeProvider(), Options.Create(new MapRequestSettings()));
         var removal = (await drafts.CreateAsync(new ContextId(1), new MapRequestThreadId(1), new PlayerId(1),
-                new MapProposalRequests.CreateDraft.Unrank("Removal reason"), CancellationToken.None))
+                new MapProposalRequests.CreateDraft.Unrank("Removal reason")))
             .Should().BeOfType<MapProposalDraftService.CreateResponse.Success>().Which.Proposal;
 
         db.MapProposals.Add(CreateDraft(100));
         await db.SaveChangesAsync();
-        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(100), new PlayerId(1),
-            CancellationToken.None);
+        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(100), new PlayerId(1));
         await reviews.AcceptAsync(new ContextId(1), new MapProposalId(100), new PlayerId(1),
-            CancellationToken.None, bypassVoteRequirements: true);
+            bypassVoteRequirements: true);
 
-        (await transitions.SubmitAsync(new ContextId(1), removal.Id, new PlayerId(1), CancellationToken.None))
+        (await transitions.SubmitAsync(new ContextId(1), removal.Id, new PlayerId(1)))
             .Should().BeOfType<MapProposalService.TransitionResponse.TargetChanged>();
         (await db.MapProposals.SingleAsync(x => x.Id == removal.Id)).Should().BeOfType<DraftProposal>();
 
         var replacement = (await drafts.ReplaceAsync(new ContextId(1), new MapRequestThreadId(1), removal.Id,
-            new PlayerId(1), new MapProposalRequests.CreateDraft.Unrank("Updated removal reason"),
-            CancellationToken.None)).Should().BeOfType<MapProposalDraftService.CreateResponse.Success>().Which.Proposal;
+                new PlayerId(1), new MapProposalRequests.CreateDraft.Unrank("Updated removal reason"))).Should()
+            .BeOfType<MapProposalDraftService.CreateResponse.Success>().Which.Proposal;
         ((MapProposalChange.Unrank)replacement.Change).TargetAcceptedProposalId.Should().Be(new MapProposalId(100));
         (await db.MapProposals.AnyAsync(x => x.Id == removal.Id)).Should().BeFalse();
 
@@ -83,11 +82,11 @@ public partial class MapProposalServiceTests
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        await transitions.SubmitAsync(new ContextId(1), replacement.Id, new PlayerId(1), CancellationToken.None);
-        (await reviews.AcceptAsync(new ContextId(1), replacement.Id, new PlayerId(1), CancellationToken.None))
+        await transitions.SubmitAsync(new ContextId(1), replacement.Id, new PlayerId(1));
+        (await reviews.AcceptAsync(new ContextId(1), replacement.Id, new PlayerId(1)))
             .Should().BeOfType<ReviewResponse.VoteRequirementsNotMet>();
-        (await reviews.AcceptAsync(new ContextId(1), replacement.Id, new PlayerId(1), CancellationToken.None,
-            bypassVoteRequirements: true)).Should().BeOfType<ReviewResponse.Unranked>();
+        (await reviews.AcceptAsync(new ContextId(1), replacement.Id, new PlayerId(1), bypassVoteRequirements: true))
+            .Should().BeOfType<ReviewResponse.Unranked>();
 
         (await db.RankedScores.CountAsync()).Should().Be(0);
         (await db.RankedMapPointCurves.CountAsync()).Should().Be(0);
@@ -95,10 +94,9 @@ public partial class MapProposalServiceTests
 
         db.MapProposals.Add(CreateDraft(200));
         await db.SaveChangesAsync();
-        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(200), new PlayerId(1),
-            CancellationToken.None);
+        await transitions.SubmitAsync(new ContextId(1), new MapProposalId(200), new PlayerId(1));
         var rankedAgain = (await reviews.AcceptAsync(new ContextId(1), new MapProposalId(200), new PlayerId(1),
-            CancellationToken.None, bypassVoteRequirements: true)).Should().BeOfType<ReviewResponse.Accepted>().Which;
+            bypassVoteRequirements: true)).Should().BeOfType<ReviewResponse.Accepted>().Which;
 
         rankedAgain.RankedMapId.Should().NotBe(original.RankedMapId);
         (await db.RankedMaps.SingleAsync()).ThreadId.Should().Be(new MapRequestThreadId(1));

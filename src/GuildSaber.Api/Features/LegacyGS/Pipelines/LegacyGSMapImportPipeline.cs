@@ -1,14 +1,18 @@
+using System.Data;
 using System.Diagnostics;
 using System.Drawing;
 using System.Linq.Expressions;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Achievements.Lines;
 using GuildSaber.Api.Features.Guilds.Achievements.Services;
+using GuildSaber.Api.Features.Guilds.Contexts;
+using GuildSaber.Api.Features.Guilds.Contexts.Categories;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.MapRequests.Http;
 using GuildSaber.Api.Features.MapRequests.Services;
 using GuildSaber.Api.Features.RankedMaps.Http;
 using GuildSaber.Api.Features.RankedMaps.Pipelines;
+using GuildSaber.Api.Features.RankedScores.Pipelines;
 using GuildSaber.Common.Services.LegacyGuildSaber;
 using GuildSaber.Common.Services.LegacyGuildSaber.Models;
 using GuildSaber.Database.Contexts.Server;
@@ -61,6 +65,7 @@ public class LegacyGuildSaberMapImportPipeline(
             is not { } definitions)
             return;
 
+        HashSet<ContextId> affectedContexts = [contextId];
         try
         {
             var request = new LegacyGuildSaberApi.PaginatedRequestOptions<RankedMapsSortBy>
@@ -83,12 +88,11 @@ public class LegacyGuildSaberMapImportPipeline(
                 .ToHashSet();
             var fetchLeaderboardScores = existingLegacyRanks.Length >= LeaderboardScoreImportThreshold;
 
-            await foreach (var guildRankedMapsResult in legacyGuildSaberApi.GetGuildRankedMaps(guildId, request)
-                               .WithCancellation(token))
+            await foreach (var guildRankedMapsResult in legacyGuildSaberApi.GetGuildRankedMaps(guildId, request, token))
             {
-                if (!guildRankedMapsResult.TryGetValue(out var guildRankedMaps))
+                if (!guildRankedMapsResult.TryGetValue(out var guildRankedMaps, out var error))
                 {
-                    logger.LogWarning("Legacy map enumeration failed. Skipping deletion of unseen maps.");
+                    logger.LogWarning("Skipping deletion of unseen legacy rankings: {Error}", error);
                     return;
                 }
 
@@ -174,8 +178,8 @@ public class LegacyGuildSaberMapImportPipeline(
                         CategoryIds: categoryIds,
                         AchievementIds: currentMap?.Achievements.Select(x => x.Id).ToArray() ?? []);
 
-                    await ImportProposalAsync(
-                        contextId, threadId, pendingProposalId, proposalRequest, fetchLeaderboardScores, token);
+                    await ImportProposalAsync(contextId, threadId, pendingProposalId, proposalRequest,
+                        fetchLeaderboardScores, affectedContexts, token);
                 }
             }
 
@@ -186,8 +190,9 @@ public class LegacyGuildSaberMapImportPipeline(
                         "Removing {Count} ranked maps that are no longer present on legacy GuildSaber for guild {GuildId}",
                         rankedMapIdsToRemove.Count, guildId);
 
-                var affectedRows = await dbContext.RankedMaps.Where(x => rankedMapIdsToRemove.Contains(x.Id))
-                    .ExecuteDeleteAsync(token);
+                var (affectedRows, targetId) = await RemoveUnseenRankingsAsync(contextId, rankedMapIdsToRemove, token);
+                if (targetId.HasValue)
+                    affectedContexts.Add(targetId.Value);
 
                 if (affectedRows != rankedMapIdsToRemove.Count)
                     logger.LogWarning(
@@ -204,12 +209,43 @@ public class LegacyGuildSaberMapImportPipeline(
         }
         finally
         {
-            await RefreshMemberStatsAsync(contextId, token);
+            foreach (var affected in affectedContexts)
+                await RefreshMemberStatsAsync(affected, token);
         }
 
         if (logger.IsEnabled(LogLevel.Information))
             logger.LogInformation("Completed legacy GuildSaber map import for guild {GuildId}", guildId);
     }
+
+    private Task<(int RemovedCount, ContextId? TargetId)> RemoveUnseenRankingsAsync(
+        ContextId contextId, HashSet<RankedMapId> mapIds, CancellationToken token)
+        => dbContext.Database.CreateExecutionStrategy().ExecuteAsync((dbContext, contextId, mapIds),
+            static async (state, token) =>
+            {
+                var db = state.dbContext;
+                await using var transaction =
+                    await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
+                var sync = await ContextSyncService.GetForWriteAsync(db, state.contextId, token);
+                if (sync?.TargetContextId == state.contextId)
+                    return (0, (ContextId?)null);
+
+                // Recheck legacy ownership and bindings after enumerating the remote catalog.
+                var source = db.RankedMaps.Where(x => x.ContextId == state.contextId && state.mapIds.Contains(x.Id)
+                    && x.Thread.IsLegacyImport && !x.Categories.Any(category => category.LegacyCategoryId == null));
+                var targetId = sync?.TargetContextId;
+                var copies = db.RankedMaps.Where(x => x.ContextId == targetId
+                                                      && source.Any(map => map.ThreadId == x.Thread.SourceThreadId));
+                var ids = source.Select(x => x.Id);
+                if (targetId.HasValue)
+                    ids = ids.Concat(copies.Select(x => x.Id));
+
+                await RankedScoreUpdateRankPipeline.LockMapsAsync(await ids.ToArrayAsync(token), db, token);
+                if (targetId.HasValue)
+                    await copies.ExecuteDeleteAsync(token);
+                var removed = await source.ExecuteDeleteAsync(token);
+                await transaction.CommitAsync(token);
+                return (removed, targetId);
+            }, token);
 
     private async Task RefreshMemberStatsAsync(ContextId contextId, CancellationToken token)
     {
@@ -288,7 +324,8 @@ public class LegacyGuildSaberMapImportPipeline(
 
     private async Task ImportProposalAsync(
         ContextId contextId, MapRequestThreadId? threadId, MapProposalId? proposalId,
-        MapProposalRequests.CreateDraft.Rank request, bool fetchLeaderboardScores, CancellationToken token)
+        MapProposalRequests.CreateDraft.Rank request, bool fetchLeaderboardScores, HashSet<ContextId> affectedContexts,
+        CancellationToken token)
     {
         if (proposalId is null)
         {
@@ -338,9 +375,14 @@ public class LegacyGuildSaberMapImportPipeline(
             return;
         }
 
-        await applyPipeline.ExecuteAsync(
-            accepted.RankedMapId, accepted.AddedDifficultyIds, token,
-            fetchLeaderboardScores: fetchLeaderboardScores, refreshMemberStats: false);
+        if (accepted.TargetContextId is { } targetContextId)
+            affectedContexts.Add(targetContextId);
+        await applyPipeline.ExecuteAsync(accepted.RankedMapId, accepted.AddedDifficultyIds,
+            fetchLeaderboardScores: fetchLeaderboardScores, refreshMemberStats: false,
+            removedDifficulties: accepted.RemovedDifficulties, token: token);
+        if (accepted.TargetRankedMapId is { } targetId)
+            await applyPipeline.ExecuteAsync(targetId, [], fetchLeaderboardScores: false, refreshMemberStats: false,
+                removedDifficulties: accepted.RemovedDifficulties, token: token);
     }
 
     internal async Task<(Dictionary<LegacyCategoryId, Category> Categories, Dictionary<LegacyLevelId, DifficultyStar>
@@ -376,16 +418,23 @@ public class LegacyGuildSaberMapImportPipeline(
             return null;
         }
 
-        var categories = await achievementService.WithContextLockAsync(contextId,
-            (pipeline: this, guildId, contextId, legacyCategories, legacyLevels),
+        var categories = await achievementService.WithCategoryLockAsync(contextId,
+            (pipeline: this, dbContext, guildId, contextId, legacyCategories, legacyLevels),
             static async (state, token) =>
             {
+                var sync = await ContextSyncService.GetForWriteAsync(state.dbContext, state.contextId, token);
+                if (sync?.TargetContextId == state.contextId)
+                    return null;
+
                 var categories = await state.pipeline.SyncContextCategoriesUnderLockAsync(
                     state.guildId, state.contextId, state.legacyCategories, token);
-                if (categories is not null)
-                    await state.pipeline.SyncAchievementDefinitionsAsync(state.contextId, categories,
-                        state.legacyLevels,
-                        token);
+                if (categories is null)
+                    return null;
+
+                await state.pipeline.SyncAchievementDefinitionsAsync(state.contextId, categories,
+                    state.legacyLevels, token);
+                if (sync is not null)
+                    await CategoryService.SyncAsync(state.dbContext, sync.TargetContextId, categories.Values, token);
                 return categories;
             }, token);
         dbContext.ChangeTracker.Clear();

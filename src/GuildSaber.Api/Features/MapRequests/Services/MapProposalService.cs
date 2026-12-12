@@ -73,6 +73,8 @@ public sealed class MapProposalService(
 
         public sealed record Conflict : TransitionResponse;
 
+        public sealed record SyncTarget : TransitionResponse;
+
         public sealed record TargetChanged : TransitionResponse;
 
         public sealed record Deleted : TransitionResponse;
@@ -87,9 +89,9 @@ public sealed class MapProposalService(
     }
 
     public Task<TransitionResponse> SubmitAsync(
-        ContextId contextId, MapProposalId proposalId, PlayerId playerId, CancellationToken token, bool force = false,
-        bool bypassAmendmentRequirement = false)
-        => SubmitPreparedAsync(contextId, proposalId, playerId, token, force, bypassAmendmentRequirement);
+        ContextId contextId, MapProposalId proposalId, PlayerId playerId, bool force = false,
+        bool bypassAmendmentRequirement = false, CancellationToken token = default)
+        => SubmitPreparedAsync(contextId, proposalId, playerId, force, bypassAmendmentRequirement, token);
 
     public Task<TransitionResponse> CloseAsync(
         ContextId contextId, MapProposalId proposalId, PlayerId playerId, string? reason, CancellationToken token)
@@ -97,16 +99,17 @@ public sealed class MapProposalService(
             (service: this, contextId, proposalId, playerId, reason),
             static (state, cancellationToken) => state.service.SetStateAsync(
                 state.contextId, state.proposalId, state.playerId, MapProposalStatus.Closed, state.reason,
-                cancellationToken),
+                token: cancellationToken),
             token);
 
     internal Task<TransitionResponse> SubmitImportedAsync(
         ContextId contextId, MapProposalId proposalId, CancellationToken token)
-        => SubmitPreparedAsync(contextId, proposalId, null, token, force: true);
+        => SubmitPreparedAsync(contextId, proposalId, null, force: true, token: token);
 
     private async Task<TransitionResponse> SubmitPreparedAsync(
-        ContextId contextId, MapProposalId proposalId, PlayerId? playerId, CancellationToken token,
-        bool force = false, bool bypassAmendmentRequirement = false)
+        ContextId contextId, MapProposalId proposalId, PlayerId? playerId, bool force = false,
+        bool bypassAmendmentRequirement = false,
+        CancellationToken token = default)
     {
         var proposal = await GetProposal(contextId, proposalId).SingleOrDefaultAsync(token);
         if (proposal is null)
@@ -114,6 +117,9 @@ public sealed class MapProposalService(
 
         if (GetTransitionError(proposal, playerId, MapProposalStatus.Submitted) is { } error)
             return error;
+
+        if (await dbContext.ContextSyncs.AnyAsync(x => x.TargetContextId == contextId, token))
+            return new TransitionResponse.SyncTarget();
 
         var errors = GetConfigurationErrors(proposal);
         if (errors.Count > 0)
@@ -124,7 +130,7 @@ public sealed class MapProposalService(
                 (service: this, contextId, proposalId, playerId, force, bypassAmendmentRequirement),
                 static (state, cancellationToken) => state.service.SetStateAsync(
                     state.contextId, state.proposalId, state.playerId, MapProposalStatus.Submitted, null,
-                    cancellationToken, state.force, state.bypassAmendmentRequirement), token);
+                    state.force, state.bypassAmendmentRequirement, token: cancellationToken), token);
 
         var draft = (MapProposalChange.Rank)proposal.Change;
         var input = RatingInput.From(draft);
@@ -139,13 +145,13 @@ public sealed class MapProposalService(
             (service: this, contextId, proposalId, playerId, force, bypassAmendmentRequirement, prepared),
             static (state, cancellationToken) => state.service.SetStateAsync(
                 state.contextId, state.proposalId, state.playerId, MapProposalStatus.Submitted, null,
-                cancellationToken, state.force, state.bypassAmendmentRequirement, state.prepared), token);
+                state.force, state.bypassAmendmentRequirement, state.prepared, cancellationToken), token);
     }
 
     private async Task<TransitionResponse> SetStateAsync(
         ContextId contextId, MapProposalId proposalId, PlayerId? playerId, MapProposalStatus targetStatus,
-        string? reason, CancellationToken token, bool force = false, bool bypassAmendmentRequirement = false,
-        PreparedRating? preparedRating = null)
+        string? reason, bool force = false, bool bypassAmendmentRequirement = false,
+        PreparedRating? preparedRating = null, CancellationToken token = default)
     {
         try
         {
@@ -187,6 +193,9 @@ public sealed class MapProposalService(
 
             if (proposal is DraftProposal draft)
             {
+                if (await dbContext.ContextSyncs.AnyAsync(x => x.TargetContextId == contextId, token))
+                    return new TransitionResponse.SyncTarget();
+
                 if (playerId is not null && settings.Value.MinimumAmendmentTier > 0 && !bypassAmendmentRequirement
                     && await dbContext.MapProposals.OfType<SubmittedProposal>()
                         .AnyAsync(x => x.ThreadId == draft.ThreadId && x.AuthorId != playerId, token))

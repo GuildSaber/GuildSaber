@@ -1,7 +1,9 @@
+using System.Data;
 using System.Drawing;
 using System.Runtime.CompilerServices;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
+using GuildSaber.Api.Features.Guilds.Contexts;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Database.Contexts.Server;
@@ -10,6 +12,7 @@ using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Prerequisites;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementRequests;
 using AchievementDeletionConflict =
     GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementResponses.AchievementDeletionConflict;
@@ -37,7 +40,8 @@ public sealed class AchievementService(
 
     public closed record DeletionResult
     {
-        public sealed record Deleted : DeletionResult;
+        public sealed record Deleted(ContextId? TargetContextId = null) : DeletionResult;
+        public sealed record SyncTarget : DeletionResult;
         public sealed record NotFound : DeletionResult;
         public sealed record Blocked(string Code, DeletionReference[] References) : DeletionResult;
     }
@@ -293,16 +297,50 @@ public sealed class AchievementService(
     public async Task<DeletionResult> DeleteCategoryAsync(ContextId contextId, CategoryId categoryId,
                                                           CancellationToken token)
     {
-        var result = await WithContextLockAsync(contextId, (service: this, contextId, categoryId),
+        var result = await WithCategoryLockAsync(contextId, (service: this, contextId, categoryId),
             static (state, token)
                 => state.service.DeleteCategoryUnderLockAsync(state.contextId, state.categoryId, token), token);
-        if (result is DeletionResult.Deleted)
+        if (result is DeletionResult.Deleted(var targetId))
+        {
             await QueueStatsRefreshAsync(contextId);
+            if (targetId is { } target)
+                await QueueStatsRefreshAsync(target);
+        }
+
         return result;
     }
 
-    private async Task<DeletionResult> DeleteCategoryUnderLockAsync(ContextId contextId, CategoryId categoryId,
-                                                                    CancellationToken token)
+    private async Task<DeletionResult> DeleteCategoryUnderLockAsync(
+        ContextId contextId, CategoryId categoryId, CancellationToken token)
+    {
+        var sync = await ContextSyncService.GetForWriteAsync(dbContext, contextId, token);
+        if (sync?.TargetContextId == contextId)
+            return new DeletionResult.SyncTarget();
+
+        if (!await dbContext.Categories.AnyAsync(x => x.ContextId == contextId && x.Id == categoryId, token))
+            return new DeletionResult.NotFound();
+
+        if (await GetCategoryBlockersAsync(contextId, categoryId, token) is { } blocked)
+            return blocked;
+
+        if (sync is not null)
+        {
+            await LockContextAsync(dbContext, sync.TargetContextId, token);
+            var copy = dbContext.Categories.Where(x
+                => x.ContextId == sync.TargetContextId && x.SourceCategoryId == categoryId);
+            var copyId = await copy.Select(x => x.Id).SingleAsync(token);
+            if (await GetCategoryBlockersAsync(sync.TargetContextId, copyId, token) is { } targetBlocked)
+                return targetBlocked;
+
+            await copy.ExecuteDeleteAsync(token);
+        }
+
+        await dbContext.Categories.Where(x => x.ContextId == contextId && x.Id == categoryId).ExecuteDeleteAsync(token);
+        return new DeletionResult.Deleted(sync?.TargetContextId);
+    }
+
+    private async Task<DeletionResult.Blocked?> GetCategoryBlockersAsync(
+        ContextId contextId, CategoryId categoryId, CancellationToken token)
     {
         var achievements = dbContext.Achievements.Where(x => x.ContextId == contextId);
         var references = new List<DeletionReference>();
@@ -322,20 +360,29 @@ public sealed class AchievementService(
                 ? AchievementDeletionConflict.MapPoolErrorCode
                 : AchievementDeletionConflict.CategoryInUse, references.ToArray());
 
-        return await dbContext.Categories.Where(x => x.ContextId == contextId && x.Id == categoryId)
-            .ExecuteDeleteAsync(token) > 0
-            ? new DeletionResult.Deleted()
-            : new DeletionResult.NotFound();
+        return null;
     }
+
+    internal static Task LockContextAsync(ServerDbContext dbContext, ContextId contextId, CancellationToken token)
+        => dbContext.Database.ExecuteSqlAsync(FormattableStringFactory.Create(_lockContextSql, contextId.Value), token);
 
     internal Task<T> WithContextLockAsync<TState, T>(
         ContextId contextId, TState state, Func<TState, CancellationToken, Task<T>> operation, CancellationToken token)
+        => WithContextLockAsync(contextId, state, operation, IsolationLevel.ReadCommitted, token);
+
+    // Category edits must serialize with activation, including when a context has no categories yet.
+    internal Task<T> WithCategoryLockAsync<TState, T>(
+        ContextId contextId, TState state, Func<TState, CancellationToken, Task<T>> operation, CancellationToken token)
+        => WithContextLockAsync(contextId, state, operation, IsolationLevel.Serializable, token);
+
+    private Task<T> WithContextLockAsync<TState, T>(
+        ContextId contextId, TState state, Func<TState, CancellationToken, Task<T>> operation,
+        IsolationLevel isolationLevel, CancellationToken token)
         => dbContext.Database.CreateExecutionStrategy().ExecuteInTransactionAsync(
             (dbContext, contextId, state, operation, transactionId: new StrongBox<string?>()),
             operation: static async (args, token) =>
             {
-                await args.dbContext.Database.ExecuteSqlAsync(
-                    FormattableStringFactory.Create(_lockContextSql, args.contextId.Value), token);
+                await LockContextAsync(args.dbContext, args.contextId, token);
                 var result = await args.operation(args.state, token);
                 args.transactionId.Value = await args.dbContext.Database.SqlQuery<string?>($"""
                      SELECT pg_current_xact_id_if_assigned()::text AS "Value"
@@ -347,8 +394,7 @@ public sealed class AchievementService(
                 if (args.transactionId.Value is not { } transactionId) return true;
 
                 // Wait for the original transaction to release its lock before checking the commit outcome.
-                await args.dbContext.Database.ExecuteSqlAsync(
-                    FormattableStringFactory.Create(_lockContextSql, args.contextId.Value), token);
+                await LockContextAsync(args.dbContext, args.contextId, token);
 
                 var status = await args.dbContext.Database.SqlQuery<string?>(
                     $"""
@@ -360,7 +406,7 @@ public sealed class AchievementService(
                     "aborted" => false,
                     _ => throw new InvalidOperationException("The achievement write transaction outcome is unknown.")
                 };
-            }, token);
+            }, isolationLevel, token);
 
     internal ValueTask QueueStatsRefreshAsync(ContextId contextId)
         => taskQueue.QueueBackgroundWorkItemAsync(async cancellationToken =>

@@ -377,6 +377,9 @@ public class DebugEndpoints : IEndpoints
                 CopyContextRankingsPipeline.CopyError.InvalidTarget => TypedResults.Problem(
                     statusCode: StatusCodes.Status400BadRequest,
                     detail: "Choose two different contexts in the same guild."),
+                CopyContextRankingsPipeline.CopyError.SyncActive => TypedResults.Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    detail: "Disable context sync before copying rankings into this context."),
                 CopyContextRankingsPipeline.CopyError.TargetNotEmpty => TypedResults.Problem(
                     statusCode: StatusCodes.Status409Conflict,
                     detail: "The target already has categories, ranked maps, or map request threads.")
