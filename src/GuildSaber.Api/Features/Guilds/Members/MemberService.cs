@@ -1,7 +1,6 @@
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using CSharpFunctionalExtensions;
-using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.Players.Pipelines;
@@ -13,7 +12,6 @@ using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Members;
 using GuildSaber.Database.Models.Server.Players;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Hybrid;
 using static GuildSaber.Database.Models.Server.Guilds.GuildRequirementsExtensions.GuildRequirement;
 using static GuildSaber.Api.Features.Guilds.Members.MemberService.JoinResponse;
 using DepartGuild = GuildSaber.Api.Features.Guilds.Members.Http.MemberRequests.DepartGuild;
@@ -27,7 +25,6 @@ public sealed class MemberService(
     ServerDbContext dbContext,
     BeatLeaderApi beatLeaderApi,
     TimeProvider timeProvider,
-    HybridCache cache,
     MemberRemovalPipeline removal,
     IBackgroundTaskQueue taskQueue,
     IServiceScopeFactory serviceScopeFactory)
@@ -88,7 +85,6 @@ public sealed class MemberService(
             token => ChangeMembershipUnderLockAsync(guildId, playerId, actorId, request, token), token);
         if (!result.TryGetValue(out var affected, out var error)) return Failure(error);
 
-        await cache.RemoveAsync(GuildPermissionClaimTransformer.CacheKey(playerId));
         if (request is ModerateMember.Kick or ModerateMember.Ban or DepartGuild.Leave)
             await removal.RefreshAfterRemovalAsync(playerId, affected);
         return UnitResult.Success<MembershipChangeError>();
@@ -214,7 +210,6 @@ public sealed class MemberService(
         if (updated == 0)
             return await member.AnyAsync(token) ? new RoleChange.Conflict() : new RoleChange.NotFound();
 
-        await cache.RemoveAsync(GuildPermissionClaimTransformer.CacheKey(playerId));
         return new RoleChange.Saved();
     }
 
@@ -361,16 +356,13 @@ public sealed class MemberService(
             });
     }
 
-    private async ValueTask RefreshAfterAdmissionAsync(PlayerId playerId)
-    {
-        await cache.RemoveAsync(GuildPermissionClaimTransformer.CacheKey(playerId));
-        await taskQueue.QueueBackgroundWorkItemAsync(async token =>
+    private ValueTask RefreshAfterAdmissionAsync(PlayerId playerId)
+        => taskQueue.QueueBackgroundWorkItemAsync(async token =>
         {
             await using var scope = serviceScopeFactory.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>()
                 .RecalculatePlayerScoresAsync(playerId, token);
         });
-    }
 
     /// <summary>
     /// Validates if a player meets all guild requirements based on their BeatLeader profile

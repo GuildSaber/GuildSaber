@@ -1,5 +1,7 @@
 extern alias Client;
 using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
 using AwesomeAssertions;
 using Client::GuildSaber.Api.Shared;
 using GuildSaber.Common.StrongTypes;
@@ -86,6 +88,40 @@ public partial class MapProposalServiceTests
                 .Be(new PlayerId(1));
             (await guilds.GetMembersAsync(_guild, search, new PaginatedRequestOptions<MemberRequests.EMemberSorters>()))
                 .Value.Data.Single().PlayerId.Should().Be(_applicant);
+        });
+    }
+
+    [Test]
+    public async Task Applications_ShouldUseCurrentDiscordLinkAndRolesAfterChangesOnAnotherWorker()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        database.Context.Members.Add(CreateJoinedMember(_applicant, Member.EPermission.MemberTeam));
+        await RunApiAsync(database, async (client, _) =>
+        {
+            var http = client.HttpClient;
+
+            async Task<HttpStatusCode> GetApplicationsAsync(DiscordId discordId)
+            {
+                http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
+                    Convert.ToBase64String(Encoding.UTF8.GetBytes($"{discordId}:test-key")));
+                using var response = await http.GetAsync(ApplicationsUrl);
+                return response.StatusCode;
+            }
+
+            var previous = DiscordId.TryCreate(2).Value;
+            var current = DiscordId.TryCreate(3).Value;
+            (await GetApplicationsAsync(previous)).Should().Be(HttpStatusCode.OK);
+            (await GetApplicationsAsync(current)).Should().Be(HttpStatusCode.Unauthorized);
+
+            await using var other = database.CreateContext();
+            await other.Players.Where(x => x.Id == _applicant)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LinkedAccounts.DiscordId, current));
+            (await GetApplicationsAsync(previous)).Should().Be(HttpStatusCode.Unauthorized);
+            (await GetApplicationsAsync(current)).Should().Be(HttpStatusCode.OK);
+
+            await other.Members.Where(x => x.PlayerId == _applicant && x.GuildId == _guild)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Permissions, Member.EPermission.None));
+            (await GetApplicationsAsync(current)).Should().Be(HttpStatusCode.Forbidden);
         });
     }
 

@@ -14,7 +14,6 @@ using GuildSaber.Api.Features.Auth;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Auth.CustomApiKey;
 using GuildSaber.Api.Features.Auth.CustomApiKey.Interfaces;
-using GuildSaber.Api.Features.Auth.CustomApiKey.ValidationTypes;
 using GuildSaber.Api.Features.Auth.Sessions;
 using GuildSaber.Api.Features.Guilds;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
@@ -81,17 +80,6 @@ public partial class MapProposalServiceTests
                 : AuthenticateResult.NoResult());
     }
 
-    private sealed class RequestTestApiKeys : ICustomApiKeyAuthenticationService
-    {
-        public Task<AuthenticateResult> AuthenticateAsync(BasicCredential credential, IPAddress? clientIp)
-            => Task.FromResult(credential is { User: "1" or "2", Password: "test-key" }
-                ? AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(
-                        [new Claim(AuthConstants.PlayerIdClaimType, credential.User)],
-                        BasicAuthenticationDefaults.AuthenticationScheme)),
-                    BasicAuthenticationDefaults.AuthenticationScheme))
-                : AuthenticateResult.Fail("Invalid API key."));
-    }
-
     [Test]
     public void RankDraft_ShouldSerializeAchievementIdsAsNumbersAndReadQuotedIds()
     {
@@ -123,7 +111,8 @@ public partial class MapProposalServiceTests
         database.Context.Players.Add(new Player
         {
             Id = new PlayerId(2), Info = new PlayerInfo("Community member", "", "", _createdAt),
-            Platform = default, LinkedAccounts = default, SubscriptionInfo = default
+            Platform = default, LinkedAccounts = new PlayerLinkedAccounts { DiscordId = DiscordId.TryCreate(2).Value },
+            SubscriptionInfo = default
         });
         await database.Context.SaveChangesAsync();
         await database.Context.Database.ExecuteSqlRawAsync("""
@@ -142,7 +131,8 @@ public partial class MapProposalServiceTests
                 SessionCookieDefaults.AuthenticationScheme, _ => { })
             .AddScheme<AuthenticationSchemeOptions, CustomApiKeyAuthenticationHandler>(
                 BasicAuthenticationDefaults.AuthenticationScheme, _ => { });
-        builder.Services.AddSingleton<ICustomApiKeyAuthenticationService, RequestTestApiKeys>();
+        builder.Services.AddSingleton(Options.Create(new ApiKeyAuthSettings { Key = "test-key" }));
+        builder.Services.AddScoped<ICustomApiKeyAuthenticationService, CustomApiKeyAuthenticationService>();
         builder.Services.AddAuthorizationBuilder()
             .SetDefaultPolicy(new AuthorizationPolicyBuilder()
                 .AddAuthenticationSchemes(SessionCookieDefaults.AuthenticationScheme,

@@ -41,6 +41,6 @@ public class CustomApiKeyAuthenticationHandler(
 
         return !BasicCredential.TryParse(authHeaderValue?.Parameter, out var credential)
             ? Task.FromResult(AuthenticateResult.Fail("Error decoding credentials from header value."))
-            : authenticationService.AuthenticateAsync(credential, Request.HttpContext.Connection.RemoteIpAddress);
+            : authenticationService.AuthenticateAsync(credential, Context.RequestAborted);
     }
 }

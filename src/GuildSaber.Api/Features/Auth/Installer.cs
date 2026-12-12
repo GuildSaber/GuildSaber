@@ -36,7 +36,7 @@ public static class AuthInstaller
             .AddScoped<SessionValidator>()
             .AddScoped<AuthService>()
             .AddSingleton<IAuthorizationHandler, GuildPermissionHandler>()
-            .AddSingleton<ICustomApiKeyAuthenticationService, CustomApiKeyAuthenticationService>();
+            .AddScoped<ICustomApiKeyAuthenticationService, CustomApiKeyAuthenticationService>();
 
         builder.Services.AddAuthentication(options =>
             {

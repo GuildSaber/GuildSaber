@@ -165,7 +165,8 @@ public partial class MapProposalServiceTests : IDisposable
                 new Player
                 {
                     Id = new PlayerId(1), Info = new PlayerInfo("Author", "", "", _createdAt), Platform = default,
-                    LinkedAccounts = default, SubscriptionInfo = default
+                    LinkedAccounts = new PlayerLinkedAccounts { DiscordId = DiscordId.TryCreate(1).Value },
+                    SubscriptionInfo = default
                 },
                 new GameMode { Id = new GameMode.GameModeId(1), Name = "Standard" },
                 new PlayMode { Id = new PlayMode.PlayModeId(1), Name = "Standard" },
