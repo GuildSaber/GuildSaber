@@ -5,7 +5,6 @@ import Image from "@/components/Image"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { MapScoreStats } from "@/features/maps/components/MapScoreStats"
 import { useMapContext } from "@/features/maps/contexts/mapContext"
 import { useMapScoreStats } from "@/features/maps/hooks/useMapScoreStats"
 import { useReplayStore } from "@/features/maps/stores/replayStore"
@@ -16,8 +15,10 @@ import { getModifierByLong } from "@/utils/modifiers"
 import { getAccuracy } from "@/utils/score"
 import { formatTime } from "@/utils/time"
 import { ChevronDown, Loader2, Pause, Play, X } from "lucide-react"
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { useMediaQuery } from "usehooks-ts"
+
+const MapScoreStats = lazy(() => import("@/features/maps/components/MapScoreStats"))
 
 const RANK_COLORS: Record<number, string> = {
   1: "text-amber-400",
@@ -53,9 +54,9 @@ export const MapLeaderboardRow = ({ score, pointName }: Props) => {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
   const toggleDetails = () => setIsDetailsOpen((prev) => !prev)
 
-  const { isLoading: isLoadingDetails } = useMapScoreStats({
+  const statistics = useMapScoreStats({
     scoreId: Number(rankedScore.score.id),
-    enabled: isDetailsOpen,
+    enabled: hasStatistics && isDetailsOpen,
   })
 
   if (!rankedMap) {
@@ -100,8 +101,14 @@ export const MapLeaderboardRow = ({ score, pointName }: Props) => {
 
           <div className="flex items-center justify-end gap-3 md:flex-col-reverse">
             {hasStatistics && (
-              <Button size="xs" variant="ghost" onClick={toggleDetails} aria-expanded={isDetailsOpen}>
-                {isDetailsOpen && isLoadingDetails ? (
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={toggleDetails}
+                aria-expanded={isDetailsOpen}
+                aria-label={isDetailsOpen ? "Hide score statistics" : "Show score statistics"}
+              >
+                {isDetailsOpen && statistics.isLoading ? (
                   <Loader2 className="animate-spin" />
                 ) : (
                   <ChevronDown className={cn("transition-transform", isDetailsOpen && "rotate-180")} />
@@ -177,7 +184,17 @@ export const MapLeaderboardRow = ({ score, pointName }: Props) => {
           </div>
         </div>
 
-        {isDetailsOpen && <MapScoreStats rankedScore={rankedScore} />}
+        {isDetailsOpen && hasStatistics && (
+          <Suspense
+            fallback={
+              <div className="text-muted-foreground col-span-full text-center text-xs" role="status">
+                Loading score statistics…
+              </div>
+            }
+          >
+            <MapScoreStats statistics={statistics} maxCombo={rankedScore.score.maxCombo} />
+          </Suspense>
+        )}
       </CardContent>
     </Card>
   )

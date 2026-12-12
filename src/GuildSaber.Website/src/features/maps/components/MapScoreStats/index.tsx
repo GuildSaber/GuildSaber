@@ -2,27 +2,16 @@ import type { RankedScore } from "@/client"
 import { MapScoreStatsBadgeStats } from "@/features/maps/components/MapScoreStats/MapScoreStatsBadgeStats"
 import { MapScoreStatsGraphScore } from "@/features/maps/components/MapScoreStats/MapScoreStatsGraphScore"
 import { MapScoreStatsHandStats } from "@/features/maps/components/MapScoreStats/MapScoreStatsHandStats"
-import { useMapScoreStats } from "@/features/maps/hooks/useMapScoreStats"
+import type { useMapScoreStats } from "@/features/maps/hooks/useMapScoreStats"
 import { AlertCircle } from "lucide-react"
 
 interface Props {
-  rankedScore: RankedScore
+  statistics: ReturnType<typeof useMapScoreStats>
+  maxCombo: RankedScore["score"]["maxCombo"]
 }
 
-export const MapScoreStats = ({ rankedScore }: Props) => {
-  const { hasStatistics } = rankedScore.score
-  const { data, isLoading, isError } = useMapScoreStats({
-    scoreId: Number(rankedScore.score.id),
-    enabled: hasStatistics,
-  })
-
-  if (!hasStatistics) {
-    return (
-      <div className="bg-muted/40 text-muted-foreground col-span-full rounded-md px-3 py-2 text-center text-xs">
-        Statistics are not available for this score.
-      </div>
-    )
-  }
+export default function MapScoreStats({ statistics, maxCombo }: Props) {
+  const { data, isLoading, isError } = statistics
 
   if (isLoading) {
     return null
@@ -42,9 +31,7 @@ export const MapScoreStats = ({ rankedScore }: Props) => {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="flex flex-col items-center gap-3">
           <MapScoreStatsHandStats accuracyTracker={data.accuracyTracker} />
-          <MapScoreStatsBadgeStats
-            data={{ winTracker: data.winTracker, hitTracker: data.hitTracker, maxCombo: rankedScore.score.maxCombo }}
-          />
+          <MapScoreStatsBadgeStats data={{ winTracker: data.winTracker, hitTracker: data.hitTracker, maxCombo }} />
         </div>
 
         <div className="h-48 min-w-0">
