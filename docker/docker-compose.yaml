@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: "postgres"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
     ports:
-      - "5432:{DB_HOST_PORT}"
+      - "${DB_HOST_PORT}:5432"
     volumes:
       - type: "volume"
         target: "/var/lib/postgresql"
@@ -144,7 +144,7 @@ services:
       EmojiSettings:Trophies:Ruby: "${EMOJISETTINGS_TROPHIES_RUBY}"
     depends_on:
       migrator:
-        condition: "service_started"
+        condition: "service_completed_successfully"
       api:
         condition: "service_started"
     networks:

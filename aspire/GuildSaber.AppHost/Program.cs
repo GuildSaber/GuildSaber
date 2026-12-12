@@ -31,7 +31,7 @@ var postgres = builder.AddPostgres("postgres")
     .PublishAsDockerComposeService((_, service) =>
     {
         service.Restart = "unless-stopped";
-        service.Ports = ["5432:{DB_HOST_PORT}"];
+        service.Ports = ["${DB_HOST_PORT}:5432"];
         service.Expose = [];
     });
 
