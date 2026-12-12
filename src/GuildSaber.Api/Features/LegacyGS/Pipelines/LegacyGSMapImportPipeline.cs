@@ -32,8 +32,6 @@ using LegacyCategoryId = GuildSaber.Common.Services.LegacyGuildSaber.Models.Resp
 using LegacyLevelId = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingLevel.LegacyLevelId;
 using static GuildSaber.Api.Features.MapRequests.Http.MapProposalRequests;
 using CreateResponse = GuildSaber.Api.Features.MapRequests.Services.MapProposalDraftService.CreateResponse;
-using LegacyImport = GuildSaber.Api.Features.MapRequests.Services.MapProposalDraftService.LegacyImport;
-using RetainedVersion = GuildSaber.Api.Features.MapRequests.Services.MapProposalDraftService.RetainedVersion;
 using RankedDifficultyData =
     GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.PagedRankedDifficulties.RankedDifficultyData;
 using RankingCategory = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingCategory;
@@ -106,8 +104,8 @@ public class LegacyGuildSaberMapImportPipeline(
                 {
                     var key = rankedMap.BeatSaverId!.Value;
                     var hash = rankedMap.BeatSaverHash;
-                    var primary = new MapVersionInput(new SongReference.ByHash(hash), difficulty.GameModeName!,
-                        difficulty.BeatSaverDifficultyValue, "Standard", 0);
+                    var primary = new MapVersionInput(new SongReference.ByHash(hash) { ExpectedKey = key },
+                        difficulty.GameModeName!, difficulty.BeatSaverDifficultyValue, "Standard", 0);
                     var matches = MatchesLegacyDifficulty(key, primary);
 
                     Expression<Func<MapVersion, bool>> isPrimary = version =>
@@ -176,20 +174,18 @@ public class LegacyGuildSaberMapImportPipeline(
                         && Math.Abs(current.Rating.DiffStar.Value - difficultyStar.Value) <= 0.01f)
                         continue;
 
-                    var retained = current is null
-                        ? []
-                        : await GetRetainedVersionsAsync(current.Id, isPrimary, token);
                     var proposalRequest = new CreateDraft.Rank(
-                        MapVersions: [primary],
+                        MapVersions: current is null
+                            ? [primary]
+                            : await GetMapVersionsAsync(current.Id, primary, isPrimary, token),
                         Requirements: requirements,
                         //TODO: Remove for production. Bypass BeatLeader ExMachina for the legacy import.
                         Rating: new RankedMapRequests.ManualRating(difficultyStar, current?.Rating.AccStar.Value ?? 0),
                         CategoryIds: categoryIds,
                         AchievementIds: current?.AchievementIds ?? []);
-                    var import = new LegacyImport(key, proposalRequest, retained);
 
-                    await ImportProposalAsync(contextId, current?.ThreadId, import, fetchLeaderboardScores,
-                        affectedContexts, token);
+                    await ImportProposalAsync(contextId, current?.ThreadId, key, proposalRequest,
+                        fetchLeaderboardScores, affectedContexts, token);
                 }
             }
 
@@ -306,11 +302,10 @@ public class LegacyGuildSaberMapImportPipeline(
                 .FirstOrDefault(), token);
 
     private async Task<(MapRequestThreadId? ThreadId, MapProposalId? ProposalId)> GetPendingImportAsync(
-        ContextId contextId, MapRequestThreadId? threadId, LegacyImport import, CancellationToken token)
+        ContextId contextId, MapRequestThreadId? threadId, BeatSaverKey key, CreateDraft.Rank request,
+        CancellationToken token)
     {
-        var request = import.Request;
-        var primary = request.MapVersions.Single();
-        var matches = MatchesLegacyDifficulty(import.Key, primary);
+        var matches = MatchesLegacyDifficulty(key, request.MapVersions[0]);
 
         var pending = await dbContext.MapProposals
             .Where(x => x.Thread.ContextId == contextId && x.Thread.IsLegacyImport && x.AuthorId == null)
@@ -329,9 +324,10 @@ public class LegacyGuildSaberMapImportPipeline(
                     .OrderBy(v => v.Order).ThenBy(v => v.SongDifficultyId).ThenBy(v => v.PlayModeId)
                     .Select(v => new
                     {
-                        Matches = matches.Invoke(v.SongDifficulty),
+                        v.SongDifficulty.Song.BeatSaverKey,
                         v.SongDifficulty.Song.Hash,
-                        Version = new RetainedVersion(v.SongDifficultyId, v.PlayModeId, v.PlayModeName, v.Order)
+                        Characteristic = v.SongDifficulty.GameMode.Name,
+                        v.SongDifficulty.Difficulty, v.PlayModeName, v.Order
                     }).ToArray()
             })
             .FirstOrDefaultAsync(token);
@@ -339,13 +335,15 @@ public class LegacyGuildSaberMapImportPipeline(
         if (pending is null) return (threadId, null);
 
         // Only retry the latest proposal if it still describes the entire ranking.
-        var first = pending.Versions[0];
-        var retained = pending.Versions.Skip(import.HasRetainedPrimary ? 0 : 1).Select(x => x.Version);
-        var sameVersions = first.Matches
-                           && primary.Song is SongReference.ByHash(var hash)
-                           && string.Equals(first.Hash, hash, StringComparison.OrdinalIgnoreCase)
-                           && first.Version.PlayModeName == primary.PlayMode && first.Version.Order == primary.Order
-                           && retained.SequenceEqual(import.Retained);
+        var sameVersions = pending.Versions.Length == request.MapVersions.Length
+                           && string.Equals(pending.Versions[0].BeatSaverKey, key, StringComparison.OrdinalIgnoreCase)
+                           && pending.Versions.Zip(request.MapVersions).All(pair =>
+                               pair.Second.Song is SongReference.ByHash(var hash)
+                               && string.Equals(pair.First.Hash, hash, StringComparison.OrdinalIgnoreCase)
+                               && pair.First.Characteristic == pair.Second.Characteristic
+                               && pair.First.Difficulty == pair.Second.Difficulty
+                               && pair.First.PlayModeName == pair.Second.PlayMode
+                               && pair.First.Order == pair.Second.Order);
 
         var canRetry = sameVersions
                        && pending.Requirements.Map() == request.Requirements
@@ -357,48 +355,45 @@ public class LegacyGuildSaberMapImportPipeline(
         return (pending.ThreadId, canRetry ? pending.Id : null);
     }
 
-    private async Task<RetainedVersion[]> GetRetainedVersionsAsync(
-        RankedMapId rankedMapId, Expression<Func<MapVersion, bool>> isPrimary, CancellationToken token)
+    private async Task<MapVersionInput[]> GetMapVersionsAsync(
+        RankedMapId rankedMapId, MapVersionInput primary, Expression<Func<MapVersion, bool>> isPrimary,
+        CancellationToken token)
     {
-        var versions = await dbContext.MapVersions
-            .Where(x => x.RankedMapId == rankedMapId)
-            .OrderByDescending(isPrimary).ThenBy(x => x.Order)
-            .ThenBy(x => x.SongDifficultyId).ThenBy(x => x.PlayModeId)
-            .Select(x => new
-            {
-                x.SongDifficultyId, x.PlayModeId, IsPrimary = isPrimary.Invoke(x),
-                PlayMode = dbContext.PlayModes.Where(mode => mode.Id == x.PlayModeId).Select(mode => mode.Name).First()
-            })
+        var previous = await dbContext.MapVersions
+            .Where(x => x.RankedMapId == rankedMapId && !isPrimary.Invoke(x))
+            .OrderBy(x => x.Order).ThenBy(x => x.SongDifficultyId).ThenBy(x => x.PlayModeId)
+            .Select(x => new MapVersionInput(new SongReference.ByHash(x.Song.Hash), x.SongDifficulty.GameMode.Name,
+                x.SongDifficulty.Difficulty,
+                dbContext.PlayModes.Where(mode => mode.Id == x.PlayModeId).Select(mode => mode.Name).First(), x.Order))
             .ToArrayAsync(token);
 
-        // Reserve order zero for a new leaderboard unless we are promoting an existing version.
-        var offset = versions is [{ IsPrimary: true }, ..] ? 0 : 1;
-        return versions.Select((version, order) => new RetainedVersion(
-                version.SongDifficultyId, version.PlayModeId, version.PlayMode,
-                (byte)Math.Min(order + offset, byte.MaxValue)))
-            .ToArray();
+        return
+        [
+            primary,
+            .. previous.Select((version, index) => version with { Order = (byte)Math.Min(index + 1, byte.MaxValue) })
+        ];
     }
 
     private async Task ImportProposalAsync(
-        ContextId contextId, MapRequestThreadId? currentThreadId, LegacyImport import, bool fetchLeaderboardScores,
-        HashSet<ContextId> affectedContexts, CancellationToken token)
+        ContextId contextId, MapRequestThreadId? currentThreadId, BeatSaverKey key, CreateDraft.Rank request,
+        bool fetchLeaderboardScores, HashSet<ContextId> affectedContexts, CancellationToken token)
     {
-        var (threadId, proposalId) = await GetPendingImportAsync(contextId, currentThreadId, import, token);
+        var (threadId, proposalId) = await GetPendingImportAsync(contextId, currentThreadId, key, request, token);
 
         if (proposalId is null)
         {
-            var creation = await draftService.CreateImportedAsync(contextId, threadId, import, token);
+            var creation = await draftService.CreateImportedAsync(contextId, threadId, request, token);
             for (var retry = 0; retry < 2 && creation is CreateResponse.RateLimited limited; retry++)
             {
                 await Task.Delay(limited.RetryAfter, token);
-                creation = await draftService.CreateImportedAsync(contextId, threadId, import, token);
+                creation = await draftService.CreateImportedAsync(contextId, threadId, request, token);
             }
 
             if (creation is not CreateResponse.Success(var draft))
             {
                 logger.LogWarning(
                     "Legacy proposal creation failed for map {BeatSaverKey} in context {ContextId}: {Result}",
-                    import.Key, contextId, creation);
+                    key, contextId, creation);
                 return;
             }
 

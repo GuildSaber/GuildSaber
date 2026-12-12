@@ -113,6 +113,10 @@ public sealed class SongService(ServerDbContext dbContext, BeatLeaderApi beatLea
             };
             dbContext.Songs.Add(song);
         }
+        else
+        {
+            song.BeatSaverKey ??= beatMap.Id;
+        }
 
         if (songDifficulty is null)
         {

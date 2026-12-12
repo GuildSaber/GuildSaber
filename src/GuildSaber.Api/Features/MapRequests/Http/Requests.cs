@@ -216,6 +216,9 @@ public static class MapProposalRequests
         /// Select an exact song version, including an older version.
         /// </summary>
         /// <param name="Hash">Song hash identifying the exact BeatSaver version to use.</param>
-        public sealed record ByHash([property: JsonRequired] SongHash Hash) : SongReference;
+        public sealed record ByHash([property: JsonRequired] SongHash Hash) : SongReference
+        {
+            internal BeatSaverKey? ExpectedKey { get; init; }
+        }
     }
 }

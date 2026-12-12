@@ -24,8 +24,11 @@ using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
+using GuildSaber.Database.Models.Server.MapRequests;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals;
 using GuildSaber.Database.Models.Server.Players;
+using GuildSaber.Database.Models.Server.RankedMaps;
+using GuildSaber.Database.Models.Server.RankedMaps.MapVersions;
 using GuildSaber.Database.Models.Server.RankedMaps.MapVersions.PlayModes;
 using GuildSaber.Database.Models.Server.Songs;
 using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
@@ -354,6 +357,80 @@ public class SongDifficultyResolutionTests
     }
 
     [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task PlayerRevision_ShouldResolveOnlyTheNewHashAndKeepExactlyTheRequestedVersions(bool useKey)
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var db = database.Context;
+        await SeedRequestParentsAsync(db);
+        var contextId = new ContextId(1);
+        var playerId = new PlayerId(1);
+        var updated = SongHash.TryCreate(new string('b', SongHash.ExactLength)).Value;
+        var updatedDifficultyId = new SongDifficultyId(4);
+        var beatMap = SongTestData.CreateBeatMap(updated, EDifficulty.Expert);
+        await db.Songs.Where(x => x.Hash == _hash)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.BeatSaverKey, beatMap.Id));
+        var map = new RankedMap
+        {
+            GuildId = new GuildId(1), ContextId = contextId, Info = new RankedMapInfo(_createdAt, _createdAt),
+            Thread = new MapRequestThread { ContextId = contextId, AuthorId = playerId, CreatedAt = _createdAt },
+            Requirements = new RankedMapRequirements(false, false, null, 0, 0, null),
+            Rating = new RankedMapRating
+            {
+                AccStar = AccuracyStar.TryCreate(1).Value, DiffStar = DifficultyStar.TryCreate(5).Value
+            },
+            MapVersions =
+            [
+                new MapVersion
+                {
+                    SongId = new Song.SongId(1), SongDifficultyId = new SongDifficultyId(1),
+                    PlayModeId = new PlayMode.PlayModeId(1), AddedAt = _createdAt
+                }
+            ]
+        };
+        db.RankedMaps.Add(map);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        // BeatSaver no longer serves the ranked hash. The other difficulty still needs a leaderboard.
+        using var beatSaver = new CheckedHandler(db, HttpStatusCode.OK, JsonSerializer.Serialize(beatMap));
+        using var beatSaverClient = new HttpClient(beatSaver) { BaseAddress = new Uri("https://test.invalid") };
+        using var beatLeaderClient = CreateClient(HttpStatusCode.OK,
+            JsonSerializer.Serialize(SongTestData.CreateBeatLeaderResponse(updated, EDifficulty.Expert)));
+        using var scoreSaberClient = CreateClient(HttpStatusCode.NotFound);
+        var service = new MapProposalDraftService(db, new BeatSaverApi(beatSaverClient),
+            new SongService(db, new BeatLeaderApi(beatLeaderClient), new ScoreSaberApi(scoreSaberClient)),
+            TimeProvider.System, Options.Create(new MapRequestSettings()));
+        var original = new MapProposalRequests.MapVersionInput(new MapProposalRequests.SongReference.ByHash(_hash),
+            "Standard", EDifficulty.Expert, "Standard", 1);
+        var primary = original with { Song = new MapProposalRequests.SongReference.ByHash(updated), Order = 0 };
+        var latest = useKey ? primary with { Song = new MapProposalRequests.SongReference.ByKey(beatMap.Id) } : primary;
+
+        var draft = (await service.CreateAsync(contextId, map.ThreadId, playerId, CreateDraftRequest(original, latest)))
+            .Should().BeOfType<DraftResponse.Success>().Which.Proposal;
+
+        (await db.MapProposalVersions.OrderBy(x => x.Order).Select(x => x.SongDifficultyId).ToArrayAsync())
+            .Should().Equal(updatedDifficultyId, new SongDifficultyId(1));
+        (await db.SongDifficulties.SingleAsync(x => x.Id == updatedDifficultyId)).BLLeaderboardId.Should().NotBeNull();
+        (await db.Songs.SingleAsync(x => x.Hash == updated)).BeatSaverKey.Should().Be(beatMap.Id);
+        beatSaver.Requests.Should().Be(1);
+
+        (await service.ReplaceAsync(contextId, map.ThreadId, draft.Id, playerId,
+                CreateDraftRequest(primary, primary with { Order = 1 })))
+            .Should().BeOfType<DraftResponse.ValidationFailure>();
+        (await service.ReplaceAsync(contextId, map.ThreadId, draft.Id, playerId, CreateDraftRequest(primary)))
+            .Should().BeOfType<DraftResponse.Success>();
+        (await db.MapProposalVersions.SingleAsync()).SongDifficultyId.Should().Be(updatedDifficultyId);
+        beatSaver.Requests.Should().Be(1);
+
+        // Only a revision of the original ranking can carry its version without a leaderboard.
+        (await service.CreateAsync(contextId, null, playerId, CreateDraftRequest(original)))
+            .Should().BeOfType<DraftResponse.ResolutionFailure>();
+        beatSaver.Requests.Should().Be(2);
+    }
+
+    [Test]
     [Arguments(false, false)]
     [Arguments(true, false)]
     [Arguments(false, true)]
@@ -609,6 +686,8 @@ public class SongDifficultyResolutionTests
         await database.Context.SongDifficulties.Where(x => x.Id == new SongDifficultyId(1))
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.BLLeaderboardId, beatLeaderId));
         var song = await database.Context.Songs.AsTracking().SingleAsync(x => x.Hash == _hash);
+        song.BeatSaverKey = CreateBeatMap().Id;
+        await database.Context.SaveChangesAsync();
         database.Context.Entry(song).Collection(x => x.SongDifficulties).IsLoaded.Should().BeFalse();
         using var beatLeaderClient = CreateClient(HttpStatusCode.NotFound);
         using var scoreSaberClient = CreateClient(HttpStatusCode.NotFound);
@@ -691,6 +770,38 @@ public class SongDifficultyResolutionTests
     }
 
     [Test]
+    public async Task ExactHash_ShouldVerifyAMissingKeyAndRejectAConflictingKeyFromCache()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var db = database.Context;
+        await SeedRequestParentsAsync(db);
+        var contextId = new ContextId(1);
+        var beatMap = CreateBeatMap();
+        var leaderboardId = BLLeaderboardId.TryCreate("existing-leaderboard").Value;
+        await db.SongDifficulties.Where(x => x.Id == new SongDifficultyId(1))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.BLLeaderboardId, leaderboardId));
+
+        using var beatSaver = new CheckedHandler(db, HttpStatusCode.OK, JsonSerializer.Serialize(beatMap));
+        using var beatSaverClient = new HttpClient(beatSaver) { BaseAddress = new Uri("https://test.invalid") };
+        using var client = CreateClient(HttpStatusCode.NotFound);
+        var service = new MapProposalDraftService(db, new BeatSaverApi(beatSaverClient),
+            new SongService(db, new BeatLeaderApi(client), new ScoreSaberApi(client)),
+            TimeProvider.System, Options.Create(new MapRequestSettings()));
+
+        var song = new MapProposalRequests.SongReference.ByHash(_hash) { ExpectedKey = beatMap.Id };
+        var version = new MapProposalRequests.MapVersionInput(song, "Standard", EDifficulty.Expert, "Standard", 0);
+        (await service.CreateImportedAsync(contextId, null, CreateDraftRequest(version), CancellationToken.None))
+            .Should().BeOfType<DraftResponse.Success>();
+        (await db.Songs.SingleAsync(x => x.Hash == _hash)).BeatSaverKey.Should().Be(beatMap.Id);
+
+        var wrongMap = version with { Song = song with { ExpectedKey = BeatSaverKey.TryCreate("fff").Value } };
+        (await service.CreateImportedAsync(contextId, null, CreateDraftRequest(wrongMap), CancellationToken.None))
+            .Should().BeOfType<DraftResponse.ResolutionFailure>();
+        beatSaver.Requests.Should().Be(1);
+        (await db.MapProposals.CountAsync()).Should().Be(1);
+    }
+
+    [Test]
     [Arguments("BeatLeader")]
     [Arguments("ScoreSaber")]
     public async Task ImportedDraft_ShouldReportLeaderboardTimeoutAsResolutionFailure(string provider)
@@ -712,9 +823,7 @@ public class SongDifficultyResolutionTests
 
         var request = CreateDraftRequest(new MapProposalRequests.MapVersionInput(
             new MapProposalRequests.SongReference.ByHash(_hash), "Standard", EDifficulty.Expert, "Standard", 0));
-        var import = new MapProposalDraftService.LegacyImport(beatMap.Id, request, []);
-
-        var result = await service.CreateImportedAsync(new ContextId(1), null, import, CancellationToken.None);
+        var result = await service.CreateImportedAsync(new ContextId(1), null, request, CancellationToken.None);
 
         result.Should().BeOfType<DraftResponse.ResolutionFailure>().Which.Message.Should()
             .Contain(provider).And.Contain("Connection timed out");

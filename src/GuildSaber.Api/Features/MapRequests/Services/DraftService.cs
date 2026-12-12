@@ -14,12 +14,12 @@ using GuildSaber.Database.Models.Server.MapRequests.Proposals.Snapshots;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals.Types;
 using GuildSaber.Database.Models.Server.RankedMaps;
 using GuildSaber.Database.Models.Server.Songs;
+using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using static GuildSaber.Api.Features.MapRequests.Http.MapProposalRequests;
-using PlayModeId = GuildSaber.Database.Models.Server.RankedMaps.MapVersions.PlayModes.PlayMode.PlayModeId;
 
 namespace GuildSaber.Api.Features.MapRequests.Services;
 
@@ -30,15 +30,11 @@ public sealed class MapProposalDraftService(
     TimeProvider timeProvider,
     IOptions<MapRequestSettings> settings)
 {
-    internal sealed record RetainedVersion(
-        SongDifficultyId DifficultyId,
-        PlayModeId PlayModeId,
-        string PlayModeName,
-        byte Order);
-
-    internal sealed record LegacyImport(BeatSaverKey Key, CreateDraft.Rank Request, RetainedVersion[] Retained)
+    private closed record PreparedVersion
     {
-        public bool HasRetainedPrimary => Retained is [{ Order: 0 }, ..];
+        public sealed record Stored(SongDifficultyId Id, BeatSaverKey? Key) : PreparedVersion;
+
+        public sealed record Fetched(SongService.ResolvedDifficulty Difficulty) : PreparedVersion;
     }
 
     private closed record PreparedDraft
@@ -47,8 +43,7 @@ public sealed class MapProposalDraftService(
             CreateDraft.Rank Request,
             RankedMapRequirements Requirements,
             MapProposalRating Rating,
-            SongService.ResolvedDifficulty[] Versions,
-            RetainedVersion[] Retained,
+            PreparedVersion[] Versions,
             bool CanEditAchievements) : PreparedDraft;
 
         public sealed record Unrank(string Reason) : PreparedDraft;
@@ -101,13 +96,12 @@ public sealed class MapProposalDraftService(
 
     /// <summary>Trusted legacy import only. No player is impersonated for automated history.</summary>
     internal Task<CreateResponse> CreateImportedAsync(
-        ContextId contextId, MapRequestThreadId? threadId, LegacyImport import, CancellationToken token)
-        => CreatePreparedAsync(contextId, threadId, null, import.Request, import: import, token: token);
+        ContextId contextId, MapRequestThreadId? threadId, CreateDraft.Rank request, CancellationToken token)
+        => CreatePreparedAsync(contextId, threadId, null, request, token: token);
 
     private async Task<CreateResponse> CreatePreparedAsync(
         ContextId contextId, MapRequestThreadId? threadId, PlayerId? playerId, CreateDraft request,
-        MapProposalId? replacedDraftId = null, bool canEditAchievements = false, LegacyImport? import = null,
-        CancellationToken token = default)
+        MapProposalId? replacedDraftId = null, bool canEditAchievements = false, CancellationToken token = default)
     {
         if (dbContext.ChangeTracker.HasChanges())
             throw new InvalidOperationException("Save or discard pending changes before creating a draft.");
@@ -120,7 +114,7 @@ public sealed class MapProposalDraftService(
         return request switch
         {
             CreateDraft.Rank rank => await CreateRankPreparedAsync(
-                contextId, threadId, playerId, rank, replacedDraftId, canEditAchievements, import, token),
+                contextId, threadId, playerId, rank, replacedDraftId, canEditAchievements, token),
             CreateDraft.Unrank unrank when threadId is null || string.IsNullOrWhiteSpace(unrank.Reason)
                                                             || unrank.Reason.Length > 2000 => new
                 CreateResponse.ValidationFailure([
@@ -134,7 +128,7 @@ public sealed class MapProposalDraftService(
 
     private async Task<CreateResponse> CreateRankPreparedAsync(
         ContextId contextId, MapRequestThreadId? threadId, PlayerId? playerId, CreateDraft.Rank request,
-        MapProposalId? replacedDraftId, bool canEditAchievements, LegacyImport? import, CancellationToken token)
+        MapProposalId? replacedDraftId, bool canEditAchievements, CancellationToken token)
     {
         var errors = GetInputErrors(request);
         if (errors.Count > 0)
@@ -152,9 +146,7 @@ public sealed class MapProposalDraftService(
         if (await GetContextErrorAsync(contextId, token) is { } contextError)
             return contextError;
 
-        // A legacy request supplies one primary. Rollbacks reuse its stored leaderboard.
-        var count = import is { HasRetainedPrimary: true } ? 0 : request.MapVersions.Length;
-        var resolved = new SongService.ResolvedDifficulty[count];
+        var resolved = new PreparedVersion[request.MapVersions.Length];
 
         for (var index = 0; index < resolved.Length; index++)
         {
@@ -168,12 +160,23 @@ public sealed class MapProposalDraftService(
                         ["The characteristic and play mode must both be supported."])
                 ]);
 
+            var byHash = input.Song as SongReference.ByHash;
+            if (byHash is not null
+                && await FindStoredVersionAsync(contextId, threadId, input, byHash, token) is { } stored)
+            {
+                if (byHash.ExpectedKey is { } expected
+                    && !string.Equals(stored.Key, expected, StringComparison.OrdinalIgnoreCase))
+                    return WrongMap(index, expected);
+
+                resolved[index] = stored;
+                continue;
+            }
+
             if (!(await ResolveBeatMapAsync(input.Song, token)).TryGetValue(out var beatMap, out var beatMapError))
                 return beatMapError;
 
-            if (import?.Key is { } key && !string.Equals(beatMap.Id, key, StringComparison.OrdinalIgnoreCase))
-                return new CreateResponse.ResolutionFailure(index,
-                    $"The requested hash does not belong to map '{key}'.");
+            if (byHash?.ExpectedKey is { } key && !string.Equals(beatMap.Id, key, StringComparison.OrdinalIgnoreCase))
+                return WrongMap(index, key);
 
             var selector = input.Song switch
             {
@@ -185,13 +188,39 @@ public sealed class MapProposalDraftService(
                 .TryGetValue(out var difficulty, out var resolutionError))
                 return new CreateResponse.ResolutionFailure(index, resolutionError);
 
-            resolved[index] = difficulty;
+            resolved[index] = new PreparedVersion.Fetched(difficulty);
         }
 
         return await ExecuteCreationAsync(contextId, threadId, playerId,
-            new PreparedDraft.Rank(request, requirements, rating, resolved, import?.Retained ?? [],
-                canEditAchievements),
+            new PreparedDraft.Rank(request, requirements, rating, resolved, canEditAchievements),
             replacedDraftId, token);
+    }
+
+    private static CreateResponse.ResolutionFailure WrongMap(int index, BeatSaverKey key)
+        => new(index, $"The requested hash does not belong to map '{key}'.");
+
+    private Task<PreparedVersion.Stored?> FindStoredVersionAsync(
+        ContextId contextId, MapRequestThreadId? threadId, MapVersionInput input, SongReference.ByHash song,
+        CancellationToken token)
+        => ReusableDifficulties(contextId, threadId, input)
+            .Where(x => EF.Functions.ILike(x.Song.Hash, song.Hash))
+            .Where(x => song.ExpectedKey == null || x.Song.BeatSaverKey != null)
+            .OrderByDescending(x => x.Song.Hash == song.Hash).ThenBy(x => x.Id)
+            .Select(x => new PreparedVersion.Stored(x.Id, x.Song.BeatSaverKey))
+            .FirstOrDefaultAsync(token);
+
+    private IQueryable<SongDifficulty> ReusableDifficulties(
+        ContextId contextId, MapRequestThreadId? threadId, MapVersionInput input)
+    {
+        // A ranking may predate leaderboard resolution. Only that thread can reuse its incomplete version.
+        var currentVersions = dbContext.RankedMaps
+            .Where(map => map.ContextId == contextId && map.ThreadId == threadId)
+            .SelectMany(map => map.MapVersions)
+            .Where(v => dbContext.PlayModes.Any(mode => mode.Id == v.PlayModeId && mode.Name == input.PlayMode));
+
+        return dbContext.SongDifficulties
+            .Where(x => x.Difficulty == input.Difficulty && x.GameMode.Name == input.Characteristic)
+            .Where(x => x.BLLeaderboardId != null || currentVersions.Any(v => v.SongDifficultyId == x.Id));
     }
 
     private async Task<CreateResponse?> GetContextErrorAsync(ContextId contextId, CancellationToken token)
@@ -259,7 +288,7 @@ public sealed class MapProposalDraftService(
 
             var changeResult = prepared switch
             {
-                PreparedDraft.Rank rank => await CreateRankChangeAsync(contextId, playerId, rank, token),
+                PreparedDraft.Rank rank => await CreateRankChangeAsync(contextId, threadId, playerId, rank, token),
                 PreparedDraft.Unrank unrank => await CreateUnrankChangeAsync(threadId!.Value, unrank.Reason, token)
             };
             if (!changeResult.TryGetValue(out var change, out var changeError)) return changeError;
@@ -330,7 +359,8 @@ public sealed class MapProposalDraftService(
     }
 
     private async Task<Result<MapProposalChange, CreateResponse>> CreateRankChangeAsync(
-        ContextId contextId, PlayerId? playerId, PreparedDraft.Rank prepared, CancellationToken token)
+        ContextId contextId, MapRequestThreadId? threadId, PlayerId? playerId, PreparedDraft.Rank prepared,
+        CancellationToken token)
     {
         var request = prepared.Request;
         var resolvedVersions = prepared.Versions;
@@ -359,12 +389,7 @@ public sealed class MapProposalDraftService(
         if (errors.Count > 0)
             return Failure<MapProposalChange, CreateResponse>(new CreateResponse.ValidationFailure(errors));
 
-        var versions = prepared.Retained.Select(x => new MapProposalVersion
-        {
-            SongDifficultyId = x.DifficultyId, PlayModeId = x.PlayModeId,
-            PlayModeName = x.PlayModeName, Order = x.Order
-        }).ToList();
-
+        List<MapProposalVersion> versions = [];
         for (var index = 0; index < resolvedVersions.Length; index++)
         {
             var input = request.MapVersions[index];
@@ -372,18 +397,25 @@ public sealed class MapProposalDraftService(
                 .SingleOrDefaultAsync(x => x.Name == input.Characteristic, token);
 
             var playMode = await dbContext.PlayModes.SingleOrDefaultAsync(x => x.Name == input.PlayMode, token);
-            if (gameMode is null || playMode is null || gameMode.Id != resolvedVersions[index].GameMode.Id)
+            if (gameMode is null || playMode is null)
                 return Failure<MapProposalChange, CreateResponse>(new CreateResponse.ValidationFailure([
                     new KeyValuePair<string, string[]>($"MapVersions[{index}]",
                         ["The characteristic and play mode must both be supported."])
                 ]));
 
-            var resolved = await songService.StageDifficultyAsync(resolvedVersions[index], token);
+            var difficulty = resolvedVersions[index] switch
+            {
+                PreparedVersion.Stored(var id, var key) => await ReusableDifficulties(contextId, threadId, input)
+                    .AsTracking().SingleOrDefaultAsync(x => x.Id == id && x.Song.BeatSaverKey == key, token),
+                PreparedVersion.Fetched(var fetched) when fetched.GameMode.Id == gameMode.Id =>
+                    (await songService.StageDifficultyAsync(fetched, token)).difficulty,
+                PreparedVersion.Fetched => null
+            };
 
-            if (versions.Any(x =>
-                    x.PlayModeId == playMode.Id
-                    && (ReferenceEquals(x.SongDifficulty, resolved.difficulty)
-                        || resolved.difficulty.Id != default && x.SongDifficultyId == resolved.difficulty.Id)))
+            if (difficulty is null)
+                return Failure<MapProposalChange, CreateResponse>(new CreateResponse.Conflict());
+
+            if (versions.Any(x => ReferenceEquals(x.SongDifficulty, difficulty) && x.PlayModeId == playMode.Id))
                 return Failure<MapProposalChange, CreateResponse>(new CreateResponse.ValidationFailure([
                     new KeyValuePair<string, string[]>($"MapVersions[{index}]",
                         ["The same song difficulty and play mode cannot appear twice."])
@@ -391,7 +423,7 @@ public sealed class MapProposalDraftService(
 
             versions.Add(new MapProposalVersion
             {
-                SongDifficulty = resolved.difficulty, PlayModeId = playMode.Id,
+                SongDifficulty = difficulty, PlayModeId = playMode.Id,
                 PlayModeName = playMode.Name, Order = input.Order
             });
         }
