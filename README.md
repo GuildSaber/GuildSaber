@@ -8,9 +8,8 @@ This project is built using .NET 11 and uses .NET Aspire for its orchestration.
 ## Nix development environment
 
 Run `nix develop` to use the project's .NET SDK, Node.js, pnpm and Docker client.
-The versions are pinned by `flake.lock`, independently of the packages installed on your system.
-With direnv installed and enabled in your shell, `direnv allow` loads the environment when entering the repository.
-New flake files must be added to Git before Nix can see them in a Git checkout.
+If you use direnv, review the tracked `.envrc` and run `direnv allow` once to load the same shell on entry.
+Run `nix flake check` to verify that the SDK can resolve the version and roll-forward policy in `global.json`.
 
 Inside the shell, restore dependencies with `dotnet restore`, `dotnet tool restore`, and
 `pnpm --dir src/GuildSaber.Website install --frozen-lockfile`.
@@ -19,14 +18,18 @@ The local AppHost starts with the Aspire dashboard disabled. To enable it and it
 `GUILDSABER_ASPIRE_DASHBOARD=true dotnet tool run aspire run` or set the same variable in your Rider run configuration.
 The mod also needs your local Beat Saber installation and mod assemblies configured in its `.csproj.user` file.
 
-For Rider, create the `.direnv` directory with `mkdir -p .direnv`, then run
-`nix build .#dotnet --out-link .direnv/dotnet` and select
-`<repository>/.direnv/dotnet/bin/dotnet` as the .NET CLI executable in its toolset settings.
-Launching Rider from `nix develop` also makes the shell's environment available to its build processes.
+To use the flake's SDK directly in Rider, create a project-local link from the repository root.
 
-The flake follows `nixos-unstable`. Run `nix flake update nixpkgs` to update its locked revision.
-Keep the SDK version in `global.json` compatible with the selected nixpkgs revision.
-After updating, reload the shell and rebuild Rider's SDK link with the command above.
+```bash
+mkdir -p .direnv
+nix build .#dotnet --out-link .direnv/dotnet
+```
+
+Select `<repository>/.direnv/dotnet/bin/dotnet` as the .NET CLI executable in Rider's toolset settings.
+Launching Rider from `nix develop` also makes the shell's other tools and native libraries available to build processes.
+
+`flake.lock` pins the tools to a revision of `nixos-26.11`. To update, run `nix flake update nixpkgs`
+followed by `nix flake check`. Reload the shell and, if you use the Rider link, rerun the `nix build` command above.
 
 ## License Information
 

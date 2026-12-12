@@ -1,27 +1,42 @@
 {
   description = "GuildSaber development environment";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
-  outputs = { nixpkgs, ... }:
+  outputs =
+    { nixpkgs, ... }:
     let
-      systems = [ "x86_64-linux" "aarch64-linux" ];
-      forEachSystem = nixpkgs.lib.genAttrs systems;
-      packagesFor = system:
-        let pkgs = import nixpkgs { inherit system; };
-        in {
-          inherit pkgs;
-          dotnet = pkgs.dotnetCorePackages.sdk_11_0-bin;
-        };
-    in {
-      packages = forEachSystem (system: {
-        inherit (packagesFor system) dotnet;
-      });
+      forEachSystem =
+        f:
+        nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (
+          system:
+          let
+            pkgs = nixpkgs.legacyPackages.${system};
+          in
+          f {
+            inherit pkgs;
+            dotnet = pkgs.dotnetCorePackages.sdk_11_0-bin;
+          }
+        );
+    in
+    {
+      packages = forEachSystem ({ dotnet, ... }: { inherit dotnet; });
 
-      devShells = forEachSystem (system:
-        let
-          inherit (packagesFor system) pkgs dotnet;
-        in {
+      checks = forEachSystem (
+        { pkgs, dotnet }:
+        {
+          # Let the SDK resolver apply the roll-forward policy in global.json.
+          dotnet-sdk = pkgs.runCommandLocal "check-dotnet-sdk" { } ''
+            export DOTNET_CLI_HOME="$TMPDIR" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+            cp ${./global.json} global.json
+            ${dotnet}/bin/dotnet --version > "$out"
+          '';
+        }
+      );
+
+      devShells = forEachSystem (
+        { pkgs, dotnet }:
+        {
           default = pkgs.mkShell {
             packages = [
               dotnet
@@ -44,6 +59,7 @@
               pkgs.zlib
             ];
           };
-        });
+        }
+      );
     };
 }

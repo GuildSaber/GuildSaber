@@ -9,10 +9,11 @@ in their respective `Migrations` folder.
 
 ### Prerequisites
 
-- [EFCore CLI tools](https://learn.microsoft.com/en-us/ef/core/cli/dotnet) (install with
-  `dotnet tool install --global dotnet-ef` if not already installed)
+Run `dotnet tool restore` from the repository root to install the version of the
+[EF Core CLI](https://learn.microsoft.com/en-us/ef/core/cli/dotnet) pinned in `dotnet-tools.json`.
+Verify it with `dotnet ef --version`.
 
-However, I would simply recommend using the `Entity Framework Core UI` plugin from JetBrains Rider.
+In Rider, you can also use the `Entity Framework Core UI` plugin.
 
 ### Generating a Migration
 
