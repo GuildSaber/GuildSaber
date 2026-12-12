@@ -13,6 +13,7 @@ const HomeGuild = () => {
   const { data: guild, isLoading } = useQuery({
     ...getGuildExtendedOptions({ path: { guildId: guildId ?? "" } }),
     enabled: Boolean(guildId),
+    placeholderData: undefined,
   })
 
   if (!guild && !isLoading) {
@@ -31,7 +32,13 @@ const HomeGuild = () => {
       <GuildContextProvider guild={guild}>
         <GuildHeader />
         <Separator className="my-6 h-0.5!" />
-        <GuildMaps />
+        {guild && !guild.contexts.length ? (
+          <p className="text-muted-foreground text-sm" role="status">
+            No ranking contexts yet.
+          </p>
+        ) : (
+          <GuildMaps />
+        )}
       </GuildContextProvider>
     </main>
   )

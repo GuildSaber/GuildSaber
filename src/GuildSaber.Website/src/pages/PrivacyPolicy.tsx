@@ -35,7 +35,7 @@ const PrivacyPolicy = () => (
       <header className="space-y-4">
         <p className="text-primary text-sm font-medium tracking-wide uppercase">Legal information</p>
         <h1 className="text-4xl font-bold tracking-tight">Privacy policy</h1>
-        <p className="text-muted-foreground">Last updated: 30 November 2026</p>
+        <p className="text-muted-foreground">Last updated 12 December 2026</p>
         <p className="text-lg leading-8">
           This policy explains how GuildSaber processes personal data when you use its website, API, game mod,
           authentication features, Discord bot, or open-source project. It also explains which information is public and
@@ -142,6 +142,21 @@ const PrivacyPolicy = () => (
               Guild membership, roles, permissions, join status, and Discord user and server identifiers used by the
               bot. When you use <code>/flex</code>, the bot saves a dated snapshot of your points, ranks, and earned
               achievements so it can show what changed since your previous use in that guild and context.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold">Guild applications, moderation and notifications</h3>
+            <p className="text-muted-foreground mt-1">
+              When you apply to join a guild, GuildSaber stores your player ID, guild, submission time, and any
+              introduction you write. For reviewed applications it records the reviewer, time, decision, and any refusal
+              reason. If you withdraw a pending application, GuildSaber deletes it and its introduction. Earlier reviews
+              remain on record.
+            </p>
+            <p className="text-muted-foreground mt-2">
+              GuildSaber records kicks, bans of members or applicants, and lifted bans in the guild&apos;s moderation
+              history. Each entry identifies the player, moderator, action, time, and any reason provided. Your inbox
+              stores application decisions and moderation notices, including any reasons and whether you marked each
+              notification as read.
             </p>
           </div>
           <div>
@@ -285,6 +300,11 @@ const PrivacyPolicy = () => (
           achievements.
         </p>
         <p className="leading-7">
+          Authorised reviewers can see your pending application and introduction in the guild&apos;s review queue,
+          including through the Discord bot. If accepted, your guild membership becomes public. Only that guild&apos;s
+          leaders can view its ban list and search its moderation history. Only you can access your inbox.
+        </p>
+        <p className="leading-7">
           Map proposal drafts are private to their author. Once submitted, the proposal and its review history are
           public. Readers can see the author, comments, individual voter IDs and choices, vote times, and any published
           review reasons. The queue also shows total votes and boost counts. Withdrawing a submitted proposal keeps its
@@ -372,6 +392,11 @@ const PrivacyPolicy = () => (
             and associated public ranking records are needed to provide GuildSaber. Following a valid deletion request,
             it will be deleted or anonymised unless limited retention is necessary for a legal obligation, dispute,
             abuse investigation, or ranking and community integrity.
+          </li>
+          <li>
+            When you leave a guild or a leader removes you, GuildSaber clears your team roles, rankings, points,
+            achievement progress, and card choices in that guild. Your underlying scores, score decisions, and the
+            guild&apos;s moderation history remain on record.
           </li>
           <li>
             The GuildSaber authentication cookie expires after seven days. Temporary BeatLeader and Discord

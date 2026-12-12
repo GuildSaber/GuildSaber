@@ -1,39 +1,24 @@
-import Image from "@/components/Image"
-import { useSession } from "@/features/auth/hooks/useSession"
-import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
-import { getCdnUrl } from "@/utils/url"
-import { useNavigate } from "react-router"
+import type { Member, NotificationSummary } from "@/client"
+import { GuildSetupShortcut, GuildShortcut, useGuildShortcuts } from "./GuildShortcut"
 
 interface Props {
-  onSelect?: () => void
+  members: Member[]
+  summary?: NotificationSummary
+  onSelect: () => void
 }
 
-const GuildsSelectorMobile = ({ onSelect }: Props) => {
-  const { data: session } = useSession()
-  const router = useNavigate()
-  const { setSelectedGuild } = useGuildsStore()
-
-  const handleSelectGuild = (guildId: number) => () => {
-    setSelectedGuild(guildId)
-    router(`/guilds/${guildId}`)
-    onSelect?.()
-  }
-
-  if (!session) {
-    return null
-  }
+const GuildsSelectorMobile = ({ members, summary, onSelect }: Props) => {
+  const { shortcuts, showSetup } = useGuildShortcuts(members)
 
   return (
-    <div className="bg-background dark:bg-input/30 flex h-16 items-center gap-2 overflow-x-auto rounded-lg border px-2 shadow-xs">
-      {session.members.map((guild) => (
-        <Image
-          key={guild.guildId}
-          onClick={handleSelectGuild(guild.guildId)}
-          className="size-12 shrink-0 cursor-pointer rounded-lg"
-          src={getCdnUrl(`guilds/${guild.guildId}/logo.jpg`)}
-        />
-      ))}
-    </div>
+    <nav aria-label="Your guilds" className="bg-background dark:bg-input/30 flex items-center rounded-lg border">
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-2">
+        {shortcuts.map((guild) => (
+          <GuildShortcut key={guild.guildId} member={guild} summary={summary} onSelect={onSelect} />
+        ))}
+      </div>
+      {showSetup && <GuildSetupShortcut onSelect={onSelect} />}
+    </nav>
   )
 }
 

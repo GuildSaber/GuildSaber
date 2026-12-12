@@ -1,0 +1,74 @@
+import { getGuildOptions } from "@/client/@tanstack/react-query.gen"
+import Image from "@/components/Image"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { GuildMembership } from "@/features/guilds/components/GuildMembership"
+import { setupGuilds } from "@/features/guilds/membership"
+import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
+import { getCdnUrl } from "@/utils/url"
+import { useQuery } from "@tanstack/react-query"
+import { ArrowUpRight } from "lucide-react"
+import { Link } from "react-router"
+
+function SetupGuild({ id, name }: (typeof setupGuilds)[number]) {
+  const { data: guild, isPending, refetch } = useQuery(getGuildOptions({ path: { guildId: String(id) } }))
+  const setSelectedGuild = useGuildsStore((state) => state.setSelectedGuild)
+
+  if (isPending) {
+    return <Skeleton className="h-12" />
+  }
+
+  if (!guild) {
+    return (
+      <Button variant="outline" className="max-lg:h-11" onClick={() => void refetch()}>
+        Retry loading {name}
+      </Button>
+    )
+  }
+
+  return (
+    <div
+      role="group"
+      aria-label={guild.info.name}
+      className="grid items-center gap-2 @min-[15rem]:grid-cols-[minmax(0,1fr)_auto]"
+    >
+      <Link
+        className="group flex min-h-11 min-w-0 items-center gap-2 rounded-lg focus-visible:ring-2 @min-[20rem]:gap-3"
+        to={`/guilds/${id}`}
+        onClick={() => setSelectedGuild(id)}
+      >
+        <Image
+          className="size-10 rounded-lg object-cover @min-[20rem]:size-12"
+          alt=""
+          src={getCdnUrl(`guilds/${id}/logo.jpg`)}
+        />
+        <span className="min-w-0">
+          <span className="text-sm font-semibold group-hover:underline @min-[25rem]:text-base">
+            {name}
+            <ArrowUpRight aria-hidden className="text-muted-foreground ml-0.5 hidden size-3.5 @min-[20rem]:inline" />
+          </span>
+          {guild.info.name !== name && (
+            <span className="text-muted-foreground block text-xs wrap-anywhere">{guild.info.name}</span>
+          )}
+        </span>
+      </Link>
+      <div className="pl-12 @min-[15rem]:max-w-28 @min-[15rem]:pl-0 @min-[20rem]:max-w-36">
+        <GuildMembership guild={guild} />
+      </div>
+    </div>
+  )
+}
+
+export default function SetupGuilds() {
+  return (
+    <section className="@container space-y-3" aria-label="Guilds">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <h2 className="text-lg font-semibold">Guilds</h2>
+        <p className="text-muted-foreground text-sm">Join one or both.</p>
+      </div>
+      {setupGuilds.map((guild) => (
+        <SetupGuild key={guild.id} {...guild} />
+      ))}
+    </section>
+  )
+}
