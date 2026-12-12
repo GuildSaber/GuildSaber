@@ -31,15 +31,17 @@ public partial class UserModuleSlash
         bool? needConfirmation = null,
         [Summary("User", "The user to show the ggp for (you if empty)")] IUser? user = null,
         [Summary("Visibility")] EDisplayChoice displayChoice = EDisplayChoice.Visible
-    ) => await RespondAsync(ephemeral: displayChoice.ToEphemeral(), components: await SearchCommand
-        .GetGgpComponentAsync(await GetGuildIdAsync(), contextId,
-            await GetPlayerId(user?.DiscordId ?? Context.User.DiscordId),
-            page: 1, difficultyStar, Client.Value, Cache, EmojiSettings,
-            new Filters(Search: search?.Trim(), DifficultyStarFrom: difficultyStar, DifficultyStarTo: difficultyStar,
-                RankedScoreTypes: ERankedScoreType.PointGiving,
-                CategoryIds: categoryId is null ? null : [categoryId.Value],
-                NeedConfirmation: needConfirmation,
-                MatchAnyCategory: true)));
+    ) => await RespondAsync(ephemeral: displayChoice.ToEphemeral(), allowedMentions: AllowedMentions.None,
+        components: await SearchCommand
+            .GetGgpComponentAsync(await GetGuildIdAsync(), contextId,
+                await GetPlayerId(user?.DiscordId ?? Context.User.DiscordId),
+                page: 1, difficultyStar, Client.Value, Cache, EmojiSettings,
+                new Filters(Search: search?.Trim(), DifficultyStarFrom: difficultyStar,
+                    DifficultyStarTo: difficultyStar,
+                    RankedScoreTypes: ERankedScoreType.PointGiving,
+                    CategoryIds: categoryId is null ? null : [categoryId.Value],
+                    NeedConfirmation: needConfirmation,
+                    MatchAnyCategory: true)));
 
     [ComponentInteraction("ggp_*_*_*_*_*_*_*_*_*")]
     public async Task Ggp(
@@ -63,7 +65,11 @@ public partial class UserModuleSlash
                 },
                 MatchAnyCategory: true));
 
-        await ((SocketMessageComponent)Context.Interaction).UpdateAsync(msg => msg.Components = component);
+        await ((SocketMessageComponent)Context.Interaction).UpdateAsync(msg =>
+        {
+            msg.Components = component;
+            msg.AllowedMentions = AllowedMentions.None;
+        });
     }
 
     [ComponentInteraction("ggp_*_*_*_*_*_*_*_*_")]
@@ -88,7 +94,11 @@ public partial class UserModuleSlash
                 }
             ));
 
-        await ((SocketMessageComponent)Context.Interaction).UpdateAsync(msg => msg.Components = component);
+        await ((SocketMessageComponent)Context.Interaction).UpdateAsync(msg =>
+        {
+            msg.Components = component;
+            msg.AllowedMentions = AllowedMentions.None;
+        });
     }
 }
 
@@ -130,18 +140,25 @@ file static class SearchCommand
         Filters requestFilters)
     {
         var builder = new ComponentBuilderV2();
+        var category = requestFilters.CategoryIds?.FirstOrDefault() ?? 0;
+        var categoryName = categories.FirstOrDefault(c => c.Id == category && c.ContextId == contextId).Info.Name;
+        if (category != 0 && categoryName is null)
+            return builder.WithTextDisplay("This category is unavailable. Run /ggp and choose another category.")
+                .Build();
+
         builder.WithContainer(content => content
             .WithSection(section => section
                 .WithTextDisplay(
-                    $"### [{player.PlayerInfo.Username}'s ggp](https://beatleader.com/u/{player.PlayerLinkedAccounts.BeatLeaderId})\n" +
-                    $"At difficulty star **{difficultyStar}**{(requestFilters.CategoryIds?.FirstOrDefault() is not (null or 0)
-                        ? " in **" + categories.First(c => c.Id == requestFilters.CategoryIds[0]).Info.Name + "**"
-                        : string.Empty)}" + requestFilters.NeedConfirmation switch
+                    $"### [{player.PlayerInfo.Username}'s ggp](https://beatleader.com/u/{player.PlayerLinkedAccounts.BeatLeaderId})\n"
+                    +
+                    $"At difficulty star **{difficultyStar}**" +
+                    (categoryName is null ? "" : $" in **{Format.Sanitize(categoryName)}**") +
+                    requestFilters.NeedConfirmation switch
                     {
                         true => " *with* NeedConfirmation\n",
                         false => " *without* NeedConfirmation\n",
                         null => string.Empty
-                    } + $"\n{(requestFilters.Search is null ? "" : $"> Search term: '{requestFilters.Search}'")}")
+                    } + $"\n{(requestFilters.Search is null ? "" : $"> Search term: '{requestFilters.Search.Truncate(100)}'")}")
                 .WithAccessory(new ThumbnailBuilder().WithMedia(player.PlayerInfo.AvatarUrl))));
 
         foreach (var data in pagedRankedMaps.Data)
@@ -164,30 +181,28 @@ file static class SearchCommand
             (pagedRankedMaps.Page, pagedRankedMaps.HasPreviousPage, pagedRankedMaps.HasNextPage, player.Id);
         var includeMapsWithoutScoreValue = requestFilters.IncludeMapsWithoutScore ? 1 : 0;
         var (prevCustomId, nextCustomId, unpassedCustomId, passedCustomId, pendingCustomId) = (
-            $"ggp_{contextId}_{playerId}_{requestFilters.CategoryIds?.FirstOrDefault() ?? 0}_{difficultyStar}_{page - 1}_{(int)requestFilters.RankedScoreTypes}_{includeMapsWithoutScoreValue}_{needConfirmationValue}_{requestFilters.Search}",
-            $"ggp_{contextId}_{playerId}_{requestFilters.CategoryIds?.FirstOrDefault() ?? 0}_{difficultyStar}_{page + 1}_{(int)requestFilters.RankedScoreTypes}_{includeMapsWithoutScoreValue}_{needConfirmationValue}_{requestFilters.Search}",
-            $"ggp_{contextId}_{playerId}_{requestFilters.CategoryIds?.FirstOrDefault() ?? 0}_{difficultyStar}_-2_{(int)ERankedScoreType.NonPointGivingNoPending}_1_{needConfirmationValue}_{requestFilters.Search}",
-            $"ggp_{contextId}_{playerId}_{requestFilters.CategoryIds?.FirstOrDefault() ?? 0}_{difficultyStar}_-3_{(int)ERankedScoreType.PointGiving}_0_{needConfirmationValue}_{requestFilters.Search}",
-            $"ggp_{contextId}_{playerId}_{requestFilters.CategoryIds?.FirstOrDefault() ?? 0}_{difficultyStar}_-4_{(int)ERankedScoreType.Pending}_0_{needConfirmationValue}_{requestFilters.Search}"
+            $"ggp_{contextId}_{playerId}_{category}_{difficultyStar}_{page - 1}_{(int)requestFilters.RankedScoreTypes}_{includeMapsWithoutScoreValue}_{needConfirmationValue}_{requestFilters.Search}",
+            $"ggp_{contextId}_{playerId}_{category}_{difficultyStar}_{page + 1}_{(int)requestFilters.RankedScoreTypes}_{includeMapsWithoutScoreValue}_{needConfirmationValue}_{requestFilters.Search}",
+            $"ggp_{contextId}_{playerId}_{category}_{difficultyStar}_-2_{(int)ERankedScoreType.NonPointGivingNoPending}_1_{needConfirmationValue}_{requestFilters.Search}",
+            $"ggp_{contextId}_{playerId}_{category}_{difficultyStar}_-3_{(int)ERankedScoreType.PointGiving}_0_{needConfirmationValue}_{requestFilters.Search}",
+            $"ggp_{contextId}_{playerId}_{category}_{difficultyStar}_-4_{(int)ERankedScoreType.Pending}_0_{needConfirmationValue}_{requestFilters.Search}"
         );
         var searchTermTooLong = prevCustomId.Length > 100 || nextCustomId.Length > 100 ||
                                 unpassedCustomId.Length > 100
                                 || passedCustomId.Length > 100 || pendingCustomId.Length > 100;
-        (prevCustomId, nextCustomId, unpassedCustomId, passedCustomId, pendingCustomId) = searchTermTooLong
-            ? (prevCustomId[..100], nextCustomId[..100], unpassedCustomId[..100], passedCustomId[..100],
-                pendingCustomId[..100])
-            : (prevCustomId, nextCustomId, unpassedCustomId, passedCustomId, pendingCustomId);
+        if (searchTermTooLong)
+            return builder.WithTextDisplay("Use a shorter search term to change pages or filter by score.").Build();
 
         return builder.WithActionRow(new ActionRowBuilder()
                 .WithButton(button => button
-                    .WithLabel(!searchTermTooLong ? "Previous Page" : "Previous Page (search term too long!)")
-                    .WithStyle(!searchTermTooLong ? ButtonStyle.Primary : ButtonStyle.Danger)
-                    .WithDisabled(searchTermTooLong || !hasPreviousPage)
+                    .WithLabel("Previous Page")
+                    .WithStyle(ButtonStyle.Primary)
+                    .WithDisabled(!hasPreviousPage)
                     .WithCustomId(prevCustomId))
                 .WithButton(button => button
-                    .WithLabel(!searchTermTooLong ? "Next Page" : "Next Page (search term too long!)")
-                    .WithStyle(!searchTermTooLong ? ButtonStyle.Primary : ButtonStyle.Danger)
-                    .WithDisabled(searchTermTooLong || !hasNextPage)
+                    .WithLabel("Next Page")
+                    .WithStyle(ButtonStyle.Primary)
+                    .WithDisabled(!hasNextPage)
                     .WithCustomId(nextCustomId))
                 .WithButton(button => button
                     .WithLabel("Unpassed")

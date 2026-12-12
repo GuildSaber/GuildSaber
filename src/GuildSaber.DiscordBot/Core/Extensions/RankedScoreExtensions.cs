@@ -28,18 +28,20 @@ public static class RankedScoreExtensions
             var stringBuilder = new StringBuilder();
 
             var score = self.Score;
+            var version = rankedMap.Versions.FirstOrDefault(x => x.Difficulty.Id == score.SongDifficultyId);
+            var accuracy = version is null
+                ? "N/A"
+                : Accuracy.From(
+                        BaseScore.CreateUnsafe(score.BaseScore).Value,
+                        MaxScore.CreateUnsafe(version.Difficulty.Stats.MaxScore).Value)
+                    .Match(value => $"{(double)value:N1}%", _ => "N/A");
             stringBuilder.Append(verdict?.Decision switch
             {
                 ScoreVerdictDecision.Accepted => emojiSettings.Value.Confirmed,
                 ScoreVerdictDecision.Refused => emojiSettings.Value.Refused,
                 null => ":hourglass: ",
                 _ => throw new UnreachableException()
-            }).Append(Accuracy.From(
-                    BaseScore.CreateUnsafe(score.BaseScore).Value,
-                    MaxScore.CreateUnsafe(rankedMap.Versions
-                        .First(x => x.Difficulty.Id == score.SongDifficultyId)
-                        .Difficulty.Stats.MaxScore).Value)
-                .Match(accuracy => ((double)accuracy).ToString("N1"), _ => "N/A")).Append("% ");
+            }).Append(accuracy).Append(' ');
 
             if (self.PrevScore is { } prevScore)
             {
@@ -74,8 +76,12 @@ public static class RankedScoreExtensions
                     $"Pause duration: **{pauses.TotalPauseDuration:N1}sec**" +
                     $" in **{pauses.PauseCount}** pauses");
 
-            builder.WithTextDisplay(
-                    $"### [{player.PlayerInfo.Username}](https://beatleader.com/u/{player.PlayerLinkedAccounts.BeatLeaderId})\n{stringBuilder}")
+            var name = Format.Sanitize(player.PlayerInfo.Username.ReplaceLineEndings(" "));
+            var accounts = player.PlayerLinkedAccounts;
+            var profile = accounts is { SteamId: null, MetaPCId: null, BLNativeId: null }
+                ? name
+                : $"[{name}](https://beatleader.com/u/{accounts.BeatLeaderId})";
+            builder.WithTextDisplay($"### {profile}\n{stringBuilder}")
                 .WithAccessory(new ThumbnailBuilder().WithMedia(player.PlayerInfo.AvatarUrl));
 
             return builder;

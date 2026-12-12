@@ -4,6 +4,7 @@ using Discord.Interactions;
 using Discord.WebSocket;
 using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Api.Shared;
+using GuildSaber.Common.Helpers;
 using GuildSaber.Common.Settings;
 using GuildSaber.CSharpClient;
 using GuildSaber.DiscordBot.Core.Extensions;
@@ -15,28 +16,32 @@ public partial class UserModuleSlash
     [SlashCommand("search_guild", "Search for guilds by a query")]
     public async Task Guilds(
         [Summary("search", "The search term to find guilds")] string? search = null,
-        [Summary("page", "Page number for pagination")] int page = 1,
+        [Summary("page", "Page number for pagination"), MinValue(1)] int page = 1,
         [Summary("Visibility")] EDisplayChoice displayChoice = EDisplayChoice.Visible
-    ) => await RespondAsync(ephemeral: displayChoice.ToEphemeral(), components: (await SearchGuildsCommand
-            .GetGuildsComponentAsync(search, page, Client.Value, LinkSettings.Value))
+    ) => await RespondAsync(ephemeral: displayChoice.ToEphemeral(), allowedMentions: AllowedMentions.None,
+        components: (await SearchGuildsCommand.GetGuildsComponentAsync(search, page, Client.Value, LinkSettings.Value))
         .Build());
 
+    [ComponentInteraction("guilds_page:*")]
+    public Task GuildsPageAsync(int page) => GuildsSearchPageAsync(page, "");
+
     [ComponentInteraction("guilds_prev_*_*")]
-    public async Task GuildsPreviousPage(string search, int page)
-    {
-        var component = (await SearchGuildsCommand
-                .GetGuildsComponentAsync(search, page, Client.Value, LinkSettings.Value))
-            .Build();
-        await ((SocketMessageComponent)Context.Interaction).UpdateAsync(msg => msg.Components = component);
-    }
+    public Task GuildsPreviousPage(string search, int page) => GuildsSearchPageAsync(page, search);
 
     [ComponentInteraction("guilds_next_*_*")]
-    public async Task GuildsNextPage(string search, int page)
+    public Task GuildsNextPage(string search, int page) => GuildsSearchPageAsync(page, search);
+
+    [ComponentInteraction("guilds_search:*,*")]
+    public async Task GuildsSearchPageAsync(int page, string search)
     {
         var component = (await SearchGuildsCommand
                 .GetGuildsComponentAsync(search, page, Client.Value, LinkSettings.Value))
             .Build();
-        await ((SocketMessageComponent)Context.Interaction).UpdateAsync(msg => msg.Components = component);
+        await ((SocketMessageComponent)Context.Interaction).UpdateAsync(msg =>
+        {
+            msg.Components = component;
+            msg.AllowedMentions = AllowedMentions.None;
+        });
     }
 }
 
@@ -48,13 +53,14 @@ file static class SearchGuildsCommand
     public static async Task<ComponentBuilderV2> GetGuildsComponentAsync(
         string? search, int page, GuildSaberClient client, LinkSettings linkSettings)
     {
+        if (string.IsNullOrWhiteSpace(search)) search = null;
         var pageOption = new PaginatedRequestOptions<GuildRequests.EGuildSorter>
         {
-            Page = page,
+            Page = Math.Max(1, page),
             PageSize = 5,
             MaxPage = 20,
             Order = EOrder.Desc,
-            SortBy = string.IsNullOrWhiteSpace(search)
+            SortBy = search is null
                 ? GuildRequests.EGuildSorter.Popularity
                 : GuildRequests.EGuildSorter.Name
         };
@@ -63,62 +69,41 @@ file static class SearchGuildsCommand
 
         return !guilds.TryGetValue(out var pagedGuilds, out var error)
             ? new ComponentBuilderV2().WithTextDisplay($"Error fetching guilds: {error}")
-            : BuildGuildsComponent(pagedGuilds, search, page, linkSettings);
+            : BuildGuildsComponent(pagedGuilds, search, linkSettings);
     }
 
     private static ComponentBuilderV2 BuildGuildsComponent(
         in PagedList<GuildResponses.Guild> pagedGuilds,
         string? search,
-        int page,
         LinkSettings linkSettings)
     {
         var builder = new ComponentBuilderV2();
 
+        var query = search is null ? "" : $" matching {Format.Code(search.Replace('`', '\'').Truncate(100))}";
         if (pagedGuilds.Data.Length == 0)
             return builder.WithTextDisplay(pagedGuilds.Page != 1
-                ? $"(Page {pagedGuilds.Page}), No guilds found for the search term: {search}.\n" +
-                  "You might want to go back to page 1."
-                : $"No guilds found for the search term: {search}.");
+                ? $"No guilds found{query} on page {pagedGuilds.Page}. Try page 1."
+                : $"No guilds found{query}.");
 
         foreach (var guild in pagedGuilds.Data)
             builder.WithContainer(BuildGuildDisplayContainer(guild, linkSettings));
 
-        if (pagedGuilds.TotalCount == pagedGuilds.Data.Length)
-            return builder.WithTextDisplay($"Found **{pagedGuilds.TotalCount}** guilds" +
-                                           $"{(search is null ? "" : $" for the search term: '{search}'")}.");
+        var summary = $"Found **{pagedGuilds.TotalCount}** guilds{query}.";
+        if (pagedGuilds.TotalPages <= 1) return builder.WithTextDisplay(summary);
 
-        builder.WithTextDisplay($"(Page: **{pagedGuilds.Page}**/{pagedGuilds.TotalPages}) " +
-                                $"Found **{pagedGuilds.TotalCount}** guilds" +
-                                $"{(search is null ? "" : $" for the search term: '{search}'")}.");
+        string PageId(int page) => search is null ? $"guilds_page:{page}" : $"guilds_search:{page},{search}";
 
-        var searchParam = search ?? string.Empty;
-        builder.WithActionRow(new ActionRowBuilder()
-            .WithButton($"guilds_prev_{searchParam}_{page - 1}" switch
-            {
-                { Length: > 100 } => new ButtonBuilder()
-                    .WithLabel("Previous Page (search term too long!)")
-                    .WithStyle(ButtonStyle.Danger)
-                    .WithDisabled(true),
-                var id => new ButtonBuilder()
-                    .WithLabel("Previous Page")
-                    .WithStyle(ButtonStyle.Primary)
-                    .WithCustomId(id)
-                    .WithDisabled(pagedGuilds.Page <= 1)
-            })
-            .WithButton($"guilds_next_{searchParam}_{page + 1}" switch
-            {
-                { Length: > 100 } => new ButtonBuilder()
-                    .WithLabel("Next Page (search term too long!)")
-                    .WithStyle(ButtonStyle.Danger)
-                    .WithDisabled(true),
-                var id => new ButtonBuilder()
-                    .WithLabel("Next Page")
-                    .WithStyle(ButtonStyle.Primary)
-                    .WithCustomId(id)
-                    .WithDisabled(pagedGuilds.Page >= pagedGuilds.TotalPages)
-            }));
+        var current = pagedGuilds.Page;
+        var total = pagedGuilds.TotalPages;
+        builder.WithTextDisplay($"(Page **{current}**/{total}) {summary}");
+        var previous = PageId(current - 1);
+        var next = PageId(current + 1);
+        if (previous.Length > 100 || next.Length > 100)
+            return builder.WithTextDisplay("Run /search_guild with the page number or a shorter search term.");
 
-        return builder;
+        return builder.WithActionRow(row => row
+            .WithButton("Previous Page", previous, disabled: current <= 1)
+            .WithButton("Next Page", next, disabled: current >= total));
     }
 
     private static ContainerBuilder BuildGuildDisplayContainer(GuildResponses.Guild guild, LinkSettings linkSettings)
@@ -130,27 +115,11 @@ file static class SearchGuildsCommand
             .AppendLine(guild.Info.Description)
             .AppendLine();
 
-        sb.Append("Status: **").Append(guild.Status).AppendLine("**");
-
-        if (guild.Requirements is { MinRank: not null } or { MaxRank: not null })
-        {
-            sb.Append("Rank: ");
-            if (guild.Requirements.MinRank is { } minRank)
-                sb.Append(minRank).Append(" - ");
-            if (guild.Requirements.MaxRank is { } maxRank)
-                sb.Append(maxRank);
-            sb.AppendLine();
-        }
-
-        if (guild.Requirements is { MinPP: not null } or { MaxPP: not null })
-        {
-            sb.Append("PP: ");
-            if (guild.Requirements.MinPP is { } minPP)
-                sb.Append(minPP).Append(" - ");
-            if (guild.Requirements.MaxPP is { } maxPP)
-                sb.Append(maxPP);
-            sb.AppendLine();
-        }
+        var rules = guild.Requirements;
+        sb.Append("**").Append(guild.Status).Append("** · ").AppendLine(rules.AdmissionMode);
+        string?[] limits = [rules.RankLimit, rules.PerformanceLimit, rules.PlayLimit, rules.AgeLimit];
+        if (limits.Any(x => x is not null))
+            sb.AppendLine(string.Join(" · ", limits.Where(x => x is not null)));
 
         if (guild.DiscordInfo.InviteCode is { } inviteCode)
             sb.AppendLine()

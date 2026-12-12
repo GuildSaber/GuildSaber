@@ -1,6 +1,5 @@
 ﻿using Discord;
 using Discord.Interactions;
-using Discord.WebSocket;
 using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Api.Features.Guilds.ScoreVerdicts.Http;
 using GuildSaber.Api.Features.RankedScores.Http;
@@ -21,6 +20,7 @@ public partial class ScoringTeamModuleSlash
     [ComponentInteraction("scoring_admin_conf:*,*")]
     public async Task UpdateCurrentMessageToAdminConfirmationPagedMenu(ContextId contextId, int page)
     {
+        if (!Context.Interaction.HasResponded) await DeferAsync(ephemeral: true);
         var categories = await Cache.GetContextCategoriesAsync(contextId, Client.Value);
 
         var pendingScores = await Client.Value.Scores
@@ -43,7 +43,7 @@ public partial class ScoringTeamModuleSlash
                     style: ButtonStyle.Primary))
             .Build();
 
-        await ((SocketMessageComponent)Context.Interaction).UpdateAsync(x => x.Components = component);
+        await UpdateScoringMenuAsync(component);
     }
 
     [ComponentInteraction("scoring-team-menu:score:accept:*,*")]
@@ -56,38 +56,37 @@ public partial class ScoringTeamModuleSlash
 
     public async Task AcceptOrDenyScore(ScoreVerdictDecision decision, ContextId contextId, ScoreId id)
     {
+        await DeferAsync(ephemeral: true);
         var guild = await GetGuildAsync();
         if (!await Client.Value.Scores.SetVerdictAsync(guild.Id, id, decision, createOnly: true).Unwrap())
         {
             await UpdateCurrentMessageToAdminConfirmationPagedMenu(contextId, page: 1);
-            await Context.Interaction.FollowupAsync(":x: Data was stale (or already handled), refreshing to page 1.");
+            await Context.Interaction.FollowupAsync(":x: Data was stale (or already handled), refreshing to page 1.",
+                ephemeral: true);
             return;
         }
 
-        IMessageChannel? feedChannel = null;
+        await UpdateCurrentMessageToAdminConfirmationPagedMenu(contextId, page: 1);
         var feedChannelId = decision is ScoreVerdictDecision.Accepted
             ? guild.DiscordInfo.ConfirmedScoreFeedChannelId
             : guild.DiscordInfo.RefusedScoreFeedChannelId;
 
-        if (feedChannelId is not null)
+        var channel = feedChannelId is { } channelId
+            ? await Context.Client.GetChannelAsync(channelId)
+            : await Context.Interaction.GetChannelAsync();
+        if (channel is not IMessageChannel feedChannel || channel is not IGuildChannel guildChannel ||
+            guildChannel.GuildId != Context.Guild.Id)
         {
-            var channel = await Context.Client.GetChannelAsync(feedChannelId.Value);
-            if (channel is null)
-                await Context.Interaction.FollowupAsync(":x: Channel not found for ConfirmedScoreFeedChannelId.");
-
-            if (channel is IMessageChannel messageChannel)
-                feedChannel = messageChannel;
-            else await Context.Interaction.FollowupAsync(":x: Invalid channel type for ConfirmedScoreFeedChannelId.");
+            await FollowupAsync("The verdict was saved, but the score feed channel is unavailable.", ephemeral: true);
+            return;
         }
-
-        await UpdateCurrentMessageToAdminConfirmationPagedMenu(contextId, page: 1);
-        feedChannel ??= (IMessageChannel)await Context.Interaction.GetChannelAsync();
 
         var reviews = await Client.Value.Scores.GetReviewsAsync(contextId, ReviewStatus.Reviewed, scoreId: id).Unwrap();
         if (reviews.Data.FirstOrDefault() is not { Verdict: { } verdict } review
             || verdict.Decision != decision) return;
-        var feedMessage = await feedChannel.SendMessageAsync(components: (await ScoringTeamMenuView
-            .MakeScoresComponent(review.Entry, verdict, Client.Value, Cache, EmojiSettings)).Build());
+        var feedMessage = await feedChannel.SendMessageAsync(allowedMentions: AllowedMentions.None,
+            components: (await ScoringTeamMenuView
+                .MakeScoresComponent(review.Entry, verdict, Client.Value, Cache, EmojiSettings)).Build());
         await Context.Interaction.FollowupAsync(
             $"{(verdict.Decision == ScoreVerdictDecision.Accepted ? EmojiSettings.Value.Confirmed : EmojiSettings.Value.Refused)} {feedMessage.Link}",
             ephemeral: true);
@@ -114,7 +113,8 @@ file static class ScoringTeamMenuView
         var blScoreId = (rankedScore.Score as ScoreResponses.Score.BeatLeaderScore)?.BeatLeaderScoreId;
 
         return new ComponentBuilderV2()
-            .WithContainer(rankedMap.ToContainerBuilder([], categories, emojiSettings))
+            .WithContainer(rankedMap.ToContainerBuilder([], categories, emojiSettings,
+                rankedScore.Score.SongDifficultyId))
             .WithSection(rankedScore.ToSection(player, rankedMap, scoreStatistics, verdict, emojiSettings))
             .WithActionRow(x => x.WithButton(
                 label: "View Replay",
@@ -147,7 +147,8 @@ file static class ScoringTeamMenuView
                 throw new InvalidOperationException("Player not found.");
 
             var blScoreId = (data.RankedScore.Score as ScoreResponses.Score.BeatLeaderScore)?.BeatLeaderScoreId;
-            builder.WithContainer(data.RankedMap.ToContainerBuilder([], categories, emojiSettings)
+            builder.WithContainer(data.RankedMap.ToContainerBuilder([], categories, emojiSettings,
+                    data.RankedScore.Score.SongDifficultyId)
                 .WithSeparator()
                 .WithSection(data.RankedScore.ToSection(player, data.RankedMap, scoreStatistics,
                     verdict, emojiSettings))

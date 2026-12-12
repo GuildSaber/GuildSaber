@@ -1,6 +1,5 @@
 using Discord;
 using Discord.Interactions;
-using Discord.WebSocket;
 using GuildSaber.Api.Features.Guilds.ScoreVerdicts.Http;
 using GuildSaber.Common.Result;
 using GuildSaber.DiscordBot.Core.AutocompleteHandlers;
@@ -13,6 +12,7 @@ public partial class ScoringTeamModuleSlash
     [SlashCommand("scoring", "Open the scoring team menu")]
     public async Task ScoringTeamMenu([Autocomplete<ContextAutocompleteHandler>] ContextId contextId)
     {
+        await DeferAsync(ephemeral: true);
         var guild = await GetGuildAsync();
         var pendingCount = (await Client.Value.Scores.GetReviewsAsync(
             contextId, ScoreVerdictRequests.ReviewStatus.Pending, pageSize: 1).Unwrap()).TotalCount;
@@ -41,14 +41,14 @@ public partial class ScoringTeamModuleSlash
                     .WithStyle(ButtonStyle.Secondary)))
             .Build();
 
-        switch (Context.Interaction)
-        {
-            case SocketMessageComponent messageComponent:
-                await messageComponent.UpdateAsync(x => x.Components = component);
-                break;
-            case SocketSlashCommand:
-                await RespondAsync(ephemeral: true, components: component);
-                break;
-        }
+        await UpdateScoringMenuAsync(component);
     }
+
+    private Task UpdateScoringMenuAsync(MessageComponent component)
+        => ModifyOriginalResponseAsync(x =>
+        {
+            x.Flags = MessageFlags.ComponentsV2;
+            x.Components = component;
+            x.AllowedMentions = AllowedMentions.None;
+        });
 }

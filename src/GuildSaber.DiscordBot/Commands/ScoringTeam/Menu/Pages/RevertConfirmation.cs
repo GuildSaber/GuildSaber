@@ -1,6 +1,5 @@
 ﻿using Discord;
 using Discord.Interactions;
-using Discord.WebSocket;
 using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Api.Features.Guilds.ScoreVerdicts.Http;
 using GuildSaber.Api.Features.Scores.Http;
@@ -20,6 +19,7 @@ public partial class ScoringTeamModuleSlash
     [ComponentInteraction("scoring_admin_conf_reviewed:*,*")]
     public async Task UpdateCurrentMessageToReviewedAdminConfirmationPagedMenu(ContextId contextId, int page)
     {
+        if (!Context.Interaction.HasResponded) await DeferAsync(ephemeral: true);
         var categories = await Cache.GetContextCategoriesAsync(contextId, Client.Value);
 
         var reviewedScores = await Client.Value.Scores
@@ -42,22 +42,24 @@ public partial class ScoringTeamModuleSlash
                     style: ButtonStyle.Primary))
             .Build();
 
-        await ((SocketMessageComponent)Context.Interaction).UpdateAsync(x => x.Components = component);
+        await UpdateScoringMenuAsync(component);
     }
 
     [ComponentInteraction("scoring-team-menu:score:revert:*,*")]
     public async Task RevertScore(ContextId contextId, ScoreId id)
     {
+        await DeferAsync(ephemeral: true);
         if (!await Client.Value.Scores.RemoveVerdictAsync(await GetGuildIdAsync(), id).Unwrap())
         {
             await UpdateCurrentMessageToReviewedAdminConfirmationPagedMenu(contextId, page: 1);
-            await Context.Interaction.FollowupAsync(":x: Data was stale (or already handled), refreshing to page 1.");
+            await Context.Interaction.FollowupAsync(":x: Data was stale (or already handled), refreshing to page 1.",
+                ephemeral: true);
             return;
         }
 
         await UpdateCurrentMessageToReviewedAdminConfirmationPagedMenu(contextId, page: 1);
         await Context.Interaction.FollowupAsync(
-            ":white_check_mark: Guild verdict removed. The score is being recalculated.");
+            ":white_check_mark: Guild verdict removed. The score is being recalculated.", ephemeral: true);
     }
 }
 
@@ -87,7 +89,8 @@ file static class ScoringTeamMenuView
                 throw new InvalidOperationException("Player not found.");
 
             var blScoreId = (data.RankedScore.Score as ScoreResponses.Score.BeatLeaderScore)?.BeatLeaderScoreId;
-            builder.WithContainer(data.RankedMap.ToContainerBuilder([], categories, emojiSettings)
+            builder.WithContainer(data.RankedMap.ToContainerBuilder([], categories, emojiSettings,
+                    data.RankedScore.Score.SongDifficultyId)
                 .WithSeparator()
                 .WithSection(data.RankedScore.ToSection(player, data.RankedMap, scoreStatistics,
                     verdict, emojiSettings))

@@ -27,7 +27,8 @@ public partial class UserModuleSlash
         bool? needConfirmation = null,
         [Summary("Page", "Page number for pagination")] int page = 1,
         [Summary("Visibility")] EDisplayChoice displayChoice = EDisplayChoice.Visible
-    ) => await RespondAsync(ephemeral: displayChoice.ToEphemeral(), components: (await SearchCommand
+    ) => await RespondAsync(ephemeral: displayChoice.ToEphemeral(), allowedMentions: AllowedMentions.None,
+        components: (await SearchCommand
             .GetRankedMapsComponentAsync(
                 await GetGuildIdAsync(), contextId, new RankedMapRequests.Filters(Search: search.Trim(),
                     CategoryIds: categoryId is null ? null : [categoryId.Value],
@@ -51,7 +52,11 @@ public partial class UserModuleSlash
                 page, Client.Value, Cache, EmojiSettings))
             .Build();
 
-        await ((SocketMessageComponent)Context.Interaction).UpdateAsync(msg => msg.Components = component);
+        await ((SocketMessageComponent)Context.Interaction).UpdateAsync(msg =>
+        {
+            msg.Components = component;
+            msg.AllowedMentions = AllowedMentions.None;
+        });
     }
 }
 
@@ -96,20 +101,21 @@ file static class SearchCommand
             null => string.Empty
         };
 
+        var category = requestFilters.CategoryIds?.FirstOrDefault() ?? 0;
+        var categoryName = categories.FirstOrDefault(c => c.Id == category && c.ContextId == contextId).Info.Name;
+        if (category != 0 && categoryName is null)
+            return builder.WithTextDisplay("This category is unavailable. Run /search and choose another category.");
+
+        var query = $" for '{requestFilters.Search?.Truncate(100)}'" +
+                    (categoryName is null ? "" : $" in **{Format.Sanitize(categoryName)}**");
         if (pagedRankedMapsWithScores.Data.Length == 0)
-            return builder.WithTextDisplay(pagedRankedMapsWithScores.Page != 1
-                ? $"(Page {pagedRankedMapsWithScores.Page}), No ranked maps{needConfirmationText} found for the search term: {requestFilters.Search}{
-                    (requestFilters.CategoryIds?.FirstOrDefault() is not (null or 0)
-                        ? " in **" + categories.First(c => c.Id == requestFilters.CategoryIds[0]).Info.Name + "**"
-                        : string.Empty)}.\n" + "You might want to go back to page 1."
-                : $"No ranked maps{needConfirmationText} found for the search term: {requestFilters.Search}.\n***Tips:*** " +
-                  "You can also write the __bsr key__, the __mapper name__, the __map hash__, and so on..");
+            return builder.WithTextDisplay($"No ranked maps{needConfirmationText} found{query}.\n" +
+                                           (pagedRankedMapsWithScores.Page != 1
+                                               ? "Try page 1."
+                                               : "You can also search by BSR key, mapper name or map hash."));
 
         foreach (var data in pagedRankedMapsWithScores.Data)
-            builder.WithContainer((data.RankedMap with { Versions = [data.RankedMap.Versions[0]] })
-                .ToContainerBuilder(data.RankedScores
-                    .Where(x => x.Score.SongDifficultyId == data.RankedMap.Versions[0].Difficulty.Id)
-                    .Take(2), categories, emojiSettings)
+            builder.WithContainer(data.RankedMap.ToContainerBuilder(data.RankedScores, categories, emojiSettings)
                 .WithSection(section => section.WithTextDisplay(
                         data.RankedMap.Versions.Length > 1
                             ? $"-# {data.RankedMap.Versions.Length} map versions · Open the thread to see the full definition"
@@ -118,20 +124,11 @@ file static class SearchCommand
                         .WithCustomId($"ranking_map_thread:{contextId},{data.RankedMap.ThreadId}")
                         .WithStyle(ButtonStyle.Secondary))));
 
-        if (pagedRankedMapsWithScores.TotalCount == pagedRankedMapsWithScores.Data.Length)
-            return builder.WithTextDisplay(
-                $"Found **{pagedRankedMapsWithScores.TotalCount}** ranked maps{needConfirmationText}" +
-                $" for the search term: '{requestFilters.Search}'{
-                    (requestFilters.CategoryIds?.FirstOrDefault() is not (null or 0)
-                        ? " in **" + categories.First(c => c.Id == requestFilters.CategoryIds[0]).Info.Name + "**"
-                        : string.Empty)}.");
+        var summary = $"Found **{pagedRankedMapsWithScores.TotalCount}** ranked maps{needConfirmationText}{query}.";
+        if (pagedRankedMapsWithScores.TotalPages <= 1) return builder.WithTextDisplay(summary);
 
-        builder.WithTextDisplay(
-            $"(Page: **{pagedRankedMapsWithScores.Page}**/{pagedRankedMapsWithScores.TotalPages}) " +
-            $"Found **{pagedRankedMapsWithScores.TotalCount}** ranked maps{needConfirmationText} for the search term: '{requestFilters.Search}'{
-                (requestFilters.CategoryIds?.FirstOrDefault() is not (null or 0)
-                    ? " in **" + categories.First(c => c.Id == requestFilters.CategoryIds[0]).Info.Name + "**"
-                    : string.Empty)}.");
+        var page = pagedRankedMapsWithScores.Page;
+        builder.WithTextDisplay($"(Page **{page}**/{pagedRankedMapsWithScores.TotalPages}) {summary}");
 
         var needConfirmationValue = requestFilters.NeedConfirmation switch
         {
@@ -140,36 +137,17 @@ file static class SearchCommand
             null => 2
         };
 
-        builder.WithActionRow(new ActionRowBuilder()
-            .WithButton(
-                $"search_{contextId}_{requestFilters.CategoryIds?.FirstOrDefault() ?? 0}_{pagedRankedMapsWithScores.Page - 1}_{needConfirmationValue}_{requestFilters.Search}"
-                    switch
-                    {
-                        { Length: > 100 } => new ButtonBuilder()
-                            .WithLabel("Previous Page (search term too long!)")
-                            .WithStyle(ButtonStyle.Danger)
-                            .WithDisabled(true),
-                        var id => new ButtonBuilder()
-                            .WithLabel("Previous Page")
-                            .WithStyle(ButtonStyle.Primary)
-                            .WithCustomId(id)
-                            .WithDisabled(!pagedRankedMapsWithScores.HasPreviousPage)
-                    })
-            .WithButton(
-                $"search_{contextId}_{requestFilters.CategoryIds?.FirstOrDefault() ?? 0}_{pagedRankedMapsWithScores.Page + 1}_{needConfirmationValue}_{requestFilters.Search}"
-                    switch
-                    {
-                        { Length: > 100 } => new ButtonBuilder()
-                            .WithLabel("Next Page (search term too long!)")
-                            .WithStyle(ButtonStyle.Danger)
-                            .WithDisabled(true),
-                        var id => new ButtonBuilder()
-                            .WithLabel("Next Page")
-                            .WithStyle(ButtonStyle.Primary)
-                            .WithCustomId(id)
-                            .WithDisabled(!pagedRankedMapsWithScores.HasNextPage)
-                    }));
+        string PageId(int number)
+            => $"search_{contextId}_{category}_{number}_{needConfirmationValue}_{requestFilters.Search}";
 
-        return builder;
+        var previous = PageId(page - 1);
+        var next = PageId(page + 1);
+        if (previous.Length > 100 || next.Length > 100)
+            return builder.WithTextDisplay(
+                "For more results, run /search with the page number or a shorter search term.");
+
+        return builder.WithActionRow(new ActionRowBuilder()
+            .WithButton("Previous Page", previous, disabled: !pagedRankedMapsWithScores.HasPreviousPage)
+            .WithButton("Next Page", next, disabled: !pagedRankedMapsWithScores.HasNextPage));
     }
 }
