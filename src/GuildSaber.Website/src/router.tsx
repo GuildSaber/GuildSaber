@@ -2,9 +2,6 @@ import ErrorBoundary from "@/components/ErrorBoundary"
 import Layout from "@/components/Layout"
 import Auth from "@/pages/Auth"
 import NotFound from "@/pages/NotFound"
-import PrivacyPolicy from "@/pages/PrivacyPolicy"
-import HomeGuild from "@/pages/guilds/Index"
-import MapsPage from "@/pages/maps/Index"
 import { createBrowserRouter, Outlet, RouterProvider } from "react-router"
 
 const router = createBrowserRouter([
@@ -15,14 +12,25 @@ const router = createBrowserRouter([
       {
         errorElement: <ErrorBoundary />,
         element: <Outlet />,
+        hydrateFallbackElement: (
+          <p role="status" className="text-muted-foreground p-6 text-sm">
+            Loading…
+          </p>
+        ),
         children: [
           { index: true, element: <Auth /> },
           { path: "auth", element: <Auth /> },
-          { path: "privacy-policy", element: <PrivacyPolicy /> },
+          {
+            path: "privacy-policy",
+            lazy: { Component: async () => (await import("@/pages/PrivacyPolicy")).default },
+          },
           {
             path: "guilds",
             children: [
-              { path: ":guildId", element: <HomeGuild /> },
+              {
+                path: ":guildId",
+                lazy: { Component: async () => (await import("@/pages/guilds/Index")).default },
+              },
               {
                 path: ":guildId/contexts/:contextId/achievement-graph",
                 lazy: { Component: async () => (await import("@/pages/guilds/AchievementGraph")).default },
@@ -36,7 +44,7 @@ const router = createBrowserRouter([
           },
           {
             path: "maps/:mapId",
-            element: <MapsPage />,
+            lazy: { Component: async () => (await import("@/pages/maps/Index")).default },
           },
           { path: "*", element: <NotFound /> },
         ],

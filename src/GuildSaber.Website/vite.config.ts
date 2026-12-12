@@ -27,6 +27,16 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            // Keep the shared React runtime cacheable across page updates.
+            groups: [{ name: "react", test: /node_modules[\\/](?:react|react-dom|react-router)[\\/]/ }],
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         "@": path.resolve(import.meta.dirname, "./src"),
