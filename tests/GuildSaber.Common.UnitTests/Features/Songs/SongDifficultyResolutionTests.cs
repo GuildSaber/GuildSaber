@@ -43,7 +43,6 @@ using DraftResponse = GuildSaber.Api.Features.MapRequests.Services.MapProposalDr
 using BLResponses = GuildSaber.Common.Services.BeatLeader.Models.Responses;
 using SongDifficultyId = GuildSaber.Database.Models.Server.Songs.SongDifficulties.SongDifficulty.SongDifficultyId;
 using Player = GuildSaber.Database.Models.Server.Players.Player;
-using Version = GuildSaber.Common.Services.BeatSaver.Models.Version;
 
 namespace GuildSaber.Common.UnitTests.Features.Songs;
 
@@ -673,8 +672,9 @@ public class SongDifficultyResolutionTests
             TimeProvider.System, Options.Create(new MapRequestSettings()));
 
         var result = await service.CreateImportedAsync(new ContextId(1), null, CreateDraftRequest(
-            new MapProposalRequests.MapVersionInput(new MapProposalRequests.SongReference.ByKey(beatMap.Id),
-                "Standard", EDifficulty.Expert, "Standard", 0)), CancellationToken.None);
+                new MapProposalRequests.MapVersionInput(new MapProposalRequests.SongReference.ByKey(beatMap.Id),
+                    "Standard", EDifficulty.Expert, "Standard", 0)),
+            new MapProposalDraftService.LegacyImport(beatMap.Id, []), CancellationToken.None);
 
         result.Should().BeOfType<DraftResponse.ResolutionFailure>().Which.Message.Should()
             .Contain(provider).And.Contain("Connection timed out");
@@ -719,62 +719,10 @@ public class SongDifficultyResolutionTests
         Stats = new SongDifficultyStats(MaxScore.CreateUnsafe(115).Value, NJS.CreateUnsafe(10).Value, 1, 0, 0, 1, 1)
     };
 
-    private static BeatMap CreateBeatMap() => new()
-    {
-        Id = BeatSaverKey.TryCreate("abc12").Value, Name = "Test map", Description = "Test description",
-        Uploader = new Uploader { Id = 1, Name = "Mapper", Avatar = "" },
-        Metadata = new Metadata
-        {
-            Bpm = 120, Duration = 60, SongName = "Test song", SongSubName = "",
-            LevelAuthorName = "Mapper", SongAuthorName = "Artist"
-        },
-        Stats = new Stats { Plays = 0, Downloads = 0, Upvotes = 0, Downvotes = 0, Score = 0 },
-        Uploaded = "2026-10-11T12:00:00Z", Automapper = false, Ranked = false, Qualified = false,
-        Versions =
-        [
-            new Version
-            {
-                Hash = _hash, State = "Published", CreatedAt = _createdAt, DownloadURL = "", CoverURL = "",
-                PreviewURL = "",
-                Diffs =
-                [
-                    new Diff
-                    {
-                        Characteristic = "Standard", Difficulty = "Expert", Njs = NJS.TryCreate(10).Value, Offset = 0,
-                        Notes = 1,
-                        Bombs = 0, Obstacles = 0, Nps = 1, Length = 1, Events = 0, Chroma = false, Me = false,
-                        Ne = false, Cinema = false, Seconds = 1, MaxScore = MaxScore.TryCreate(115).Value,
-                        ParitySummary = new ParitySummary { Errors = 0, Warns = 0, Resets = 0 }
-                    }
-                ]
-            }
-        ]
-    };
+    private static BeatMap CreateBeatMap() => SongTestData.CreateBeatMap(_hash, EDifficulty.Expert);
 
-    private static BLResponses.LeaderboardsResponse CreateBeatLeaderResponse() => new()
-    {
-        Song = new BLResponses.Song
-        {
-            Id = "test", Hash = _hash, Name = "Test", Author = "Artist", Mapper = "Mapper", MapperId = 1,
-            CoverImage = "", DownloadUrl = "", Bpm = 120, Duration = 60, UploadTime = 0, Difficulties = []
-        },
-        Leaderboards =
-        [
-            new BLResponses.LeaderboardsInfoResponse
-            {
-                Id = BLLeaderboardId.TryCreate("test-leaderboard").Value,
-                Difficulty = new BLResponses.DifficultyResponse
-                {
-                    Id = 1, Value = (int)EDifficulty.Expert, Mode = 1, DifficultyName = "Expert", ModeName = "Standard",
-                    Status = default, ModifierValues = null, ModifiersRating = null, NominatedTime = 0,
-                    QualifiedTime = 0,
-                    RankedTime = 0, SpeedTags = 0, StyleTags = 0, FeatureTags = 0, Stars = null, PredictedAcc = null,
-                    PassRating = null, AccRating = null, TechRating = null, Type = 0, Njs = 10, Nps = 1, Notes = 1,
-                    Bombs = 0, Walls = 0, MaxScore = 115, Duration = 1, Requirements = default
-                }
-            }
-        ]
-    };
+    private static BLResponses.LeaderboardsResponse CreateBeatLeaderResponse()
+        => SongTestData.CreateBeatLeaderResponse(_hash, EDifficulty.Expert);
 
     private static HttpClient CreateClient(HttpStatusCode statusCode, string body = "")
         => new(new ResponseHandler(statusCode, body)) { BaseAddress = new Uri("https://leaderboard.test/") };

@@ -255,9 +255,8 @@ public static class RankedMapExtensions
                     .ThenBy(order, guild => guild.Id),
                 ERankedMapSorter.RankTime => query.OrderBy(order, x => x.Info.CreatedAt)
                     .ThenBy(order, x => x.Id),
-                ERankedMapSorter.MapUploadTime => query.OrderBy(order, x => x.MapVersions
-                        .Select(v => v.Song.UploadedAt)
-                        .FirstOrDefault())
+                ERankedMapSorter.MapUploadTime => query.OrderBy(order, x => RankedMapMappers.VersionsInDisplayOrder
+                        .Invoke(x).Select(v => v.Song.UploadedAt).FirstOrDefault())
                     .ThenBy(order, x => x.Id),
                 ERankedMapSorter.RankedScoreTime => query.OrderBy(order, x => x.RankedScores
                         .Where(rs => rs.PlayerId == playerId && rs.IsSelected)
@@ -268,9 +267,8 @@ public static class RankedMapExtensions
                     .ThenBy(order, x => x.Id),
                 ERankedMapSorter.AccuracyStar => query.OrderBy(order, x => x.Rating.AccStar)
                     .ThenBy(order, x => x.Id),
-                ERankedMapSorter.Name => query.OrderBy(order, x => x.MapVersions
-                        .Select(v => v.Song.Info.SongName)
-                        .FirstOrDefault())
+                ERankedMapSorter.Name => query.OrderBy(order, x => RankedMapMappers.VersionsInDisplayOrder
+                        .Invoke(x).Select(v => v.Song.Info.SongName).FirstOrDefault())
                     .ThenBy(order, x => x.Id),
                 _ => throw new ArgumentOutOfRangeException(nameof(sortBy), sortBy, null)
             };

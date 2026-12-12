@@ -3,6 +3,8 @@ using AwesomeAssertions;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Playlists.Http;
 using GuildSaber.Api.Features.RankedMaps.Http;
+using GuildSaber.Api.Shared;
+using GuildSaber.Common.Services.BeatSaver.Models.StrongTypes;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Common.UnitTests.Features.PointCurves;
 using GuildSaber.Database.Contexts.Server;
@@ -10,7 +12,11 @@ using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.Guilds.Members;
+using GuildSaber.Database.Models.Server.MapRequests;
+using GuildSaber.Database.Models.Server.RankedMaps;
+using GuildSaber.Database.Models.Server.RankedMaps.MapVersions;
 using GuildSaber.Database.Models.Server.RankedScores;
+using GuildSaber.Database.Models.Server.Songs;
 using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
 using LinqKit;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +26,65 @@ namespace GuildSaber.Common.UnitTests.Features.RankedMaps;
 
 public class RankedMapMapperTests
 {
+    [Test]
+    public async Task RankedMaps_ShouldDisplayAndSortByThePrimaryVersionAfterARevision()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var map = await db.RankedMaps.AsTracking()
+            .Include(x => x.MapVersions).ThenInclude(x => x.Song)
+            .Include(x => x.MapVersions).ThenInclude(x => x.SongDifficulty)
+            .SingleAsync();
+        var previous = map.MapVersions.Single();
+        previous.Order = 1;
+        var updated = new Song
+        {
+            Id = new Song.SongId(2), Hash = SongHash.TryCreate(new string('b', SongHash.ExactLength)).Value,
+            UploadedAt = previous.Song.UploadedAt.AddDays(1),
+            Info = previous.Song.Info with { SongName = "Updated" }
+        };
+        var difficulty = new SongDifficulty
+        {
+            Id = new SongDifficulty.SongDifficultyId(2), SongId = updated.Id,
+            GameModeId = previous.SongDifficulty.GameModeId, Difficulty = previous.SongDifficulty.Difficulty,
+            Stats = previous.SongDifficulty.Stats with { }
+        };
+        db.AddRange(updated, difficulty, new MapVersion
+        {
+            RankedMapId = map.Id, SongId = updated.Id, SongDifficultyId = difficulty.Id,
+            PlayModeId = previous.PlayModeId, AddedAt = updated.UploadedAt, Order = 0
+        });
+
+        // Keep a second ranking on the original song so both sort keys differ only after promotion.
+        var other = new RankedMap
+        {
+            Id = new RankedMapId(2), GuildId = map.GuildId, ContextId = map.ContextId,
+            ThreadId = new MapRequestThreadId(2), Info = map.Info with { }, Rating = map.Rating with { },
+            Requirements = map.Requirements with { }
+        };
+        db.AddRange(other, new MapRequestThread
+        {
+            Id = other.ThreadId, ContextId = other.ContextId, CreatedAt = other.Info.CreatedAt
+        }, new MapVersion
+        {
+            RankedMapId = other.Id, SongId = previous.SongId, SongDifficultyId = previous.SongDifficultyId,
+            PlayModeId = previous.PlayModeId, AddedAt = previous.AddedAt
+        });
+        await db.SaveChangesAsync();
+
+        var byName = await db.RankedMaps.AsSplitQuery()
+            .ApplySortOrder(RankedMapRequests.ERankedMapSorter.Name, EOrder.Asc, null)
+            .Select(RankedMapMappers.MapRankedMapSimpleExpression()).ToArrayAsync();
+        var byUpload = await db.RankedMaps.AsSplitQuery()
+            .ApplySortOrder(RankedMapRequests.ERankedMapSorter.MapUploadTime, EOrder.Asc, null)
+            .Select(RankedMapMappers.MapRankedMapExpression()).ToArrayAsync();
+
+        byName.Select(x => x.Id).Should().Equal(other.Id, map.Id);
+        byUpload.Select(x => x.Id).Should().Equal(other.Id, map.Id);
+        byName[1].Versions.Select(x => x.Song.Hash).Should().Equal(updated.Hash, previous.Song.Hash);
+        byUpload[1].Versions.Select(x => x.Song.Hash).Should().Equal(updated.Hash, previous.Song.Hash);
+    }
+
     [Test]
     public async Task PassEstimate_ShouldUseVisibleMatchingRewardsAndCountEachMapOnce()
     {

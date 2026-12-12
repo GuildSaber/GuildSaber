@@ -3,22 +3,37 @@ using System.Text;
 using AwesomeAssertions;
 using GuildSaber.Api.Features.Guilds.Achievements.Lines;
 using GuildSaber.Api.Features.Guilds.Achievements.Services;
+using GuildSaber.Api.Features.Guilds.Members;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.LegacyGS.Pipelines;
+using GuildSaber.Api.Features.MapRequests;
+using GuildSaber.Api.Features.PointCurves;
+using GuildSaber.Api.Features.RankedMaps;
+using GuildSaber.Api.Features.Scores.Pipelines;
+using GuildSaber.Api.Features.Scores.Services;
+using GuildSaber.Api.Features.Songs;
 using GuildSaber.Api.Queuing;
+using GuildSaber.Common.Services.BeatLeader;
+using GuildSaber.Common.Services.BeatSaver;
 using GuildSaber.Common.Services.BeatSaver.Models.StrongTypes;
 using GuildSaber.Common.Services.LegacyGuildSaber;
+using GuildSaber.Common.Services.ScoreSaber;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Common.UnitTests.Features.PointCurves;
+using GuildSaber.Common.UnitTests.Features.Songs;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Contexts;
 using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.MapRequests;
+using GuildSaber.Database.Models.Server.MapRequests.Proposals;
+using GuildSaber.Database.Models.Server.MapRequests.Proposals.Snapshots;
+using GuildSaber.Database.Models.Server.MapRequests.Proposals.Types;
 using GuildSaber.Database.Models.Server.RankedMaps;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Context = GuildSaber.Database.Models.Server.Guilds.Context;
 using LegacyCategoryId = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingCategory.LegacyCategoryId;
 
@@ -57,7 +72,7 @@ public class LegacyGuildSaberMapImportTests
     {
         public string CategoriesJson { get; set; } = "[]";
         public string LevelsJson { get; set; } = "[]";
-        public string? Map { get; init; }
+        public string? Map { get; set; }
         public string? CatalogOverride { get; init; }
         public int MapRequests { get; private set; }
 
@@ -67,7 +82,8 @@ public class LegacyGuildSaberMapImportTests
             var json = path.Contains("categories", StringComparison.Ordinal) ? CategoriesJson : LevelsJson;
             if (path.Contains("rankedmaps", StringComparison.Ordinal))
             {
-                var map = ++MapRequests == 1 ? Map : null;
+                MapRequests++;
+                var map = Map;
                 var count = map is null ? 0 : 1;
                 json = CatalogOverride ??
                        $$$"""{"rankedMaps":[{{{map}}}],"metadata":{"page":1,"maxPage":1,"countPerPage":10,"totalCount":{{{count}}}}}""";
@@ -78,6 +94,190 @@ public class LegacyGuildSaberMapImportTests
                 Content = new StringContent(json, Encoding.UTF8, "application/json")
             });
         }
+    }
+
+    private sealed class VersionSource(SongHash hash) : HttpMessageHandler
+    {
+        public int Lookups { get; private set; }
+        public SongHash Hash { get; set; } = hash;
+        public string Key { get; set; } = "abc";
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == $"/maps/hash/{Hash}")
+            {
+                Lookups++;
+                var map = SongTestData.CreateBeatMap(Hash, EDifficulty.ExpertPlus);
+                map.Id = BeatSaverKey.TryCreate(Key).Value;
+                var latest = SongHash.TryCreate(new string('f', SongHash.ExactLength)).Value;
+                map.Versions.Add(SongTestData.CreateBeatMap(latest, EDifficulty.ExpertPlus).Versions.Single());
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    { Content = JsonContent.Create(map) });
+            }
+
+            if (path == $"/leaderboards/hash/{Hash}")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(SongTestData.CreateBeatLeaderResponse(Hash, EDifficulty.ExpertPlus))
+                });
+
+            if (path.StartsWith("/api/v2/leaderboards/", StringComparison.Ordinal))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+
+            throw new InvalidOperationException($"Unexpected request for {path}.");
+        }
+    }
+
+    private static ServiceProvider ImportServices(PointCurveTestDatabase database, HttpClient legacy,
+                                                  HttpClient upstream)
+        => new ServiceCollection()
+            .AddLogging()
+            .AddHybridCache().Services
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<IBackgroundTaskQueue>(new BackgroundTaskQueue(10))
+            .AddSingleton<IHeavyBackgroundTaskQueue>(new HeavyBackgroundTaskQueue(10))
+            .AddSingleton(new LegacyGuildSaberApi(legacy))
+            .AddSingleton(new BeatSaverApi(upstream))
+            .AddSingleton(new BeatLeaderApi(upstream))
+            .AddSingleton(new ScoreSaberApi(upstream))
+            .AddSingleton(Options.Create(new RankedMapSettings
+            {
+                DefaultSettings = new RankedMapDefaultSettings { MaxRankedMapCount = 10 },
+                BoostSettings = new RankedMapBoostSettings()
+            }))
+            .AddScoped(_ => database.CreateContext(retry: true))
+            .AddScoped<AchievementService>()
+            .AddGuildMembersFeature()
+            .AddPointCurvesFeature()
+            .AddMapRequestsFeature()
+            .AddRankedMapsFeature()
+            .AddSongsFeature()
+            .AddScoped<HmdResolverService>()
+            .AddScoped<ControllerResolverService>()
+            .AddTransient<ScoreAddOrUpdatePipeline>()
+            .AddTransient<LegacyGuildSaberMapImportPipeline>()
+            .BuildServiceProvider();
+
+    private static async Task ImportAsync(ServiceProvider services)
+    {
+        await using var scope = services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<LegacyGuildSaberMapImportPipeline>()
+            .ExecuteAsync(_guild, _context, default);
+    }
+
+    [Test]
+    public async Task LegacyImport_ShouldRankOnlyTheAdvertisedHashInBothContexts()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        await db.RankedMaps.ExecuteDeleteAsync();
+        await db.MapRequestThreads.ExecuteDeleteAsync();
+        await db.SongDifficulties.ExecuteDeleteAsync();
+        await db.Songs.ExecuteDeleteAsync();
+        var target = new ContextId(3);
+        db.AddRange(
+            new Context
+            {
+                Id = target, GuildId = _guild, Type = Context.EContextType.Tournament,
+                Info = new ContextInfo("Target", "")
+            },
+            new ContextSync { GuildId = _guild, SourceContextId = _context, TargetContextId = target });
+        await db.SaveChangesAsync();
+
+        var hash = SongHash.TryCreate(new string('a', SongHash.ExactLength)).Value;
+        var source = new LegacySource { LevelsJson = Levels(20), Map = LegacyMapDefinition };
+        var versions = new VersionSource(hash) { Key = "def" };
+        using var legacy = new HttpClient(source);
+        using var upstream = new HttpClient(versions) { BaseAddress = new Uri("https://maps.test/") };
+        await using var services = ImportServices(database, legacy, upstream);
+
+        await ImportAsync(services);
+        (await db.MapProposals.AnyAsync()).Should().BeFalse();
+        (await db.Songs.AnyAsync()).Should().BeFalse();
+
+        versions.Key = "abc";
+        await ImportAsync(services);
+        (await db.RankedMaps.Select(x => x.ContextId).ToArrayAsync()).Should().BeEquivalentTo([_context, target]);
+        (await db.MapVersions.Select(x => x.Song.Hash).ToArrayAsync()).Should().Equal(hash, hash);
+        versions.Hash = SongHash.TryCreate(new string('b', SongHash.ExactLength)).Value;
+        source.Map = LegacyMapDefinition.Replace(hash, versions.Hash, StringComparison.Ordinal);
+        await ImportAsync(services);
+
+        var rankings = await db.RankedMaps.Select(x => x.MapVersions.OrderBy(v => v.Order)
+            .Select(v => v.Song.Hash).ToArray()).ToArrayAsync();
+        rankings.Should().HaveCount(2);
+        foreach (var ranking in rankings)
+            ranking.Should().Equal(versions.Hash, hash);
+        versions.Lookups.Should().Be(3);
+    }
+
+    [Test]
+    public async Task LegacyImport_ShouldPromoteTheNewHashAndKeepThePreviousVersion()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var original = await db.Songs.AsTracking().SingleAsync();
+        original.BeatSaverKey = BeatSaverKey.TryCreate("abc").Value;
+        var map = await db.RankedMaps.AsTracking().SingleAsync();
+        map.Requirements = new RankedMapRequirements(false, false, null, 0, 0, null);
+        await db.SaveChangesAsync();
+        await db.MapRequestThreads.ExecuteUpdateAsync(x => x.SetProperty(thread => thread.IsLegacyImport, true));
+        await db.Database.ExecuteSqlRawAsync("""
+                                             SELECT setval(pg_get_serial_sequence('"Songs"', 'Id'), 1);
+                                             SELECT setval(pg_get_serial_sequence('"SongDifficulties"', 'Id'), 1);
+                                             """);
+        var oldVersion = await db.MapVersions.SingleAsync();
+        var score = await database.AddScoreAsync(1, 900);
+        var updated = SongHash.TryCreate(new string('b', SongHash.ExactLength)).Value;
+        var source = new LegacySource
+        {
+            LevelsJson = Levels(20),
+            Map = LegacyMapDefinition.Replace(original.Hash, updated, StringComparison.Ordinal)
+        };
+        var versions = new VersionSource(updated);
+        using var legacy = new HttpClient(source);
+        using var upstream = new HttpClient(versions) { BaseAddress = new Uri("https://maps.test/") };
+        await using var services = ImportServices(database, legacy, upstream);
+
+        await ImportAsync(services);
+        var hashes = await db.MapVersions.OrderBy(x => x.Order).Select(x => x.Song.Hash).ToArrayAsync();
+        hashes.Should().Equal(updated, original.Hash);
+        (await db.RankedMaps.SingleAsync()).Id.Should().Be(map.Id);
+        (await db.MapRequestThreads.SingleAsync()).Id.Should().Be(map.ThreadId);
+        (await db.MapVersions.SingleAsync(x => x.Order == 1)).AddedAt.Should().Be(oldVersion.AddedAt);
+        (await db.RankedScores.SingleAsync()).ScoreId.Should().Be(score.Id);
+        (await db.SongDifficulties.SingleAsync(x => x.Song.Hash == updated)).BLLeaderboardId.Should().NotBeNull();
+
+        source.Map = source.Map.Replace(updated, updated.ToString().ToUpperInvariant(), StringComparison.Ordinal)
+            .Replace("abc", "ABC", StringComparison.Ordinal);
+        await ImportAsync(services);
+        (await db.MapProposals.OfType<AcceptedProposal>().CountAsync()).Should().Be(1);
+
+        // A retry of an older draft would strip the newly accepted leaderboard on rollback.
+        db.MapProposals.Add(new DraftProposal
+        {
+            ThreadId = map.ThreadId, CreatedAt = oldVersion.AddedAt,
+            Change = new MapProposalChange.Rank
+            {
+                Requirements = map.Requirements,
+                Rating = new MapProposalRating { AccStar = map.Rating.AccStar, DiffStar = map.Rating.DiffStar },
+                MapVersions =
+                [
+                    new MapProposalVersion
+                    {
+                        SongDifficultyId = oldVersion.SongDifficultyId, PlayModeId = oldVersion.PlayModeId,
+                        PlayModeName = "Standard", Order = 0
+                    }
+                ]
+            }
+        });
+        await db.SaveChangesAsync();
+        source.Map = LegacyMapDefinition;
+        await ImportAsync(services);
+        (await db.MapVersions.OrderBy(x => x.Order).Select(x => x.Song.Hash).ToArrayAsync())
+            .Should().Equal(original.Hash, updated);
+        versions.Lookups.Should().Be(1);
     }
 
     [Test]

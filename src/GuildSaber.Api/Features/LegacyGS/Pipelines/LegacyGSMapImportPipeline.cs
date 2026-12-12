@@ -1,5 +1,4 @@
 using System.Data;
-using System.Diagnostics;
 using System.Drawing;
 using System.Linq.Expressions;
 using CSharpFunctionalExtensions;
@@ -26,11 +25,15 @@ using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals.Types;
-using GuildSaber.Database.Models.Server.RankedMaps;
+using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
 using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.EntityFrameworkCore;
 using LegacyCategoryId = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingCategory.LegacyCategoryId;
 using LegacyLevelId = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingLevel.LegacyLevelId;
+using MapVersionInput = GuildSaber.Api.Features.MapRequests.Http.MapProposalRequests.MapVersionInput;
+using LegacyImport = GuildSaber.Api.Features.MapRequests.Services.MapProposalDraftService.LegacyImport;
+using RetainedVersion = GuildSaber.Api.Features.MapRequests.Services.MapProposalDraftService.RetainedVersion;
+using ByHash = GuildSaber.Api.Features.MapRequests.Http.MapProposalRequests.SongReference.ByHash;
 using RankingCategory = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingCategory;
 using RankingLevel = GuildSaber.Common.Services.LegacyGuildSaber.Models.Responses.RankingLevel;
 
@@ -99,30 +102,37 @@ public class LegacyGuildSaberMapImportPipeline(
                 foreach (var rankedMap in guildRankedMaps.Where(x => x.BeatSaverId is not null))
                 foreach (var difficulty in rankedMap.Difficulties.Where(x => x.GameModeName is not null))
                 {
+                    var key = rankedMap.BeatSaverId!.Value;
+                    var matches = MatchesLegacyDifficulty(key, difficulty.BeatSaverDifficultyValue,
+                        difficulty.GameModeName!);
                     var existingRankedMaps = await dbContext.RankedMaps
-                        .Include(x => x.Categories)
-                        .Include(x => x.Achievements)
-                        .Where(x => x.ContextId == contextId && x.Thread.IsLegacyImport)
-                        .Where(MapDifficultyIsAlreadyRankedOnGuild(
-                            guildId, difficulty.BeatSaverDifficultyValue, rankedMap.BeatSaverId!.Value,
-                            difficulty.GameModeName!, dbContext))
+                        .Where(x => x.GuildId == guildId && x.ContextId == contextId && x.Thread.IsLegacyImport)
+                        .Where(x => x.MapVersions.Any(version => matches.Invoke(version.SongDifficulty)))
+                        .OrderBy(x => x.Id)
+                        .Select(x => new
+                        {
+                            x.Id, x.ThreadId, x.Rating, x.Requirements,
+                            HasUnboundCategory = x.Categories.Any(tag => tag.LegacyCategoryId == null),
+                            CategoryIds = x.Categories.Select(tag => tag.Id).ToArray(),
+                            AchievementIds = x.Achievements.Select(achievement => achievement.Id).ToArray(),
+                            PrimaryHash = RankedMapMappers.VersionsInDisplayOrder.Invoke(x)
+                                .Select(v => v.Song.Hash).First()
+                        })
                         .ToArrayAsync(token);
 
                     // A difficulty may intentionally occur in multiple rankings. Do not merge or remove duplicates here.
-                    foreach (var current in existingRankedMaps)
-                        rankedMapIdsToRemove.Remove(current.Id);
+                    foreach (var existing in existingRankedMaps)
+                        rankedMapIdsToRemove.Remove(existing.Id);
 
-                    if (existingRankedMaps.Any(map => map.Categories.Any(tag => tag.LegacyCategoryId == null)))
+                    if (existingRankedMaps.Any(x => x.HasUnboundCategory))
                     {
                         logger.LogWarning(
                             "Skipping legacy map {BeatSaverKey} in context {ContextId} because it has a category with no legacy ID.",
-                            rankedMap.BeatSaverId.Value, contextId);
+                            key, contextId);
                         continue;
                     }
 
-                    if (existingRankedMaps.Length == 0 && await WasUnrankedAsync(contextId,
-                            difficulty.BeatSaverDifficultyValue, rankedMap.BeatSaverId.Value, difficulty.GameModeName!,
-                            token))
+                    if (existingRankedMaps.Length == 0 && await WasUnrankedAsync(contextId, matches, token))
                         continue;
 
                     if (!legacyRatings.TryGetValue(difficulty.LevelId, out var difficultyStar))
@@ -141,45 +151,36 @@ public class LegacyGuildSaberMapImportPipeline(
                             ? (int)((float)difficulty.MinScoreRequirement / difficulty.MaxScore * 100f)
                             : null);
 
-                    var manualRating = new RankedMapRequests.ManualRating(
-                        DifficultyStar: difficultyStar,
-                        //TODO: Remove for production. Bypass BeatLeader ExMachina for the legacy import.
-                        AccuracyStar: 0);
-
                     CategoryId[] categoryIds = difficulty.GuildCategoryId is { Value: not 0 } categoryId
                         ? [categoryDict[categoryId].Id]
                         : [];
 
-                    var currentMap = existingRankedMaps.FirstOrDefault();
-                    if (currentMap is not null &&
-                        !MapShouldBeUpdated(currentMap, requirements, manualRating, categoryIds))
+                    var current = existingRankedMaps.FirstOrDefault();
+                    var hash = rankedMap.BeatSaverHash;
+                    if (current is not null
+                        && string.Equals(current.PrimaryHash, hash, StringComparison.OrdinalIgnoreCase)
+                        && current.Requirements.Map() == requirements
+                        && current.CategoryIds.ToHashSet().SetEquals(categoryIds)
+                        && Math.Abs(current.Rating.DiffStar.Value - difficultyStar.Value) <= 0.01f)
                         continue;
 
-                    // Retry pending imports instead of opening another thread when acceptance failed.
-                    var threadId = currentMap?.ThreadId;
-                    var pendingProposalId = await GetPendingProposalIdAsync(
-                        contextId, threadId, difficulty.BeatSaverDifficultyValue, rankedMap.BeatSaverId.Value,
-                        difficulty.GameModeName!, token);
-
+                    var primary = new MapVersionInput(new ByHash(hash), difficulty.GameModeName!,
+                        difficulty.BeatSaverDifficultyValue, "Standard", 0);
+                    var retained = current is null
+                        ? []
+                        : await GetRetainedVersionsAsync(current.Id, matches, hash, primary.PlayMode, token);
                     var proposalRequest = new MapProposalRequests.CreateDraft.Rank(
-                        MapVersions: currentMap is null
-                            ?
-                            [
-                                new MapProposalRequests.MapVersionInput(
-                                    new MapProposalRequests.SongReference.ByKey(rankedMap.BeatSaverId.Value),
-                                    difficulty.GameModeName!, difficulty.BeatSaverDifficultyValue, "Standard", 0)
-                            ]
-                            : await GetMapVersionsAsync(currentMap.Id, token),
+                        MapVersions: retained is [{ Input.Order: 0 }, ..]
+                            ? retained.Select(x => x.Input).ToArray()
+                            : [primary, .. retained.Select(x => x.Input)],
                         Requirements: requirements,
-                        Rating: manualRating with
-                        {
-                            AccuracyStar = currentMap?.Rating.AccStar.Value ?? manualRating.AccuracyStar
-                        },
+                        //TODO: Remove for production. Bypass BeatLeader ExMachina for the legacy import.
+                        Rating: new RankedMapRequests.ManualRating(difficultyStar, current?.Rating.AccStar.Value ?? 0),
                         CategoryIds: categoryIds,
-                        AchievementIds: currentMap?.Achievements.Select(x => x.Id).ToArray() ?? []);
+                        AchievementIds: current?.AchievementIds ?? []);
 
-                    await ImportProposalAsync(contextId, threadId, pendingProposalId, proposalRequest,
-                        fetchLeaderboardScores, affectedContexts, token);
+                    await ImportProposalAsync(contextId, current?.ThreadId, new LegacyImport(key, retained),
+                        proposalRequest, fetchLeaderboardScores, affectedContexts, token);
                 }
             }
 
@@ -266,74 +267,105 @@ public class LegacyGuildSaberMapImportPipeline(
             logger.LogInformation("Completed recalculating member stats for context {ContextId}", contextId);
     }
 
-    private static bool MapShouldBeUpdated(
-        RankedMap currentMap, RankedMapRequests.RankedMapRequirements requirements,
-        RankedMapRequests.ManualRating manualRating, CategoryId[] categoryIds)
-    {
-        if (!currentMap.Categories.Select(x => x.Id).ToHashSet().SetEquals(categoryIds))
-            return true;
-
-        // Requirements being a record, we can just compare them directly for equality.
-        if (currentMap.Requirements.Map() != requirements)
-            return true;
-
-        Trace.Assert(manualRating.DifficultyStar.HasValue, "All maps on legacy GS has a difficulty.");
-        return Math.Abs(currentMap.Rating.DiffStar.Value - manualRating.DifficultyStar.Value) > 0.01f;
-    }
-
     private Task<bool> WasUnrankedAsync(
-        ContextId contextId, EDifficulty difficulty, BeatSaverKey key, string gameMode, CancellationToken token)
+        ContextId contextId, Expression<Func<SongDifficulty, bool>> matches, CancellationToken token)
         => dbContext.MapRequestThreads.Where(x => x.ContextId == contextId && x.IsLegacyImport && x.RankedMap == null)
             .AnyAsync(thread => thread.Proposals.OfType<AcceptedProposal>()
                 .OrderByDescending(x => x.AcceptedAt).ThenByDescending(x => x.Id)
                 .Select(x => x.Change is MapProposalChange.Unrank
                              && ((MapProposalChange.Rank)((MapProposalChange.Unrank)x.Change).TargetAcceptedProposal
                                  .Change)
-                             .MapVersions.Any(version => version.SongDifficulty.Difficulty == difficulty
-                                                         && version.SongDifficulty.Song.BeatSaverKey == key
-                                                         && version.SongDifficulty.GameMode.Name.Contains(gameMode)))
+                             .MapVersions.Any(version => matches.Invoke(version.SongDifficulty)))
                 .FirstOrDefault(), token);
 
-    private Task<MapProposalId?> GetPendingProposalIdAsync(
-        ContextId contextId, MapRequestThreadId? threadId, EDifficulty difficulty, BeatSaverKey beatSaverKey,
-        string gameMode, CancellationToken token)
-        => dbContext.MapProposals
+    private async Task<(MapRequestThreadId? ThreadId, MapProposalId? ProposalId)> GetPendingImportAsync(
+        ContextId contextId, MapRequestThreadId? threadId, BeatSaverKey key,
+        MapProposalRequests.CreateDraft.Rank request,
+        CancellationToken token)
+    {
+        var primary = request.MapVersions[0];
+        var matches = MatchesLegacyDifficulty(key, primary.Difficulty, primary.Characteristic);
+        var pending = await dbContext.MapProposals
             .Where(x => x.Thread.ContextId == contextId && x.Thread.IsLegacyImport && x.AuthorId == null
                         && (x is DraftProposal || x is SubmittedProposal))
             .Where(x => threadId == null ? x.Thread.RankedMap == null : x.ThreadId == threadId)
-            .Where(x => x.Change is MapProposalChange.Rank &&
-                        ((MapProposalChange.Rank)x.Change).MapVersions.Any(version =>
-                            version.SongDifficulty.GameMode.Name.Contains(gameMode)
-                            && version.SongDifficulty.Difficulty == difficulty
-                            && version.SongDifficulty.Song.BeatSaverKey == beatSaverKey))
-            .OrderBy(x => x.Id)
-            .Select(x => (MapProposalId?)x.Id)
-            .FirstOrDefaultAsync(token);
-
-    private Task<MapProposalRequests.MapVersionInput[]> GetMapVersionsAsync(
-        RankedMapId rankedMapId, CancellationToken token)
-        => dbContext.MapVersions
-            .Where(x => x.RankedMapId == rankedMapId)
-            .Select(x => new MapProposalRequests.MapVersionInput(
-                new MapProposalRequests.SongReference.ByHash(x.Song.Hash),
-                x.SongDifficulty.GameMode.Name,
-                x.SongDifficulty.Difficulty,
-                dbContext.PlayModes.Where(mode => mode.Id == x.PlayModeId).Select(mode => mode.Name).First(),
-                x.Order))
+            .Where(x => x.Change is MapProposalChange.Rank)
+            .Select(x => new { x.Id, x.ThreadId, Rank = (MapProposalChange.Rank)x.Change })
+            .Where(x => x.Rank.MapVersions.Any(v => matches.Invoke(v.SongDifficulty)))
+            .OrderByDescending(x => x.Id)
+            .Select(x => new
+            {
+                x.Id, x.ThreadId, x.Rank.Requirements, x.Rank.Rating,
+                Categories = x.Rank.Categories.Select(c => c.CategoryId).ToArray(),
+                Achievements = x.Rank.Achievements.Select(a => a.AchievementId).ToArray(),
+                Versions = x.Rank.MapVersions
+                    .OrderBy(v => v.Order).ThenBy(v => v.SongDifficultyId).ThenBy(v => v.PlayModeId)
+                    .Select(v => new MapVersionInput(new ByHash(v.SongDifficulty.Song.Hash),
+                        v.SongDifficulty.GameMode.Name, v.SongDifficulty.Difficulty, v.PlayModeName, v.Order))
+                    .ToArray()
+            })
             .ToArrayAsync(token);
 
-    private async Task ImportProposalAsync(
-        ContextId contextId, MapRequestThreadId? threadId, MapProposalId? proposalId,
-        MapProposalRequests.CreateDraft.Rank request, bool fetchLeaderboardScores, HashSet<ContextId> affectedContexts,
+        // A failed acceptance can predate a later revision. Replaying a partial snapshot would drop its scores.
+        var match = pending.FirstOrDefault(x => x.Requirements.Map() == request.Requirements
+                                                && x.Rating.DiffStar?.Value == request.Rating.DifficultyStar
+                                                && x.Rating.AccStar?.Value == request.Rating.AccuracyStar
+                                                && x.Categories.ToHashSet().SetEquals(request.CategoryIds)
+                                                && x.Achievements.ToHashSet().SetEquals(request.AchievementIds)
+                                                && x.Versions.Length == request.MapVersions.Length
+                                                && x.Versions.Zip(request.MapVersions).All(pair
+                                                    => SameVersion(pair.First, pair.Second)));
+        return (threadId ?? match?.ThreadId ?? pending.FirstOrDefault()?.ThreadId, match?.Id);
+    }
+
+    private static bool SameVersion(MapVersionInput left, MapVersionInput right)
+        => left.Song is ByHash(var hash) && right.Song is ByHash(var other)
+                                         && string.Equals(hash, other, StringComparison.OrdinalIgnoreCase)
+                                         && left.Characteristic == right.Characteristic
+                                         && left.Difficulty == right.Difficulty
+                                         && left.PlayMode == right.PlayMode && left.Order == right.Order;
+
+    private async Task<RetainedVersion[]> GetRetainedVersionsAsync(
+        RankedMapId rankedMapId, Expression<Func<SongDifficulty, bool>> matches, SongHash hash, string playMode,
         CancellationToken token)
     {
+        // A rollback promotes the existing difficulty without replacing its leaderboard.
+        var versions = await dbContext.MapVersions
+            .Where(x => x.RankedMapId == rankedMapId)
+            .Join(dbContext.PlayModes, version => version.PlayModeId, mode => mode.Id, (version, mode) => new
+            {
+                version.SongDifficultyId, version.PlayModeId, version.Order, version.SongDifficulty.Song.Hash,
+                Characteristic = version.SongDifficulty.GameMode.Name, version.SongDifficulty.Difficulty,
+                PlayMode = mode.Name,
+                IsPrimary = matches.Invoke(version.SongDifficulty) && mode.Name == playMode
+                                                                   && EF.Functions.ILike(
+                                                                       version.SongDifficulty.Song.Hash, hash)
+            })
+            .OrderByDescending(x => x.IsPrimary).ThenBy(x => x.Order)
+            .ThenBy(x => x.SongDifficultyId).ThenBy(x => x.PlayModeId)
+            .ToArrayAsync(token);
+
+        var offset = versions is [{ IsPrimary: true }, ..] ? 0 : 1;
+        return versions.Select((version, order) => new RetainedVersion(
+            new MapVersionInput(new ByHash(version.Hash), version.Characteristic, version.Difficulty, version.PlayMode,
+                (byte)Math.Min(order + offset, byte.MaxValue)),
+            version.SongDifficultyId, version.PlayModeId)).ToArray();
+    }
+
+    private async Task ImportProposalAsync(
+        ContextId contextId, MapRequestThreadId? currentThreadId, LegacyImport import,
+        MapProposalRequests.CreateDraft.Rank request, bool fetchLeaderboardScores,
+        HashSet<ContextId> affectedContexts, CancellationToken token)
+    {
+        var (threadId, proposalId) =
+            await GetPendingImportAsync(contextId, currentThreadId, import.Key, request, token);
         if (proposalId is null)
         {
             MapProposalDraftService.CreateResponse creation = new MapProposalDraftService.CreateResponse.Conflict();
 
             for (var attempt = 0; attempt < 3; attempt++)
             {
-                creation = await draftService.CreateImportedAsync(contextId, threadId, request, token);
+                creation = await draftService.CreateImportedAsync(contextId, threadId, request, import, token);
                 if (creation is not MapProposalDraftService.CreateResponse.RateLimited limited)
                     break;
 
@@ -636,11 +668,9 @@ public class LegacyGuildSaberMapImportPipeline(
     internal static uint? GetLegacyProgressionOrder(float legacyLevelNumber)
         => legacyLevelNumber.Equals(100f) ? null : (uint)Math.Round(legacyLevelNumber);
 
-    private static Expression<Func<RankedMap, bool>> MapDifficultyIsAlreadyRankedOnGuild(
-        GuildId guildId, EDifficulty difficulty, BeatSaverKey beatSaverKey, string gameMode,
-        ServerDbContext dbContext)
-        => rankedMap => rankedMap.GuildId == guildId && rankedMap.MapVersions.Any(y =>
-            y.SongDifficulty.GameMode.Name.Contains(gameMode)
-            && y.SongDifficulty.Difficulty == difficulty
-            && dbContext.Songs.Any(z => z.Id == y.SongId && z.BeatSaverKey == beatSaverKey));
+    private static Expression<Func<SongDifficulty, bool>> MatchesLegacyDifficulty(
+        BeatSaverKey key, EDifficulty difficulty, string gameMode)
+        => version => version.Difficulty == difficulty && version.GameMode.Name == gameMode
+                                                       && version.Song.BeatSaverKey != null
+                                                       && EF.Functions.ILike(version.Song.BeatSaverKey, key);
 }

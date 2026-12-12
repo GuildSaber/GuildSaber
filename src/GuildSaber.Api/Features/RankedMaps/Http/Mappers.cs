@@ -23,6 +23,10 @@ public static class RankedMapMappers
     private static Func<SongDifficulty, RankedMapResponses.SongDifficulty>? _mapSongDifficultyImpl;
     private static Func<MapVersion, RankedMapResponses.MapVersion>? _mapVersionImpl;
 
+    internal static Expression<Func<RankedMap, IEnumerable<MapVersion>>> VersionsInDisplayOrder
+        => map => map.MapVersions.OrderBy(x => x.Order)
+            .ThenBy(x => (long)x.SongDifficultyId).ThenBy(x => (int)x.PlayModeId);
+
     [Expandable(nameof(MapRankedMapExpression))]
     public static RankedMapResponses.RankedMap Map(this RankedMap self)
         => (_mapRankedMapImpl ??= MapRankedMapExpression().Compile())(self);
@@ -36,7 +40,7 @@ public static class RankedMapMappers
             self.Info.Map(),
             self.Requirements.Map(),
             self.Rating.Map(),
-            self.MapVersions.Select(x => x.Map()).ToArray(),
+            VersionsInDisplayOrder.Invoke(self).Select(x => x.Map()).ToArray(),
             self.Categories.Select(x => (int)x.Id).ToArray());
 
     /// <warning>.AsExpandable() must be called with this expression</warning>
@@ -66,7 +70,7 @@ public static class RankedMapMappers
             self.Info.Map(),
             self.Requirements.Map(),
             self.Rating.Map(),
-            self.MapVersions.Select(x => x.Map()).ToArray(),
+            VersionsInDisplayOrder.Invoke(self).Select(x => x.Map()).ToArray(),
             self.Categories.Select(x => (int)x.Id).ToArray(),
             MatchingAchievements(visible).Invoke(self)
                 .Where(achievement => !achievement.ExcludeFromRankedMaps)
