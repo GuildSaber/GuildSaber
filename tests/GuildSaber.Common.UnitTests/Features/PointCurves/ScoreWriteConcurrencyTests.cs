@@ -154,10 +154,50 @@ public class ScoreWriteConcurrencyTests
             .AddScoped<PointCurveService>()
             .AddTransient<ScoreAddOrUpdatePipeline>()
             .AddTransient<MapPointCurvePipeline>()
+            .AddTransient<MemberRemovalPipeline>()
             .AddTransient<MemberPointStatsPipeline>()
             .AddTransient<MemberStatsPipeline>()
             .AddTransient<MemberAchievementStatsPipeline>()
             .BuildServiceProvider();
+
+    [Test]
+    [UsedImplicitly(Reason = "TUnit invokes this method on a test instance.")]
+    public async Task CurveRefresh_ShouldWaitForMemberRemovalBeforeReadingBenchmarks()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        await database.AddPlayerAsync(2);
+        await database.AddScoreAsync(1, 950);
+        await database.AddScoreAsync(2, 800, playerId: 2);
+        await using var writer = Services(database, queue: new InlineQueue());
+        await using var writerScope = writer.CreateAsyncScope();
+        var guild = new GuildId(2);
+        var curves = writerScope.ServiceProvider.GetRequiredService<PointCurveService>();
+        (await curves.UpdateSettingsAsync(guild, _point, new PointCurveRequests.UpdateSettings(
+                [new PointCurveRequests.Sample(0, 100), new PointCurveRequests.Sample(32, 100)],
+                [new PointCurveRequests.Sample(0, 0), new PointCurveRequests.Sample(1, 1)], 0.25,
+                new PointCurveRequests.Policy.ScoreDerivedMapCurve([0.8])), CancellationToken.None))
+            .IsSuccess.Should().BeTrue();
+        (await database.Context.RankedMapPointCurves.SingleAsync()).BenchmarkAccuracies.Should().Equal(0.95, 0.8);
+
+        var probe = new LockProbe();
+        await using var reader = Services(database, probe, retry: true);
+        await using var readerScope = reader.CreateAsyncScope();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var db = writerScope.ServiceProvider.GetRequiredService<ServerDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync(timeout.Token);
+        await writerScope.ServiceProvider.GetRequiredService<MemberRemovalPipeline>()
+            .RemoveRankingsAsync(guild, new PlayerId(1), timeout.Token);
+
+        var refresh = readerScope.ServiceProvider.GetRequiredService<PointCurveService>()
+            .RefreshAsync(_map, _point, timeout.Token);
+        await Task.WhenAny(probe.Entered.Task, refresh);
+        var readsBeforeCommit = probe.CandidateReads;
+        await transaction.CommitAsync(timeout.Token);
+
+        (await refresh).Should().BeTrue();
+        readsBeforeCommit.Should().Be(0);
+        (await database.Context.RankedMapPointCurves.SingleAsync()).BenchmarkAccuracies.Should().Equal(0.8);
+    }
 
     [Test]
     [UsedImplicitly(Reason = "TUnit invokes this method on a test instance.")]
@@ -346,12 +386,13 @@ public class ScoreWriteConcurrencyTests
             await probe.Entered.Task.WaitAsync(timeout.Token);
 
             (await settingsScope.ServiceProvider.GetRequiredService<PointCurveService>()
-                .UpdateSettingsAsync(new GuildId(2), _point,
-                    new PointCurveRequests.UpdateSettings(
-                        [new(0, 200), new(32, 200)], [new(0, 0), new(1, 1)], 0.5,
-                        policy == PointCurvePolicy.Shared
-                            ? new PointCurveRequests.Policy.Shared()
-                            : new PointCurveRequests.Policy.EditableMapCurve()), timeout.Token))
+                    .UpdateSettingsAsync(new GuildId(2), _point,
+                        new PointCurveRequests.UpdateSettings(
+                            [new PointCurveRequests.Sample(0, 200), new PointCurveRequests.Sample(32, 200)],
+                            [new PointCurveRequests.Sample(0, 0), new PointCurveRequests.Sample(1, 1)], 0.5,
+                            policy == PointCurvePolicy.Shared
+                                ? new PointCurveRequests.Policy.Shared()
+                                : new PointCurveRequests.Policy.EditableMapCurve()), timeout.Token))
                 .IsSuccess.Should().BeTrue();
 
             ((float)(await database.Context.PointGivingRankedScores.SingleAsync(timeout.Token)).RawPoints)
@@ -390,12 +431,13 @@ public class ScoreWriteConcurrencyTests
             await pause.Entered.Task.WaitAsync(timeout.Token);
 
             (await settingsScope.ServiceProvider.GetRequiredService<PointCurveService>()
-                .UpdateSettingsAsync(new GuildId(2), _point,
-                    new PointCurveRequests.UpdateSettings(
-                        [new(0, 200), new(32, 200)], [new(0, 0), new(1, 1)], 0.5,
-                        policy == PointCurvePolicy.Shared
-                            ? new PointCurveRequests.Policy.Shared()
-                            : new PointCurveRequests.Policy.EditableMapCurve()), timeout.Token))
+                    .UpdateSettingsAsync(new GuildId(2), _point,
+                        new PointCurveRequests.UpdateSettings(
+                            [new PointCurveRequests.Sample(0, 200), new PointCurveRequests.Sample(32, 200)],
+                            [new PointCurveRequests.Sample(0, 0), new PointCurveRequests.Sample(1, 1)], 0.5,
+                            policy == PointCurvePolicy.Shared
+                                ? new PointCurveRequests.Policy.Shared()
+                                : new PointCurveRequests.Policy.EditableMapCurve()), timeout.Token))
                 .IsSuccess.Should().BeTrue();
 
             ((float)(await database.Context.PointGivingRankedScores.SingleAsync(timeout.Token)).RawPoints)

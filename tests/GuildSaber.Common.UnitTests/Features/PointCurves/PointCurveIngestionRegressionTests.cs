@@ -56,15 +56,20 @@ public class PointCurveIngestionRegressionTests
 
         public void Reset() => (Writes, BenchmarkReads, RankUpdates) = (0, 0, 0);
 
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
-            CancellationToken cancellationToken = default)
+        // SaveChanges can write through a reader, and advisory lock SELECTs run as non-queries.
+        private void CountWrites(DbCommand command)
         {
-            // SaveChanges also executes writes through a reader when retrieving generated values.
             if (command.CommandText.Contains("UPDATE ", StringComparison.Ordinal)
                 || command.CommandText.Contains("INSERT INTO ", StringComparison.Ordinal)
                 || command.CommandText.Contains("DELETE FROM ", StringComparison.Ordinal))
                 Writes++;
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            CountWrites(command);
 
             if (command.CommandText.Contains("ROW_NUMBER() OVER", StringComparison.Ordinal)
                 && command.CommandText.Contains("PARTITION BY ranked.\"PlayerId\"", StringComparison.Ordinal))
@@ -77,7 +82,7 @@ public class PointCurveIngestionRegressionTests
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
             CancellationToken cancellationToken = default)
         {
-            Writes++;
+            CountWrites(command);
 
             if (command.CommandText.Contains("DENSE_RANK()", StringComparison.Ordinal))
                 RankUpdates++;

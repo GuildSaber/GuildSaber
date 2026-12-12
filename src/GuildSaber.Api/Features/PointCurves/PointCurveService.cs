@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.PointCurves.Http;
+using GuildSaber.Api.Features.RankedScores.Pipelines;
 using GuildSaber.Api.Features.Scores.Calculations;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Queuing;
@@ -25,12 +26,13 @@ public sealed class PointCurveService(
     private const int RankedMapBatchSize = 128;
     public const double SamplingTolerance = 0.001;
     private static readonly ConditionalWeakTable<HybridCache, StrongBox<long>> _settingsVersions = new();
+
     private readonly StrongBox<long> _settingsVersion =
         _settingsVersions.GetValue(cache, static _ => new StrongBox<long>());
 
-    internal sealed record Scope(Point Point, RankedMap Map, RankedMapPointCurve? Override);
-
     internal long SettingsVersion => Volatile.Read(ref _settingsVersion.Value);
+
+    internal sealed record Scope(Point Point, RankedMap Map, RankedMapPointCurve? Override);
 
     public async Task<Result<PointCurveResponses.Settings, PointCurveError>> GetSettingsAsync(
         GuildId guildId, Point.PointId pointId, CancellationToken token)
@@ -268,7 +270,20 @@ public sealed class PointCurveService(
             ? work(token)
             : queue.QueueBackgroundWorkItemAsync(work, token);
 
-    internal async Task<bool> RefreshAsync(RankedMapId mapId, Point.PointId pointId, CancellationToken token)
+    internal Task<bool> RefreshAsync(RankedMapId mapId, Point.PointId pointId, CancellationToken token)
+        => db.Database.CreateExecutionStrategy().ExecuteAsync(
+            (service: this, db, mapId, pointId),
+            static async (state, token) =>
+            {
+                await using var transaction = await state.db.Database.BeginTransactionAsync(token);
+                // Keep the benchmark read and publication together across score changes and member removals.
+                await RankedScoreUpdateRankPipeline.LockMapsAsync([state.mapId], state.db, token);
+                var changed = await state.service.RefreshLockedAsync(state.mapId, state.pointId, token);
+                await transaction.CommitAsync(token);
+                return changed;
+            }, token);
+
+    private async Task<bool> RefreshLockedAsync(RankedMapId mapId, Point.PointId pointId, CancellationToken token)
     {
         var context = await db.RankedMaps
             .Where(x => x.Id == mapId)

@@ -92,12 +92,18 @@ public partial class MapProposalServiceTests
             (await db.RankedScores.SingleAsync()).PlayerId.Should().Be(leader);
             (await db.MemberPointStats.AnyAsync(x => x.PlayerId == _applicant)).Should().BeFalse();
 
+            // The same worker can also cache the absence while the player is out of the guild.
+            await scores.ClearPlayerCacheAsync(_applicant);
+            (await scores.RecalculateAsync(accepted, null, CancellationToken.None))
+                .ImpactedContextsWithPoints.Should().NotContain(x => x.Id == _source);
+
             if (type == "Ban")
                 (await http.PostAsJsonAsync(ModerationUrl, new { type = "Unban", expectedEditedAt = _transitionAt }))
                     .StatusCode.Should().Be(HttpStatusCode.NoContent);
             AsPlayer(http, _applicant);
             (await http.PostAsync(MembersUrl, null)).StatusCode.Should().Be(HttpStatusCode.OK);
-            await scores.RecalculateAsync(accepted, _guild, CancellationToken.None);
+            (await scores.RecalculateAsync(accepted, _guild, CancellationToken.None))
+                .ImpactedContextsWithPoints.Should().ContainSingle(x => x.Id == _source);
             (await db.RankedScores.SingleAsync(x => x.ScoreId == accepted.Id)).Should()
                 .BeOfType<AcceptedRankedScore>().Which.IsSelected.Should().BeTrue();
             (await db.RankedScores.SingleAsync(x => x.ScoreId == refused.Id)).Should().BeOfType<RefusedRankedScore>();

@@ -25,7 +25,6 @@ public sealed class ScoreAddOrUpdatePipeline(
     HybridCache cache,
     PointCurveService pointCurves)
 {
-    private const string ContextWithPointsForPlayerCacheKeyPrefix = "ContextWithPointsForPlayer_";
     internal const string PlayerContextsCacheTag = "ScoringPlayerContexts";
 
     private static readonly HybridCacheEntryOptions _cacheEntryOptions = new()
@@ -105,8 +104,7 @@ public sealed class ScoreAddOrUpdatePipeline(
     public readonly record struct PipelineResult(Context[] ImpactedContextsWithPoints);
 
     public ValueTask ClearPlayerCacheAsync(PlayerId playerId, CancellationToken token = default)
-        => cache.RemoveAsync(
-            $"{ContextWithPointsForPlayerCacheKeyPrefix}{playerId}_{pointCurves.SettingsVersion}", token);
+        => cache.RemoveAsync(PlayerContextsCacheKey(playerId, pointCurves.SettingsVersion), token);
 
     /// <remarks>
     /// There is codebase assumption that all scores going in are stored and updated by default, don't change this behavior.
@@ -150,9 +148,15 @@ public sealed class ScoreAddOrUpdatePipeline(
             PointCurveService pointCurves, CancellationToken token)
     {
         var settingsVersion = pointCurves.SettingsVersion;
-        var (contextsWithPoints, rankedMapIds) = await GetScoreRankingTargetsAsync(
-            update.Score, guildId, settingsVersion, dbContext, scopeFactory, cache, token
-        );
+        var contextsWithPoints = await GetContextWithPointsForPlayerAsync(
+            update.Score.PlayerId, settingsVersion, cache, scopeFactory, token);
+
+        // Another worker may have cached the player's contexts before they joined a guild.
+        var targets = dbContext.RankedMaps.Where(x =>
+            (guildId == null || x.GuildId == guildId)
+            && x.Context.ContextMembers.Any(member => member.PlayerId == update.Score.PlayerId)
+            && x.MapVersions.Any(v => v.SongDifficultyId == update.Score.SongDifficultyId));
+        var rankedMapIds = await targets.Select(x => x.Id).ToArrayAsync(token);
 
         if (rankedMapIds.Length == 0)
         {
@@ -170,14 +174,32 @@ public sealed class ScoreAddOrUpdatePipeline(
                 token);
             await RankedScoreUpdateRankPipeline.LockMapsAsync(rankedMapIds, dbContext, token);
 
+            // A revision or removal can invalidate the initial targets while the scorer waits for locks.
+            var rankedMaps = await targets
+                .Where(x => ((IEnumerable<RankedMapId>)rankedMapIds).Contains(x.Id))
+                .Include(x => x.MapVersions)
+                .ThenInclude(x => x.SongDifficulty)
+                .ToArrayAsync(token);
+
             // A settings update may have invalidated the snapshot while we waited for the locks.
             var currentSettingsVersion = pointCurves.SettingsVersion;
             if (settingsVersion != currentSettingsVersion)
                 contextsWithPoints = await GetContextWithPointsForPlayerAsync(
                     update.Score.PlayerId, currentSettingsVersion, cache, scopeFactory, token);
 
+            if (rankedMaps.Any(map => !contextsWithPoints.Any(context => context.Id == map.ContextId)))
+            {
+                contextsWithPoints = await _getContextWithPointsForPlayerQuery(dbContext, update.Score.PlayerId)
+                    .ToArrayAsync(token);
+                await cache.SetAsync(PlayerContextsCacheKey(update.Score.PlayerId, currentSettingsVersion),
+                    contextsWithPoints, _cacheEntryOptions, _cacheTags, token);
+            }
+
+            if (guildId.HasValue)
+                contextsWithPoints = contextsWithPoints.Where(x => x.GuildId == guildId).ToArray();
+
             var rankingContext = await PrepareScoreRankingContextAsync(
-                update, rankedMapIds, contextsWithPoints, dbContext, token);
+                update.Score.PlayerId, rankedMaps, contextsWithPoints, dbContext, update.PreviousScore, token);
 
             var rankedScores = await RankAndSaveScoresAsync(rankingContext, dbContext, token);
             await RankedScoreUpdateRankPipeline.UpdateLockedMapRanksAsync(
@@ -205,33 +227,6 @@ public sealed class ScoreAddOrUpdatePipeline(
         foreach (var group in rankedScores.GroupBy(x => (x.RankedMapId, x.PointId)))
             if (ShouldRefreshCurve(rankingContext, group.Key, group, refreshCurveBenchmarks))
                 await pointCurves.QueueRefreshAsync(group.Key.RankedMapId, group.Key.PointId, token);
-    }
-
-    private static async Task<(Context[] ContextsWithPoints, RankedMapId[] RankedMapIds)> GetScoreRankingTargetsAsync(
-        AbstractScore score, GuildId? guildId, long settingsVersion, ServerDbContext dbContext,
-        IServiceScopeFactory scopeFactory,
-        HybridCache cache, CancellationToken token)
-    {
-        var contextsWithPoints = await GetContextWithPointsForPlayerAsync(
-            score.PlayerId, settingsVersion, cache, scopeFactory, token);
-
-        if (guildId.HasValue)
-            contextsWithPoints = contextsWithPoints.Where(x => x.GuildId == guildId).ToArray();
-        if (contextsWithPoints.Length == 0)
-            return (contextsWithPoints, []);
-
-        var contextIds = contextsWithPoints
-            .Select(x => x.Id)
-            .ToArray();
-
-        var rankedMapIds = await dbContext.RankedMaps
-            .Where(x =>
-                ((IEnumerable<ContextId>)contextIds).Contains(x.ContextId)
-                && x.MapVersions.Any(v => v.SongDifficultyId == score.SongDifficultyId))
-            .Select(x => x.Id)
-            .ToArrayAsync(token);
-
-        return (contextsWithPoints, rankedMapIds);
     }
 
     /// <summary>Recalculates a player's ranked scores for one map and point type.</summary>
@@ -454,24 +449,6 @@ public sealed class ScoreAddOrUpdatePipeline(
         await dbContext.SaveChangesAsync(token);
 
         return new ScoreUpdate(score, oldScore);
-    }
-
-    private static async Task<ScoreRankingContext> PrepareScoreRankingContextAsync(
-        ScoreUpdate update, RankedMapId[] rankedMapIds, Context[] contextsWithPoints,
-        ServerDbContext dbContext, CancellationToken token)
-    {
-        // A revision or membership removal can invalidate the cached targets while the scorer waits for locks.
-        var rankedMaps = await dbContext.RankedMaps
-            .Include(x => x.MapVersions)
-            .ThenInclude(x => x.SongDifficulty)
-            .Where(x =>
-                ((IEnumerable<RankedMapId>)rankedMapIds).Contains(x.Id)
-                && x.Context.ContextMembers.Any(member => member.PlayerId == update.Score.PlayerId)
-                && x.MapVersions.Any(v => v.SongDifficultyId == update.Score.SongDifficultyId))
-            .ToArrayAsync(token);
-
-        return await PrepareScoreRankingContextAsync(
-            update.Score.PlayerId, rankedMaps, contextsWithPoints, dbContext, update.PreviousScore, token);
     }
 
     private static async Task<ScoreRankingContext> PrepareScoreRankingContextAsync(
@@ -847,10 +824,13 @@ public sealed class ScoreAddOrUpdatePipeline(
     }
 
     // Versioned keys keep late cache fills isolated from current settings.
+    private static string PlayerContextsCacheKey(PlayerId playerId, long settingsVersion)
+        => $"ContextWithPointsForPlayer_{playerId}_{settingsVersion}";
+
     private static ValueTask<Context[]> GetContextWithPointsForPlayerAsync(
         PlayerId playerId, long settingsVersion, HybridCache cache, IServiceScopeFactory scopeFactory,
         CancellationToken token)
-        => cache.GetOrCreateAsync($"{ContextWithPointsForPlayerCacheKeyPrefix}{playerId}_{settingsVersion}",
+        => cache.GetOrCreateAsync(PlayerContextsCacheKey(playerId, settingsVersion),
             (scopeFactory, playerId),
             async static (state, cancellationToken) =>
             {
