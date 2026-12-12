@@ -190,23 +190,24 @@ public class BeatLeaderApi(HttpClient httpClient)
     /// Asynchronously retrieves a player's profile with detailed statistics from BeatLeader.
     /// </summary>
     /// <param name="playerId">The BeatLeader ID of the player to retrieve.</param>
-    /// <remarks>
-    /// The result will be:
-    /// - Success with player data for a found player
-    /// - Success with null when the player doesn't exist (HTTP 404)
-    /// - Failure with an error message for other HTTP errors
-    /// </remarks>
-    public async Task<Result<PlayerResponseFullWithStats?>> GetPlayerProfileWithStatsAsync(BeatLeaderId playerId)
-        => await httpClient.GetAsync($"player/{playerId}?stats=true") switch
+    /// <param name="token">Cancels the profile download.</param>
+    /// <returns>Null for a missing profile, or a failure if the profile could not be retrieved.</returns>
+    public async Task<Result<PlayerResponseFullWithStats?>> GetPlayerProfileWithStatsAsync(
+        BeatLeaderId playerId, CancellationToken token = default)
+    {
+        var result = await Try(async () =>
         {
-            { StatusCode: HttpStatusCode.NotFound } => Success<PlayerResponseFullWithStats?>(null),
-            { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                => Failure<PlayerResponseFullWithStats?>(
-                    $"Failed to retrieve player profile with stats of player {playerId}: {statusCode} {reasonPhrase}"
-                ),
-            var response => await Try(() => response.Content
-                .ReadFromJsonAsync<PlayerResponseFullWithStats>(_jsonOptions))
-        };
+            using var response = await httpClient.GetAsync($"player/{playerId}?stats=true", token);
+            return response.StatusCode == HttpStatusCode.NotFound
+                ? null
+                : await response.EnsureSuccessStatusCode().Content
+                      .ReadFromJsonAsync<PlayerResponseFullWithStats>(_jsonOptions, token)
+                  ?? throw new JsonException("Expected a BeatLeader player profile.");
+        }, exception => $"Failed to retrieve player profile with stats of player {playerId}: {exception.Message}");
+
+        token.ThrowIfCancellationRequested();
+        return result;
+    }
 
     public Task<Result<ScoreStatistics?>> GetScoreStatisticsAsync(BeatLeaderScoreId scoreId)
         => GetScoreStatisticsAsync(scoreId, CancellationToken.None);

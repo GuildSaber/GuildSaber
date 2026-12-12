@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
+using GuildSaber.Api.Features.Guilds.Members;
 using GuildSaber.Api.Shared;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
@@ -44,6 +45,15 @@ public class GuildEndpoints : IEndpoints
             .WithName(GetGuildName)
             .WithSummary("Get a guild")
             .WithDescription("Get a specific guild by its Id.");
+
+        group.MapPut("/{guildId}/admission", SetGuildAdmissionAsync)
+            .WithName("SetGuildAdmission")
+            .WithSummary("Update the guild's admission rules.")
+            .WithDescription("Only future joins and applications use these rules. Existing members and pending " +
+                             "applications are unchanged. Returns 409 if the original settings have changed.")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithNoStore()
+            .RequireGuildPermission(EPermission.GuildLeader);
 
         group.MapGet("/{guildId}/extended", GetGuildExtendedAsync)
             .WithName("GetGuildExtended")
@@ -92,6 +102,26 @@ public class GuildEndpoints : IEndpoints
             .WithDescription("Resolve a guild's ID from its linked Discord guild ID.");
     }
 
+    private static async Task<Results<NoContent, NotFound, ValidationProblem, ProblemHttpResult>>
+        SetGuildAdmissionAsync(
+            GuildId guildId, SetGuildAdmission request, ServerDbContext dbContext, CancellationToken token)
+    {
+        var errors = request.Requirements.GetValidationErrors().ToArray();
+        if (errors.Length > 0) return TypedResults.ValidationProblem(errors);
+
+        var expected = request.Expected.Map();
+        var requirements = request.Requirements.Map();
+        var guild = dbContext.Guilds.Where(x => x.Id == guildId);
+        if (await guild.Where(x => x.Requirements == expected)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Requirements, requirements), token) == 1)
+            return TypedResults.NoContent();
+
+        return await guild.AnyAsync(token)
+            ? TypedResults.Problem(detail: "Admission rules changed. Reopen admission settings before editing again.",
+                statusCode: StatusCodes.Status409Conflict)
+            : TypedResults.NotFound();
+    }
+
     private static async Task<Results<NotFound, Results<NoContent, ProblemHttpResult>>> UploadGuildLogoAsync(
         GuildId guildId, IFormFile file, ServerDbContext dbContext, GuildStorage storage, CancellationToken token)
         => await dbContext.Guilds.AnyAsync(x => x.Id == guildId, token) switch
@@ -128,9 +158,9 @@ public class GuildEndpoints : IEndpoints
         ServerDbContext dbContext,
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, 100)] int pageSize = 10,
-        string? search = null,
+        [RegularExpression(@"[^\x00]*")] string? search = null,
         EGuildSorter sortBy = EGuildSorter.Popularity,
-        EOrder order = EOrder.Desc)
+        EOrder order = EOrder.Desc, CancellationToken token = default)
     {
         var query = dbContext.Guilds.AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
@@ -139,7 +169,7 @@ public class GuildEndpoints : IEndpoints
         return TypedResults.Ok(await query
             .ApplySortOrder(sortBy, order)
             .Select(GuildMappers.MapGuildExpression)
-            .ToPagedListAsync(page, pageSize));
+            .ToPagedListAsync(page, pageSize, token));
     }
 
     /// <inheritdoc cref="GuildService.CreateGuildAsync" />
@@ -286,7 +316,8 @@ public class GuildEndpoints : IEndpoints
             {
                 if (!claims.IsManager())
                     return TypedResults.BadRequest(
-                        $"Discord Guild ID {newDiscordGuildId} is already assigned to another guild (ID: {otherGuild.Id})." +
+                        $"Discord Guild ID {newDiscordGuildId} is already assigned to another guild (ID: {otherGuild.Id})."
+                        +
                         $"Only managers can reassign Discord Guild IDs."
                     );
 
@@ -317,11 +348,14 @@ public static class GuildExtensions
         EGuildSorter.Name => query.OrderBy(order, guild => guild.Info.Name)
             .ThenBy(order, guild => guild.Id),
         EGuildSorter.Popularity => query.OrderBy(order, x => x.Status)
-            .ThenBy(order, guild => guild.RankedScores.Count / Math.Max(1, guild.Members.Count))
+            .ThenBy(order,
+                guild => guild.RankedScores.Count / Math.Max(1,
+                    guild.Members.Count(member => MemberService.ActiveMember.Invoke(member))))
             .ThenBy(order, guild => guild.Id),
         EGuildSorter.CreationDate => query.OrderBy(order, guild => guild.Info.CreatedAt)
             .ThenBy(order, guild => guild.Id),
-        EGuildSorter.MemberCount => query.OrderBy(order, guild => guild.Members.Count)
+        EGuildSorter.MemberCount => query.OrderBy(order,
+                guild => guild.Members.Count(member => MemberService.ActiveMember.Invoke(member)))
             .ThenBy(order, guild => guild.Id),
         EGuildSorter.MapCount => query.OrderBy(order, guild => guild.RankedMaps.Count)
             .ThenBy(order, guild => guild.Id),

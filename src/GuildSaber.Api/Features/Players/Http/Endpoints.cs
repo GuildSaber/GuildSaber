@@ -40,12 +40,14 @@ public class PlayerEndpoints : IEndpoints
             .WithName("GetPlayerExtended")
             .WithSummary("Get a player with extended information")
             .WithDescription("Get a specific player with extended information by their Id."
-                             + " Which includes additional fields like guilds and permissions.");
+                             + " Which includes additional fields like guilds and permissions.")
+            .WithOptionalAuthentication();
 
         group.MapGet("/@me/extended", GetPlayerExtendedAtMeAsync)
             .WithName("GetPlayerExtendedAtMe")
             .WithSummary("Get current player with extended information")
             .WithDescription("Get the current player information alongside their guilds and permissions.")
+            .WithNoStore()
             .RequireAuthorization();
 
         group.MapDelete("/{playerId}", DeletePlayerAsync)
@@ -80,19 +82,19 @@ public class PlayerEndpoints : IEndpoints
         => await GetPlayerAsync(principal.GetPlayerId()!.Value, dbContext);
 
     private static async Task<Results<Ok<PlayerExtended>, NotFound>> GetPlayerExtendedAsync(
-        PlayerId playerId, ServerDbContext dbContext)
+        PlayerId playerId, ClaimsPrincipal principal, ServerDbContext dbContext, CancellationToken token)
         => await dbContext.Players
                 .Where(x => x.Id == playerId)
-                .Select(PlayerMappers.MapPlayerExtendedExpression)
-                .FirstOrDefaultAsync() switch
+                .Select(PlayerMappers.MapPlayerExtendedExpression(principal.GetPlayerId()))
+                .FirstOrDefaultAsync(token) switch
             {
                 null => TypedResults.NotFound(),
                 { } playerExtended => TypedResults.Ok(playerExtended)
             };
 
     private static async Task<Results<Ok<PlayerExtended>, NotFound>> GetPlayerExtendedAtMeAsync(
-        ClaimsPrincipal claimsPrincipal, ServerDbContext dbContext)
-        => await GetPlayerExtendedAsync(claimsPrincipal.GetPlayerId()!.Value, dbContext);
+        ClaimsPrincipal principal, ServerDbContext dbContext, CancellationToken token)
+        => await GetPlayerExtendedAsync(principal.GetPlayerId()!.Value, principal, dbContext, token);
 
     private static async Task<Ok<PagedList<Player>>> GetPlayersAsync(
         ServerDbContext dbContext,

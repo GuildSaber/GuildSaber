@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -5,7 +6,7 @@ namespace GuildSaber.Api.Transformers;
 
 public static class OpenApiTagsExtensions
 {
-    private static readonly Dictionary<string, string> _tagDescriptions = new();
+    private static readonly ConcurrentDictionary<string, string> _tagDescriptions = new();
 
     internal sealed class TagInfoDocumentTransformer : IOpenApiDocumentTransformer
     {

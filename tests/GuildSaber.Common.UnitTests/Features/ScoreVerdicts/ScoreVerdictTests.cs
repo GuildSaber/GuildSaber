@@ -19,6 +19,7 @@ using GuildSaber.Common.Services.ScoreSaber.Models.StrongTypes;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Common.UnitTests.Features.PointCurves;
 using GuildSaber.Database.Models.Server.Guilds;
+using GuildSaber.Database.Models.Server.Guilds.Members;
 using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.Guilds.ScoreVerdicts;
 using GuildSaber.Database.Models.Server.RankedScores;
@@ -78,6 +79,31 @@ public sealed class ScoreVerdictTests
                 Content = JsonContent.Create(request.RequestUri!.AbsolutePath.EndsWith("/600") ? 1 : 2)
             });
         }
+    }
+
+    [Test]
+    public async Task Verdicts_ShouldRequireAdmissionForNewDecisionsAndKeepExistingDecisions()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var guildId = new GuildId(2);
+        var original = await database.AddScoreAsync(1, 600);
+        var another = await database.AddScoreAsync(2, 700);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        var verdicts = new ScoreVerdictService(db, TimeProvider.System, new BackgroundTaskQueue(10),
+            services.GetRequiredService<IServiceScopeFactory>());
+
+        (await verdicts.SetAsync(guildId, original.Id, ScoreVerdictDecision.Accepted, false, CancellationToken.None))
+            .Value.Should().Be(ScoreVerdictService.WriteOutcome.Created);
+
+        foreach (var state in new[] { Member.EJoinState.Requested, Member.EJoinState.Refused })
+        {
+            await db.Members.ExecuteUpdateAsync(x => x.SetProperty(m => m.JoinState, state));
+            (await verdicts.SetAsync(guildId, another.Id, ScoreVerdictDecision.Refused, false, CancellationToken.None))
+                .Error.Should().Be(ScoreVerdictService.WriteError.ScoreNotRankedInGuild);
+        }
+
+        (await db.GuildScoreVerdicts.SingleAsync()).Decision.Should().Be(ScoreVerdictDecision.Accepted);
     }
 
     [Test]

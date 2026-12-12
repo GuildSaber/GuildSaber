@@ -166,6 +166,8 @@ public sealed class ScoreAddOrUpdatePipeline(
 
         try
         {
+            await RankedScoreUpdateRankPipeline.LockPlayerAsync(update.Score.PlayerId, dbContext, exclusive: false,
+                token);
             await RankedScoreUpdateRankPipeline.LockMapsAsync(rankedMapIds, dbContext, token);
 
             // A settings update may have invalidated the snapshot while we waited for the locks.
@@ -245,6 +247,8 @@ public sealed class ScoreAddOrUpdatePipeline(
 
                 try
                 {
+                    await RankedScoreUpdateRankPipeline.LockPlayerAsync(state.playerId, state.dbContext,
+                        exclusive: false, token);
                     await RankedScoreUpdateRankPipeline.LockMapsAsync([state.mapId], state.dbContext, token);
 
                     var passChanged = await RecalculateLockedMapScoresAsync(
@@ -456,13 +460,13 @@ public sealed class ScoreAddOrUpdatePipeline(
         ScoreUpdate update, RankedMapId[] rankedMapIds, Context[] contextsWithPoints,
         ServerDbContext dbContext, CancellationToken token)
     {
-        /* As a revision can change versions or requirements while we wait, we only fetched the IDs before acquiring the map locks.
-         * Therefore we only then now load the maps to avoid applying scoring with outdated data. */
+        // A revision or membership removal can invalidate the cached targets while the scorer waits for locks.
         var rankedMaps = await dbContext.RankedMaps
             .Include(x => x.MapVersions)
             .ThenInclude(x => x.SongDifficulty)
             .Where(x =>
                 ((IEnumerable<RankedMapId>)rankedMapIds).Contains(x.Id)
+                && x.Context.ContextMembers.Any(member => member.PlayerId == update.Score.PlayerId)
                 && x.MapVersions.Any(v => v.SongDifficultyId == update.Score.SongDifficultyId))
             .ToArrayAsync(token);
 

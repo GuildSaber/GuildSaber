@@ -60,6 +60,22 @@ public static class RankedScoreUpdateRankPipeline
                 }, token);
     }
 
+    /// <summary>Exclude a membership removal while scoring, including a player's first score on a map.</summary>
+    /// <remarks>
+    /// Take this lock before any map locks. Scorers share it. Removal needs exclusive access to discover every
+    /// affected map. PostgreSQL's two-integer keys are separate from the bigint keys used for map locks.
+    /// </remarks>
+    internal static Task LockPlayerAsync(
+        PlayerId playerId, ServerDbContext dbContext, bool exclusive, CancellationToken token)
+    {
+        if (dbContext.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Player score locks require an active transaction.");
+
+        return exclusive
+            ? dbContext.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(0, {playerId.Value})", token)
+            : dbContext.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock_shared(0, {playerId.Value})", token);
+    }
+
     /// <summary>Serializes score reads and writes per map across workers and API instances.</summary>
     /// <remarks>Acquire every affected map in the same order, before reading candidate scores.</remarks>
     internal static async Task LockMapsAsync(

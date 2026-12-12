@@ -7,6 +7,7 @@ public static class GuildMembersInstaller
 {
     public static IServiceCollection AddGuildMembersFeature(this IServiceCollection services) => services
         .AddScoped<MemberService>()
+        .AddScoped<MemberRemovalPipeline>()
         .AddScoped<MemberAchievementProgressService>()
         .AddTransient<MemberPointStatsPipeline>()
         .AddTransient<MemberAchievementStatsPipeline>()

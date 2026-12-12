@@ -59,6 +59,11 @@ public sealed class MemberPointStatsPipeline(ServerDbContext dbContext, ILogger<
               SELECT c.category_id, COALESCE(t.pass_count, 0) AS pass_count, COALESCE(t.points, 0)::real AS points
               FROM categories c
               LEFT JOIN totals t ON t.category_id IS NOT DISTINCT FROM c.category_id
+              WHERE EXISTS (
+                  SELECT 1 FROM "{{nameof(ServerDbContext.ContextMembers)}}"
+                  WHERE "{{nameof(ContextMember.GuildId)}}" = {0} AND "{{nameof(ContextMember.ContextId)}}" = {1}
+                      AND "{{nameof(ContextMember.PlayerId)}}" = {2}
+              )
           ) AS src
           ON stat."{{nameof(MemberPointStat.GuildId)}}" = {0} AND stat."{{nameof(MemberPointStat.ContextId)}}" = {1}
               AND stat."{{nameof(MemberPointStat.PlayerId)}}" = {2} AND stat."{{nameof(MemberPointStat.PointId)}}" = {3}

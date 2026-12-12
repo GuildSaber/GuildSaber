@@ -117,6 +117,7 @@ public static class GuildMappers
         MaxRank = self.MaxRank,
         MinPP = self.MinPP,
         MaxPP = self.MaxPP,
+        MinPlayCount = self.MinPlayCount,
         AccountAgeUnix = self.AccountAgeUnix
     };
 

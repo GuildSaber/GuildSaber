@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using GuildSaber.Api.Features.Guilds.Members;
 using GuildSaber.Database.Contexts.Server;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,7 @@ public class GuildPermissionClaimTransformer(IServiceScopeFactory scopeFactory, 
         _getMemberPermissionsByPlayerIdQuery = EF.CompileAsyncQuery((ServerDbContext dbContext, PlayerId playerId) =>
             dbContext.Members
                 .Where(m => m.PlayerId == playerId)
+                .Where(MemberService.ActiveMember)
                 .Select(m => new PlayerGuildPermissions(m.GuildId, m.Permissions)));
 
     private static readonly Func<ServerDbContext, PlayerId, Task<bool>> _isPlayerManagerQuery
@@ -56,8 +58,10 @@ public class GuildPermissionClaimTransformer(IServiceScopeFactory scopeFactory, 
         return principal;
     }
 
+    internal static string CacheKey(PlayerId playerId) => $"PlayerGuildPermissions_{playerId}";
+
     private ValueTask<PlayerGuildPermissions[]> GetMemberPermissionsByPlayerId(PlayerId playerId)
-        => cache.GetOrCreateAsync($"PlayerGuildPermissions_{playerId}", (scopeFactory, playerId),
+        => cache.GetOrCreateAsync(CacheKey(playerId), (scopeFactory, playerId),
             async static (state, token) =>
             {
                 await using var scope = state.scopeFactory.CreateAsyncScope();

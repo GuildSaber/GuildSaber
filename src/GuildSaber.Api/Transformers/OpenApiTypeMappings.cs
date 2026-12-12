@@ -12,6 +12,8 @@ public static class OpenApiTypeMappings
     {
         OpenApiTypeTransformer.MapType<GuildId>(new OpenApiSchema
             { Type = JsonSchemaType.Integer, Format = "int32" });
+        OpenApiTypeTransformer.MapType<GuildApplicationId>(new OpenApiSchema
+            { Type = JsonSchemaType.String, Format = "uuid" });
         OpenApiTypeTransformer.MapType<ContextId>(new OpenApiSchema
             { Type = JsonSchemaType.Integer, Format = "int32" });
         OpenApiTypeTransformer.MapType<PlayerId>(new OpenApiSchema
@@ -69,6 +71,8 @@ public static class OpenApiTypeMappings
         OpenApiTypeTransformer.MapType<MapRequestThreadId>(new OpenApiSchema
             { Type = JsonSchemaType.String, Examples = ["123456789"] });
         OpenApiTypeTransformer.MapType<MapProposalId>(new OpenApiSchema
+            { Type = JsonSchemaType.String, Examples = ["123456789"] });
+        OpenApiTypeTransformer.MapType<NotificationId>(new OpenApiSchema
             { Type = JsonSchemaType.String, Examples = ["123456789"] });
 
         OpenApiTypeTransformer.MapType<BeatSaverKey>(new OpenApiSchema

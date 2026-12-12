@@ -1,3 +1,4 @@
+using GuildSaber.Api.Features.Guilds.Members;
 using GuildSaber.Api.Features.Guilds.ScoreVerdicts;
 using GuildSaber.Common.Services.LegacyGuildSaber;
 using GuildSaber.Database.Contexts.Server;
@@ -17,7 +18,7 @@ public class LegacyGuildSaberScoreVerdictImportPipeline(
 
     public async Task ExecuteAsync(GuildId? guildId, PlayerId? playerId, CancellationToken token)
     {
-        var members = dbContext.Members.AsQueryable();
+        var members = dbContext.Members.Where(MemberService.ActiveMember);
         if (guildId.HasValue)
             members = members.Where(x => x.GuildId == guildId);
         if (playerId.HasValue)

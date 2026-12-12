@@ -29,8 +29,14 @@ public static class AuthorizationExtensions
         public RouteHandlerBuilder RequireManager() => builder
             .RequireAuthorization(AuthConstants.ManagerPolicy);
 
-        public RouteHandlerBuilder RequireGuildPermission(EPermission requiredPermission) => builder
-            .RequireAuthorization($"{GuildPermissionPolicyPrefix}{requiredPermission}");
+        public RouteHandlerBuilder RequireGuildPermission(EPermission requiredPermission, bool allowManager = true)
+            => allowManager
+                ? builder.RequireAuthorization($"{GuildPermissionPolicyPrefix}{requiredPermission}")
+                : builder.RequireAuthorization(policy =>
+                {
+                    policy.Requirements.Add(new GuildPermissionRequirement(requiredPermission, AllowManager: false));
+                    policy.AuthenticationSchemes = _authenticationSchemes;
+                });
 
         public RouteHandlerBuilder RequireAnyGuildPermission(EPermission permissions) => builder
             .RequireAuthorization(policy =>

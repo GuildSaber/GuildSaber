@@ -8,7 +8,11 @@ public static class PagedListExtensions
         this IQueryable<T> query, int page, int pageSize, CancellationToken token = default)
     {
         var totalCount = await query.CountAsync(token);
-        var data = await query.Skip((page - 1) * pageSize).Take(pageSize).ToArrayAsync(token);
+        var offset = (page - 1L) * pageSize;
+        if (offset >= totalCount)
+            return new PagedList<T>([], page, pageSize, totalCount);
+
+        var data = await query.Skip((int)offset).Take(pageSize).ToArrayAsync(token);
 
         return new PagedList<T>(data, page, pageSize, totalCount);
     }

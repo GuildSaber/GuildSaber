@@ -54,7 +54,7 @@ public class GuildPermissionHandler(
                 => Task.CompletedTask,
             { User: var user } => user switch
             {
-                _ when user.IsInRole(AuthConstants.ManagerRole)
+                _ when requirement.AllowManager && user.IsInRole(AuthConstants.ManagerRole)
                     => Succeed(context, requirement),
                 _ when FindGuildIdInHttpContextAccessor(httpContextAccessor) is { } guildId
                     => CheckGuildPermissionFromClaims(user, guildId, requirement, context),

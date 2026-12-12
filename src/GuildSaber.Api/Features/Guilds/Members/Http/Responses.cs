@@ -2,6 +2,31 @@ namespace GuildSaber.Api.Features.Guilds.Members.Http;
 
 public static class MemberResponses
 {
+    public sealed record GuildApplication(
+        GuildApplicationId Id,
+        GuildId GuildId,
+        PlayerId PlayerId,
+        string PlayerName,
+        string? Introduction,
+        DateTimeOffset SubmittedAt);
+
+    public sealed record ModerationEntry(
+        PlayerId PlayerId,
+        string PlayerName,
+        PlayerId ModeratorId,
+        string ModeratorName,
+        EModerationAction Action,
+        DateTimeOffset CreatedAt,
+        string? Reason);
+
+    public enum EModerationAction : byte
+    {
+        Kick = 1,
+        Ban = 2,
+        BanApplicant = 3,
+        Unban = 4
+    }
+
     public record Member(
         PlayerId PlayerId,
         GuildId GuildId,
@@ -9,7 +34,9 @@ public static class MemberResponses
         DateTimeOffset EditedAt,
         EPermission Permissions,
         EJoinState JoinState,
-        int Priority
+        int Priority,
+        string? GuildName = null,
+        string? PlayerName = null
     );
 
     public enum EJoinState

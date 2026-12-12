@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using GuildSaber.Api.Features.Guilds.Members;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Api.Features.Hardware.Http;
 using GuildSaber.Database.Models.Server.Players;
@@ -11,36 +12,18 @@ public static class PlayerMappers
 {
     private static Func<Player, PlayerResponses.Player>? _mapPlayerImpl;
 
-    public static Expression<Func<Player, PlayerResponses.PlayerExtended>> MapPlayerExtendedExpression
-        => self => new PlayerResponses.PlayerExtended(new PlayerResponses.Player(
-                self.Id,
-                new PlayerResponses.PlayerInfo(
-                    self.Info.Username,
-                    self.Info.AvatarUrl,
-                    self.Info.Country,
-                    self.Info.CreatedAt
-                ),
-                new PlayerResponses.PlayerLinkedAccounts(
-                    self.LinkedAccounts.SteamId,
-                    self.LinkedAccounts.MetaPCId,
-                    self.LinkedAccounts.BLNativeId,
-                    self.LinkedAccounts.ScoreSaberId,
-                    self.LinkedAccounts.DiscordId
-                ),
-                new PlayerResponses.PlayerSubscriptionInfo(
-                    self.SubscriptionInfo.Tier.Map()
-                ),
-                self.Hmd.Map(),
-                self.Platform.ToString(),
-                self.IsManager),
-            self.Members.Select(x => new MemberResponses.Member(
+    public static Expression<Func<Player, PlayerResponses.PlayerExtended>> MapPlayerExtendedExpression(PlayerId? viewer)
+        => self => new PlayerResponses.PlayerExtended(self.Map(), self.Members
+            .Where(x => x.PlayerId == viewer || MemberService.ActiveMember.Invoke(x))
+            .Select(x => new MemberResponses.Member(
                 x.PlayerId,
                 x.GuildId,
                 x.CreatedAt,
                 x.EditedAt,
                 x.Permissions.Map(),
                 x.JoinState.Map(),
-                x.Priority
+                x.Priority,
+                x.Guild.Info.Name
             )).ToArray());
 
     public static Expression<Func<Player, PlayerResponses.Player>> MapPlayerExpression()

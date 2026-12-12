@@ -1,4 +1,5 @@
 using CSharpFunctionalExtensions;
+using GuildSaber.Api.Features.Guilds.Members;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Queuing;
@@ -86,6 +87,7 @@ public sealed class ScoreVerdictService(
         else
         {
             var members = dbContext.Members
+                .Where(MemberService.ActiveMember)
                 .Where(x => x.GuildId == guildId)
                 .Select(x => x.PlayerId);
             var rankedDifficulties = dbContext.RankedMaps

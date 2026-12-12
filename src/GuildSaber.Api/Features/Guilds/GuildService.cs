@@ -103,7 +103,7 @@ public class GuildService(ServerDbContext dbContext, TimeProvider timeProvider, 
         var nameResult = Name_5_50.TryCreate(info.Name);
         var descriptionResult = Description.TryCreate(info.Description);
 
-        List<KeyValuePair<string, string[]>> validationErrors = [];
+        List<KeyValuePair<string, string[]>> validationErrors = [.. requirements.GetValidationErrors()];
         if (!nameResult.TryGetValue(out _))
             validationErrors.Add(new KeyValuePair<string, string[]>(
                 nameof(GuildResponses.GuildInfo.Name), [nameResult.Error]));
@@ -188,7 +188,8 @@ public class GuildService(ServerDbContext dbContext, TimeProvider timeProvider, 
     /// (Leading a guild either implies creation, or heavy involvement, which would be similar to owning it)
     /// </remarks>
     private async Task<int> GetUserCreatedGuildCountAsync(PlayerId playerId)
-        => await dbContext.Members.CountAsync(x => x.PlayerId == playerId && x.Permissions == EPermission.GuildLeader);
+        => await dbContext.Members.CountAsync(x => x.PlayerId == playerId &&
+                                                   (x.Permissions & EPermission.GuildLeader) != 0);
 
     /// <summary>
     /// Validates if a player meets guild creation requirements based on their subscription tier
