@@ -58,7 +58,7 @@ public partial class UserModuleSlash
 
         await ShowRankingCategoriesAsync(contextId, page);
         await FollowupAsync(deleted
-                ? "Category and its associated achievements deleted."
+                ? "Category deleted."
                 : "This category has already been deleted.",
             ephemeral: true);
     }
@@ -69,7 +69,7 @@ public partial class UserModuleSlash
         var guildId = await GetGuildIdAsync();
         var result = await Client.Value.Categories.DeleteWithConflictAsync(contextId, categoryId);
         if (result.TryGetValue(out var deleted) && deleted)
-            await Cache.InvalidateCategoriesAsync(guildId, contextId, categoryId);
+            await Cache.InvalidateCategoriesAsync(guildId, Client.Value, categoryId);
         return result;
     }
 }
@@ -80,8 +80,8 @@ file static class RankingCategoryDeletionView
         => new ComponentBuilderV2().WithContainer(container => container.WithAccentColor(Color.Red)
             .WithTextDisplay($"### Delete category?\n**{Format.Sanitize(category.Info.Name)}** · " +
                              $"Category **#{category.Id}**\n\n" +
-                             "This permanently deletes the category and its associated achievements in this context. Ranked-map category associations and category-specific " +
-                             "member stats are removed as well.")
+                             "This removes the category, its ranked-map associations and category-specific member " +
+                             "stats, including any synced copy. Achievements that use the category block deletion.")
             .WithActionRow(row => row
                 .WithButton("Cancel", $"ranking_category:{contextId},{category.Id}", ButtonStyle.Secondary)
                 .WithButton("Delete category", $"ranking_category_delete_confirm:{contextId},{category.Id},{page}",

@@ -5,6 +5,7 @@ using Discord.Interactions;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Api.Features.Players.Http;
 using GuildSaber.Common.Helpers;
+using GuildSaber.DiscordBot.Core.Extensions;
 using static GuildSaber.Api.Features.MapRequests.Http.MapProposalRequests;
 using static GuildSaber.Api.Features.MapRequests.Http.MapRequestResponses;
 using static GuildSaber.DiscordBot.Commands.Users.UserModuleSlash;
@@ -150,7 +151,8 @@ public partial class UserModuleSlash
             await ModifyOriginalResponseAsync(x => x.Components = new ComponentBuilderV2()
                 .WithContainer(container => container.WithAccentColor(Color.Orange)
                     .WithTextDisplay("### This difficulty already appears elsewhere\n" +
-                                     "Check these existing requests or ranked maps before submitting a separate ranking:\n" +
+                                     "Check these existing requests or ranked maps before submitting a separate ranking:\n"
+                                     +
                                      string.Join("\n", (error.Duplicates ?? []).Select(match =>
                                          $"Thread #{match.ThreadId}" + (match.RankedMapId is { } mapId
                                              ? $" · ranked map #{mapId}"
@@ -224,7 +226,7 @@ internal static class RankingProposalActions
     {
         var community = proposal.Votes.OfType<Vote.Community>();
         var rankingTeam = proposal.Votes.OfType<Vote.RankingTeam>();
-        var permission = viewer?.Members.FirstOrDefault(x => x.GuildId == guildId)?.Permissions
+        var permission = viewer?.ActiveMember(guildId)?.Permissions
                          ?? MemberResponses.EPermission.None;
         var leader = viewer?.Player.IsManager is true || permission.HasFlag(MemberResponses.EPermission.GuildLeader);
         var reviewer = leader || permission.HasFlag(MemberResponses.EPermission.RankingTeam);
@@ -365,7 +367,8 @@ internal static class RankingProposalActions
                 ERankingProposalAction.ForceSubmit => "Submit a separate ranking anyway?",
                 ERankingProposalAction.Submit => "Publish this proposal?",
                 _ => throw new ArgumentOutOfRangeException(nameof(action))
-            }}\n**Proposal #{proposal.Id}** · {proposal.GetPreviewDefinition().MapVersions.First().Song.Info.BeatSaverName}\n" +
+            }}\n**Proposal #{proposal.Id}** · {proposal.GetPreviewDefinition().MapVersions.First().Song.Info.BeatSaverName}\n"
+                             +
                              action switch
                              {
                                  ERankingProposalAction.Accept when proposal.Change is ProposalChange.Unrank =>

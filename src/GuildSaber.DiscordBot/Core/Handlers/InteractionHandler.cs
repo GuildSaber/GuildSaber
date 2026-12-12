@@ -50,6 +50,7 @@ public class InteractionHandler(
         commands.AddTypeReader<ContextId>(new ContextIdTypeReader());
         commands.AddTypeReader<ScoreId>(new ScoreIdTypeReader());
         commands.AddTypeReader<CategoryId>(new CategoryIdTypeReader());
+        commands.AddTypeReader<GuildApplicationId>(new GuildApplicationIdTypeReader());
         commands.AddTypeReader<MapRequestThreadId>(new MapRequestThreadIdTypeReader());
         commands.AddTypeReader<MapProposalId>(new MapProposalIdTypeReader());
         commands.AddComponentTypeConverter<ContextId>(new ContextIdComponentTypeConverter());

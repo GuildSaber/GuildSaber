@@ -75,7 +75,7 @@ public partial class UserModuleSlash
             return;
         }
 
-        await Cache.InvalidateCategoriesAsync(category.GuildId, contextId, category.Id);
+        await Cache.InvalidateCategoriesAsync(category.GuildId, Client.Value, category.Id);
         await ShowRankingCategoryAsync(contextId, category.Id);
         await FollowupAsync(categoryId is null ? "Category created." : "Category updated.", ephemeral: true);
     }

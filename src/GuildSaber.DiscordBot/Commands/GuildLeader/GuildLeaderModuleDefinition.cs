@@ -16,11 +16,13 @@ public partial class GuildLeaderModuleSlash : InteractionModuleBase<SocketIntera
     {
         HttpClientFactory = httpClientFactory;
         Cache = cache;
+        Services = services;
         Client = new Lazy<GuildSaberClient>(() => GuildSaberClient
             .GetAuthenticatedClient(Context?.User?.DiscordId, services));
     }
 
     private IHttpClientFactory HttpClientFactory { get; }
+    private IServiceProvider Services { get; }
     private HybridCache Cache { get; }
     private Lazy<GuildSaberClient> Client { get; }
 

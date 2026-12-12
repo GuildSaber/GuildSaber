@@ -132,8 +132,9 @@ public static class PermissionHandler
                 _ => throw new UnauthorizedAccessException($"Unknown Interaction type: {interaction.GetType().Name}")
             };
 
-            var guildIdOption = options?.FirstOrDefault(x => x.Name == "guild-id");
-            var contextIdOption = options?.FirstOrDefault(x => x.Name is "context-id" or "context");
+            var guildIdOption = options?.FirstOrDefault(x => x.Name is "guild-id" or "guildid" or "guild_id");
+            var contextIdOption =
+                options?.FirstOrDefault(x => x.Name is "context-id" or "contextid" or "context_id" or "context");
 
             hasOwnershipOptions = guildIdOption is not null || contextIdOption is not null;
             if (!hasOwnershipOptions)

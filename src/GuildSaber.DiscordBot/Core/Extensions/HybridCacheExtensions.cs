@@ -15,6 +15,8 @@ public static class HybridCacheExtensions
         bool IsManager
     );
 
+    private static string UserPermissionsKey(DiscordId id) => $"DiscordUserPermissions_{id}";
+
     extension(HybridCache self)
     {
         /// <summary>
@@ -69,12 +71,19 @@ public static class HybridCacheExtensions
                     .Unwrap(),
                 new HybridCacheEntryOptions { Expiration = TimeSpan.FromHours(5) });
 
-        public async ValueTask InvalidateCategoriesAsync(GuildId guildId, ContextId contextId, CategoryId categoryId)
-            => await Task.WhenAll(
-                self.RemoveAsync($"GuildCategories_{guildId}").AsTask(),
-                self.RemoveAsync($"ContextCategories_{contextId}").AsTask(),
-                self.RemoveAsync($"CategoryById_{categoryId}").AsTask(),
-                self.RemoveAsync($"GuildExtended_{guildId}").AsTask());
+        public async ValueTask InvalidateCategoriesAsync(
+            GuildId guildId, GuildSaberClient client, CategoryId? categoryId = null)
+        {
+            // A source write can change the target's categories under different IDs.
+            var guild = await self.GetGuildExtendedAsync(guildId, client);
+            await self.RemoveAsync([
+                $"GuildCategories_{guildId}", $"GuildExtended_{guildId}",
+                .. (guild?.Contexts ?? []).Select(x => $"ContextCategories_{x.Id}"),
+                .. (guild?.Categories ?? []).Select(x => $"CategoryById_{x.Id}")
+            ]);
+            if (categoryId is { } id)
+                await self.RemoveAsync($"CategoryById_{id}");
+        }
 
         public ValueTask<PlayerResponses.Player?> GetPlayerByIdAsync(PlayerId? id, GuildSaberClient client)
             => id is not { } playerId
@@ -99,6 +108,9 @@ public static class HybridCacheExtensions
                     Expiration = TimeSpan.FromHours(5)
                 }, [self.DiscordGuildIdChangeTag]);
 
+        public ValueTask InvalidateGuildExtendedAsync(GuildId id)
+            => self.RemoveAsync($"GuildExtended_{id}");
+
         public ValueTask<GuildResponses.GuildExtended?> GetGuildExtendedAsync(GuildId id, GuildSaberClient client)
             => self.GetOrCreateAsync($"GuildExtended_{id}", (id, client),
                 async static (state, token) => await state.client.Guilds
@@ -109,13 +121,16 @@ public static class HybridCacheExtensions
                     Expiration = TimeSpan.FromHours(5)
                 });
 
+        public ValueTask InvalidateUserPermissionsAsync(DiscordId id)
+            => self.RemoveAsync(UserPermissionsKey(id));
+
         /// <summary>
         /// Get the permissions of a user by their Discord User ID.
         /// </summary>
         /// <returns>A dictionary mapping Discord Guild IDs to the user's permissions in those guilds.</returns>
         public ValueTask<DiscordPlayerPermissionGroup> GetUserPermissionsOnDiscordGuildsAsync(
             DiscordId id, IServiceProvider services)
-            => self.GetOrCreateAsync($"DiscordUserPermissions_{id}",
+            => self.GetOrCreateAsync(UserPermissionsKey(id),
                 (services, id, self),
                 async static (state, token) =>
                 {
@@ -130,6 +145,8 @@ public static class HybridCacheExtensions
                     var permissionsByGuild = new Dictionary<DiscordGuildId, MemberResponses.EPermission>();
                     foreach (var member in members)
                     {
+                        if (!member.IsActive) continue;
+
                         var discordGuildId = await state.self.FindDiscordGuildIdFromGuildId(member.GuildId, client);
                         if (discordGuildId is null) continue;
 

@@ -16,7 +16,7 @@ public class CategoryAutocompleteHandler : AutocompleteHandler
             return AutocompletionResult.FromSuccess();
 
         var contextOption = autocompleteInteraction.Data.Options
-            .FirstOrDefault(option => option.Name is "context" or "contextid" or "context_id");
+            .FirstOrDefault(option => option.Name is "context-id" or "contextid" or "context_id" or "context");
         if (!int.TryParse(contextOption?.Value?.ToString(), out var contextId))
             return AutocompletionResult.FromSuccess();
 

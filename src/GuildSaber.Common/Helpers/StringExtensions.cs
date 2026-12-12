@@ -37,10 +37,13 @@ public static class StringExtensions
             if (string.IsNullOrEmpty(value) || value.Length <= length)
                 return value;
 
+            if (length <= 0) return string.Empty;
+            var end = length - 1;
+            if (end > 0 && char.IsHighSurrogate(value[end - 1])) end--;
 #if NET10_0_OR_GREATER
-            return string.Concat(value.AsSpan(0, length - 1), "…");
+            return string.Concat(value.AsSpan(0, end), "…");
 #else
-            return value[..(length - 2)] + "…";
+            return value[..end] + "…";
 #endif
         }
     }

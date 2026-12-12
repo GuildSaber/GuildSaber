@@ -5,6 +5,7 @@ using GuildSaber.Api.Features.MapRequests.Http;
 using GuildSaber.Api.Shared;
 using GuildSaber.Common.Helpers;
 using GuildSaber.DiscordBot.Core.AutocompleteHandlers;
+using GuildSaber.DiscordBot.Core.Extensions;
 
 namespace GuildSaber.DiscordBot.Commands.Users;
 
@@ -64,7 +65,7 @@ public partial class UserModuleSlash
             component.WithTextDisplay("Draft limits unavailable. Link your Discord account on GuildSaber or refresh.");
 
         var viewer = viewerResult.GetValueOrDefault();
-        var permissions = viewer?.Members.FirstOrDefault(x => x.GuildId == guild.Id)?.Permissions
+        var permissions = viewer?.ActiveMember(guild.Id)?.Permissions
                           ?? MemberResponses.EPermission.None;
         if (viewer?.Player.IsManager is true
             || permissions.HasFlag(MemberResponses.EPermission.GuildLeader)
@@ -72,7 +73,8 @@ public partial class UserModuleSlash
             component.WithContainer(container => container
                 .WithAccentColor(Color.Red)
                 .WithActionRow(row => row
-                    .WithButton("Manage achievements", $"ranking_achievements:{contextId},-1,1,1", ButtonStyle.Secondary)
+                    .WithButton("Manage achievements", $"ranking_achievements:{contextId},-1,1,1",
+                        ButtonStyle.Secondary)
                     .WithButton("Manage categories", $"ranking_categories:{contextId},1", ButtonStyle.Secondary)));
 
         await ModifyOriginalResponseAsync(x =>
