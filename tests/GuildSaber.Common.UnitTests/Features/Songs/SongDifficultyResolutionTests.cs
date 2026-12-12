@@ -94,10 +94,12 @@ public class SongDifficultyResolutionTests
             => Task.FromResult(new HttpResponseMessage(statusCode) { Content = new StringContent(body) });
     }
 
-    private sealed class ConnectionTimeoutHandler : HttpMessageHandler
+    private sealed class ConnectionTimeoutHandler(bool requestTimeout) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
-            => Task.FromException<HttpResponseMessage>(new HttpRequestException("Connection timed out."));
+            => Task.FromException<HttpResponseMessage>(requestTimeout
+                ? new TaskCanceledException("Request timed out.")
+                : new HttpRequestException("Connection timed out."));
     }
 
     private sealed class TestDatabase(DbContextOptions<ServerDbContext> options) : IAsyncDisposable
@@ -652,6 +654,43 @@ public class SongDifficultyResolutionTests
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task BeatSaverHashLookup_ShouldReportTransportFailures(bool requestTimeout)
+    {
+        using var client = CreateTimeoutClient(requestTimeout);
+
+        var result = await new BeatSaverApi(client).GetBeatMapAsync(_hash);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().BeOfType<BeatSaverApi.Error.Other>().Which.Message.Should()
+            .Contain($"maps/hash/{_hash}").And.Contain("timed out");
+    }
+
+    [Test]
+    public async Task BeatSaverHashLookup_ShouldPropagateCallerCancellation()
+    {
+        using var client = CreateTimeoutClient(requestTimeout: true);
+        var api = new BeatSaverApi(client);
+        Func<Task> lookup = () => api.GetBeatMapAsync(_hash, new CancellationToken(canceled: true));
+
+        await lookup.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Test]
+    public async Task BeatSaverLookup_ShouldKeepTheRetryDelayForEachRoute()
+    {
+        using var client = CreateClient(HttpStatusCode.TooManyRequests);
+        var api = new BeatSaverApi(client);
+
+        var byHash = await api.GetBeatMapAsync(_hash);
+        var byKey = await api.GetBeatMapAsync(CreateBeatMap().Id);
+
+        byHash.Error.Should().Be(new BeatSaverApi.Error.RateLimitExceeded(TimeSpan.FromMinutes(1)));
+        byKey.Error.Should().Be(new BeatSaverApi.Error.RateLimitExceeded(TimeSpan.FromSeconds(2)));
+    }
+
+    [Test]
     [Arguments("BeatLeader")]
     [Arguments("ScoreSaber")]
     public async Task ImportedDraft_ShouldReportLeaderboardTimeoutAsResolutionFailure(string provider)
@@ -727,6 +766,6 @@ public class SongDifficultyResolutionTests
     private static HttpClient CreateClient(HttpStatusCode statusCode, string body = "")
         => new(new ResponseHandler(statusCode, body)) { BaseAddress = new Uri("https://leaderboard.test/") };
 
-    private static HttpClient CreateTimeoutClient()
-        => new(new ConnectionTimeoutHandler()) { BaseAddress = new Uri("https://leaderboard.test/") };
+    private static HttpClient CreateTimeoutClient(bool requestTimeout = false)
+        => new(new ConnectionTimeoutHandler(requestTimeout)) { BaseAddress = new Uri("https://leaderboard.test/") };
 }

@@ -43,15 +43,25 @@ public class BeatSaverApi(HttpClient httpClient)
 
     private async Task<Result<BeatMap?, Error>> GetBeatMapAsync(
         string path, TimeSpan defaultRetryAfter, CancellationToken token)
-        => await httpClient.GetAsync(path, token) switch
+    {
+        try
         {
-            { StatusCode: HttpStatusCode.NotFound } => Success<BeatMap?, Error>(null),
-            { StatusCode: (HttpStatusCode)429, Headers: var headers } => Failure<BeatMap?, Error>(
-                new Error.RateLimitExceeded(headers.RetryAfter?.Delta ?? defaultRetryAfter)),
-            { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                => Failure<BeatMap?, Error>(
-                    new Error.Other($"Failed to retrieve beatmap at '{path}': {statusCode} {reasonPhrase}")),
-            var response => await Try(() => response.Content.ReadFromJsonAsync<BeatMap>(_jsonOptions, token),
-                Error (error) => new Error.Other(error.Message))
-        };
+            using var response = await httpClient.GetAsync(path, token);
+            return response.StatusCode switch
+            {
+                HttpStatusCode.NotFound => Success<BeatMap?, Error>(null),
+                (HttpStatusCode)429 => Failure<BeatMap?, Error>(
+                    new Error.RateLimitExceeded(response.Headers.RetryAfter?.Delta ?? defaultRetryAfter)),
+                _ => Success<BeatMap?, Error>(await response.EnsureSuccessStatusCode().Content
+                    .ReadFromJsonAsync<BeatMap>(_jsonOptions, token))
+            };
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or IOException ||
+                                          exception is OperationCanceledException && !token.IsCancellationRequested)
+        {
+            token.ThrowIfCancellationRequested();
+            return Failure<BeatMap?, Error>(
+                new Error.Other($"Failed to retrieve BeatSaver map at '{path}': {exception.Message}"));
+        }
+    }
 }
