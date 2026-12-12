@@ -108,11 +108,11 @@ public class RankedMapEndpoints : IEndpoints
         [FromRoute] ContextId contextId,
         ServerDbContext dbContext,
         [AsParameters] Filters filters,
-        CancellationToken token,
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, 100)] int pageSize = 10,
         ERankedMapSorter sortBy = ERankedMapSorter.DifficultyStar,
-        EOrder order = EOrder.Asc)
+        EOrder order = EOrder.Asc,
+        CancellationToken token = default)
         => TypedResults.Ok(await dbContext.RankedMaps.AsSplitQuery().Where(x => x.ContextId == contextId)
             .ApplyFilters(filters, null)
             .ApplySortOrder(sortBy, order, null)
@@ -124,14 +124,13 @@ public class RankedMapEndpoints : IEndpoints
         ServerDbContext dbContext,
         ClaimsPrincipal claimsPrincipal,
         [AsParameters] Filters filters,
-        CancellationToken token,
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, 100)] int pageSize = 10,
         ERankedMapSorter sortBy = ERankedMapSorter.DifficultyStar,
-        EOrder order = EOrder.Asc)
+        EOrder order = EOrder.Asc,
+        CancellationToken token = default)
         => await GetRankedMapsWithScoresAsync(contextId, claimsPrincipal.GetPlayerId()!.Value, dbContext,
-            claimsPrincipal, filters, token,
-            page, pageSize, sortBy, order);
+            claimsPrincipal, filters, page, pageSize, sortBy, order, token);
 
     private static async Task<Ok<PagedList<RankedMapWithScores>>> GetRankedMapsWithScoresAsync(
         [FromRoute] ContextId contextId,
@@ -139,11 +138,11 @@ public class RankedMapEndpoints : IEndpoints
         ServerDbContext dbContext,
         ClaimsPrincipal principal,
         [AsParameters] Filters filters,
-        CancellationToken token,
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, 100)] int pageSize = 10,
         ERankedMapSorter sortBy = ERankedMapSorter.DifficultyStar,
-        EOrder order = EOrder.Asc)
+        EOrder order = EOrder.Asc,
+        CancellationToken token = default)
         => TypedResults.Ok(await dbContext.RankedMaps.AsSplitQuery().AsExpandable()
             .Where(x => x.ContextId == contextId)
             .ApplyFilters(filters, playerId)

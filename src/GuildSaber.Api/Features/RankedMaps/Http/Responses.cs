@@ -83,15 +83,26 @@ public static class RankedMapResponses
         AchievementResponses.AchievementSummary[] Achievements
     );
 
+    /// <summary>XP credited to a category by a first qualifying pass.</summary>
+    public readonly record struct CategoryPassXp(CategoryId CategoryId, Xp Amount);
+
     public record RankedMapWithScores(
         RankedMap RankedMap,
         RankedScoreResponses.RankedScore[] RankedScores
     )
     {
         /// <summary>
-        /// Context XP the player's first qualifying pass would earn from visible per-pass rewards.
+        /// Context XP the player's first qualifying pass would earn from achievements visible to the viewer,
+        /// including those excluded from ranked map summaries.
         /// Absent when the map already counts as passed or has no visible per-pass XP.
         /// </summary>
         public Xp? EstimatedPassXp { get; init; }
+
+        /// <summary>
+        /// Positive category gains from the same rewards as <see cref="EstimatedPassXp" />.
+        /// A reward can credit several categories while counting only once toward context XP.
+        /// Empty when no category gains XP. Absent when there is no pass estimate or on older servers.
+        /// </summary>
+        public CategoryPassXp[]? EstimatedPassXpByCategory { get; init; }
     }
 }

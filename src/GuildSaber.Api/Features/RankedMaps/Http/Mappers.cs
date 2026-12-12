@@ -43,6 +43,19 @@ public static class RankedMapMappers
     public static Expression<Func<RankedMap, RankedMapResponses.RankedMap>> MapRankedMapExpression()
         => MapVisibleRankedMapExpression(achievement => !achievement.HideUntilEarned);
 
+    private static Expression<Func<RankedMap, IEnumerable<PassAchievement>>> MatchingAchievements(
+        Expression<Func<Achievement, bool>> visible)
+        => map => map.Context.Achievements.OfType<PassAchievement>()
+            .Where(achievement => visible.Invoke(achievement) && AchievementMapPool.Matches.Invoke(achievement, map));
+
+    private static Expression<Func<RankedMap, IEnumerable<PassAchievement>>> FirstPassRewards(
+        PlayerId playerId, Expression<Func<Achievement, bool>> visible)
+        => map => MatchingAchievements(visible).Invoke(map)
+            .Where(achievement => achievement.PerPassXp != null
+                                  && !map.RankedScores.Any(score => score.PlayerId == playerId
+                                                                    && RankedScoreExtensions.IsValidPassesExpression
+                                                                        .Invoke(score)));
+
     public static Expression<Func<RankedMap, RankedMapResponses.RankedMap>> MapVisibleRankedMapExpression(
         Expression<Func<Achievement, bool>> visible)
         => self => new RankedMapResponses.RankedMap(
@@ -55,9 +68,8 @@ public static class RankedMapMappers
             self.Rating.Map(),
             self.MapVersions.Select(x => x.Map()).ToArray(),
             self.Categories.Select(x => (int)x.Id).ToArray(),
-            self.Context.Achievements.OfType<PassAchievement>()
-                .Where(achievement
-                    => visible.Invoke(achievement) && AchievementMapPool.Matches.Invoke(achievement, self))
+            MatchingAchievements(visible).Invoke(self)
+                .Where(achievement => !achievement.ExcludeFromRankedMaps)
                 .OrderBy(achievement => achievement.Id)
                 .Select(achievement => AchievementMappers.MapPassSummaryExpression.Invoke(achievement))
                 .ToArray());
@@ -71,23 +83,25 @@ public static class RankedMapMappers
                 .Where(x => x.PlayerId == playerId && x.IsSelected)
                 .Select(x => x.Map())
                 .ToArray(),
-            self.RankedScores.Any(score => score.PlayerId == playerId
-                                           && RankedScoreExtensions.IsValidPassesExpression.Invoke(score)));
+            FirstPassRewards(playerId, visible).Invoke(self)
+                .Sum(achievement => (double)(float)achievement.PerPassXp!.Value),
+            self.Categories.OrderBy(category => category.Id)
+                .Select(category => new RankedMapResponses.CategoryPassXp(category.Id,
+                    ToXp(FirstPassRewards(playerId, visible).Invoke(self)
+                        .Where(achievement => AchievementMapPool.RewardsCategory.Invoke(achievement, category))
+                        .Sum(achievement => (double)(float)achievement.PerPassXp!.Value))))
+                .ToArray());
+
+    private static Xp ToXp(double amount) => Xp.CreateUnsafe((float)Math.Min(amount, Xp.MaxValue)).Value;
 
     private static RankedMapResponses.RankedMapWithScores WithScores(
-        RankedMapResponses.RankedMap map, RankedScoreResponses.RankedScore[] scores, bool hasPassed)
-    {
-        var xp = hasPassed
-            ? 0
-            : map.Achievements.Sum(achievement =>
-                achievement.Requirement is AchievementRequests.Requirement.Pass { PerPassXp: { } reward }
-                    ? (double)(float)reward
-                    : 0);
-        return new RankedMapResponses.RankedMapWithScores(map, scores)
+        RankedMapResponses.RankedMap map, RankedScoreResponses.RankedScore[] scores, double xp,
+        RankedMapResponses.CategoryPassXp[] categoryXp)
+        => new(map, scores)
         {
-            EstimatedPassXp = xp > 0 ? Xp.CreateUnsafe((float)Math.Min(xp, Xp.MaxValue)) : null
+            EstimatedPassXp = xp > 0 ? ToXp(xp) : null,
+            EstimatedPassXpByCategory = xp > 0 ? categoryXp.Where(x => x.Amount > default(Xp)).ToArray() : null
         };
-    }
 
     public static RankedMapResponses.RankedMapInfo Map(this RankedMapInfo self) => new(
         CreatedAt: self.CreatedAt,

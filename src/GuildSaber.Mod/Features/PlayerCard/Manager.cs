@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using CP_SDK_BS.Game;
 using GuildSaber.Common.Helpers;
 using GuildSaber.CSharpClient;
+using GuildSaber.CSharpClient.Routes.RankedMaps;
 using GuildSaber.Mod.Features.GuildSaber;
 using GuildSaber.Mod.Features.GuildSaber.Caching;
 using GuildSaber.Mod.Features.GuildSaber.Runtime;
@@ -16,7 +17,6 @@ using GuildSaber.Mod.Features.PlaylistDownloader.UI;
 using GuildSaber.Mod.Features.RankedMap;
 using UnityEngine;
 using Zenject;
-using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementRequests;
 using static GuildSaber.Api.Features.Guilds.Members.AchievementStats.Http.AchievementStatResponses;
 using static GuildSaber.Api.Features.Players.Http.PlayerResponses;
 
@@ -166,26 +166,11 @@ public sealed class PlayerCardManager(
             })
             return null;
 
-        if (selection is not { Snapshot: { } snapshot, RankedMapWithScores: { EstimatedPassXp: { } total } map }
+        if (selection is not { Snapshot: { } snapshot, RankedMapWithScores: { } map }
             || snapshot.PlayerId != current.PlayerId || snapshot.CurrentContextId != current.CurrentContextId)
             return null;
 
-        if (threshold.RequiredXpCategoryId is not { } category) return total;
-        if (!map.RankedMap.CategoryIds.Contains(category)) return null;
-
-        double gain = 0;
-        foreach (var achievement in map.RankedMap.Achievements)
-            if (achievement.Requirement is Requirement.Pass { PerPassXp: { } reward } pass
-                && pass.CategoryFilter switch
-                {
-                    null or CategoryFilter.AllMaps or CategoryFilter.AnyTagged => true,
-                    CategoryFilter.AnySelected any => any.CategoryIds.Contains(category),
-                    CategoryFilter.AllSelected all => all.CategoryIds.Contains(category),
-                    _ => false
-                })
-                gain += reward;
-
-        return gain > 0 ? Xp.CreateUnsafe((float)Math.Min(gain, Xp.MaxValue)) : null;
+        return map.GetEstimatedPassXp(threshold.RequiredXpCategoryId);
     }
 
     private void OnActionRequested(PlayerCardActionMessage actionMessage)

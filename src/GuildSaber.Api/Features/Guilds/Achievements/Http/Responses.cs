@@ -14,7 +14,8 @@ public static class AchievementResponses
         bool HideUntilEarned,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
         AchievementRequests.CompletionXpReward? CompletionReward,
-        PrerequisiteGroup[] PrerequisiteGroups);
+        PrerequisiteGroup[] PrerequisiteGroups,
+        bool ExcludeFromRankedMaps);
 
     public sealed record AchievementEdit(
         AchievementId Id,
@@ -26,7 +27,8 @@ public static class AchievementResponses
         bool HideUntilEarned,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
         AchievementRequests.CompletionXpReward? CompletionReward,
-        AchievementEditPrerequisiteGroup[] PrerequisiteGroups)
+        AchievementEditPrerequisiteGroup[] PrerequisiteGroups,
+        bool ExcludeFromRankedMaps)
     {
         public AchievementRequests.SaveAchievement ToSaveRequest() => new(
             Info: Info,
@@ -36,7 +38,8 @@ public static class AchievementResponses
             CompletionReward: CompletionReward,
             PrerequisiteGroups: PrerequisiteGroups
                 .Select(x => new AchievementRequests.PrerequisiteGroup(x.RequiredCount, x.AchievementIds))
-                .ToArray());
+                .ToArray(),
+            ExcludeFromRankedMaps: ExcludeFromRankedMaps);
     }
 
     public sealed record AchievementEditPrerequisiteGroup(

@@ -77,7 +77,8 @@ public static class AchievementMappers
                 : null,
             HideUntilEarned: achievement.HideUntilEarned,
             CompletionReward: MapCompletionRewardExpression.Invoke(achievement),
-            PrerequisiteGroups: MapPrerequisiteGroupsExpression.Invoke(achievement));
+            PrerequisiteGroups: MapPrerequisiteGroupsExpression.Invoke(achievement),
+            ExcludeFromRankedMaps: achievement.ExcludeFromRankedMaps);
 
     private static Requirement.Pass MapPassRequirement(
         AchievementType type, uint requiredPassCount, Xp? perPassXp, MapPoolCategoryMatch match,
@@ -119,7 +120,8 @@ public static class AchievementMappers
             CompletionReward: achievement.CompletionReward,
             PrerequisiteGroups: achievement.PrerequisiteGroups
                 .Select(group => new AchievementResponses.PrerequisiteGroup(group.RequiredCount, group.AchievementIds
-                    .Select(id => MapReference(id, visibleNames)).ToArray())).ToArray());
+                    .Select(id => MapReference(id, visibleNames)).ToArray())).ToArray(),
+            ExcludeFromRankedMaps: achievement.ExcludeFromRankedMaps);
 
     internal static AchievementResponses.AchievementReference MapReference(
         AchievementId id, IReadOnlyDictionary<AchievementId, string> visibleNames)

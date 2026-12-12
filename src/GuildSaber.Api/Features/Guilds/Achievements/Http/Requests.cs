@@ -11,13 +11,18 @@ public static class AchievementRequests
     /// <param name="HideUntilEarned">Reveal this achievement to a player after they earn it. Defaults to false.</param>
     /// <param name="CompletionReward">Optional XP reward while the achievement is earned.</param>
     /// <param name="PrerequisiteGroups">Every group must be satisfied. Omit for an achievement with no prerequisites.</param>
+    /// <param name="ExcludeFromRankedMaps">
+    /// Omit this achievement from ranked map summaries even after it is earned. Progress and XP are unchanged.
+    /// Defaults to false.
+    /// </param>
     public sealed record SaveAchievement(
         [property: Required] AchievementInfo Info,
         [property: Required] Requirement Requirement,
         DiscordBindings? DiscordBindings = null,
         bool HideUntilEarned = false,
         CompletionXpReward? CompletionReward = null,
-        PrerequisiteGroup[]? PrerequisiteGroups = null);
+        PrerequisiteGroup[]? PrerequisiteGroups = null,
+        bool ExcludeFromRankedMaps = false);
 
     /// <param name="Name">Display name, between 1 and 32 characters.</param>
     /// <param name="Color">Display color as a signed ARGB integer.</param>

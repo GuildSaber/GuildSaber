@@ -242,6 +242,7 @@ public sealed class AchievementService(
         achievement.Info = info;
         achievement.DiscordBindings = bindings;
         achievement.HideUntilEarned = request.HideUntilEarned;
+        achievement.ExcludeFromRankedMaps = request.ExcludeFromRankedMaps;
         achievement.CompletionXp = completionXp;
         achievement.CompletionXpCategoryId = request.CompletionReward?.CategoryId;
         await dbContext.SaveChangesAsync(token);
