@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using CSharpFunctionalExtensions;
 using Discord;
@@ -6,26 +7,70 @@ using GuildSaber.Api.Features.RankedMaps.Http;
 using GuildSaber.Api.Features.RankedScores.Http;
 using GuildSaber.Api.Features.Scores.Http;
 using GuildSaber.Common.Helpers;
+using GuildSaber.Common.Services.BeatSaver.Models.StrongTypes;
 using GuildSaber.Database.Models.StrongTypes;
 using GuildSaber.DiscordBot.Settings;
 using Microsoft.Extensions.Options;
+using ERankedScoreType = GuildSaber.Api.Features.RankedScores.Http.RankedScoreRequests.ERankedScoreType;
 
 namespace GuildSaber.DiscordBot.Core.Extensions;
 
 public static class RankedMapExtensions
 {
+    internal static RankedMapResponses.MapVersion? SelectVersion(
+        RankedMapResponses.MapVersion[] versions, RankedScoreResponses.RankedScore[] scores,
+        string? search, long? reviewedDifficultyId)
+    {
+        if (reviewedDifficultyId is { } id)
+            return versions.FirstOrDefault(x => x.Difficulty.Id == id);
+
+        // A map can match the search on a different version than the player's latest score.
+        return versions.OrderByDescending(x => MatchesSearch(x.Song, search))
+            .ThenByDescending(x => scores.Where(s => s.Score.SongDifficultyId == x.Difficulty.Id)
+                .MaxBy(s => s.Score.SetAt)?.Score.SetAt)
+            .ThenBy(x => x.Order)
+            .FirstOrDefault();
+    }
+
+    private static bool MatchesSearch(RankedMapResponses.Song song, string? search)
+        => search switch
+        {
+            null or "" => true,
+            { Length: SongHash.ExactLength } => string.Equals(song.Hash, search, StringComparison.OrdinalIgnoreCase),
+            { Length: <= BeatSaverKey.BsrPrefixLength + BeatSaverKey.MaxLength }
+                when search.StartsWith("!bsr ", StringComparison.Ordinal)
+                => string.Equals(song.Key?.ToBsrKey(), search, StringComparison.OrdinalIgnoreCase),
+            _ => song.Info.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                 || song.Info.AuthorName.Contains(search, StringComparison.OrdinalIgnoreCase)
+                 || song.Info.MapperName.Contains(search, StringComparison.OrdinalIgnoreCase)
+                 || song.Key?.ToString().Contains(search, StringComparison.OrdinalIgnoreCase) is true
+        };
+
+    internal static bool MatchesScoreType(RankedScoreResponses.RankedScore score, ERankedScoreType types)
+        => types == ERankedScoreType.None || types.HasFlag(score switch
+        {
+            RankedScoreResponses.RankedScore.AcceptedRankedScore => ERankedScoreType.Accepted,
+            RankedScoreResponses.RankedScore.ValidRankedScore => ERankedScoreType.Valid,
+            RankedScoreResponses.RankedScore.InvalidRankedScore => ERankedScoreType.Invalid,
+            RankedScoreResponses.RankedScore.RefusedRankedScore => ERankedScoreType.Refused,
+            RankedScoreResponses.RankedScore.PendingRankedScore => ERankedScoreType.Pending,
+            _ => throw new UnreachableException()
+        });
+
     extension(RankedMapResponses.RankedMap self)
     {
         public ContainerBuilder ToContainerBuilder(
             RankedScoreResponses.RankedScore[] rankedScores,
             CategoryResponses.Category[] categories,
-            IOptions<EmojiSettings> emojiSettings, long? reviewedDifficultyId = null)
+            IOptions<EmojiSettings> emojiSettings, long? reviewedDifficultyId = null,
+            RankedMapRequests.Filters filters = default)
         {
             // Three pending reviews already use Discord's 40 components. Show the version played,
             // so extra versions neither overflow the page nor use another difficulty's maximum score.
-            var difficultyId = reviewedDifficultyId ?? rankedScores.MaxBy(x => x.Score.SetAt)?.Score.SongDifficultyId;
-            var version = self.Versions.FirstOrDefault(x => x.Difficulty.Id == difficultyId)
-                          ?? (reviewedDifficultyId is null ? self.Versions.MinBy(x => x.Order) : null);
+            if (filters.RankedScoreTypes != ERankedScoreType.None)
+                rankedScores = rankedScores.Where(x => MatchesScoreType(x, filters.RankedScoreTypes)).ToArray();
+
+            var version = SelectVersion(self.Versions, rankedScores, filters.Search, reviewedDifficultyId);
             if (version is null)
                 return new ContainerBuilder().WithTextDisplay($"This version of ranked map #{self.Id} is unavailable.");
 

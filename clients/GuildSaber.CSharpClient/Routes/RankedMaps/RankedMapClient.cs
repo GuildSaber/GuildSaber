@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
@@ -20,48 +21,42 @@ public class RankedMapClient(
     JsonSerializerOptions jsonOptions)
 {
     private static Uri GetRankedMapUrl(
-        ContextId contextId, Filters requestFilters,
-        PaginatedRequestOptions<ERankedMapSorter> requestOptions)
-        => new(
-            $"contexts/{contextId}/ranked-maps?{(requestFilters.Search is null ? "" : $"search={requestFilters.Search}&")}page={requestOptions.Page}" +
-            $"&pageSize={requestOptions.PageSize}&order={requestOptions.Order}&sortBy={requestOptions.SortBy}" +
-            $"{(requestFilters.RankedScoreTypes is ERankedScoreType.None ? "" : $"&rankedScoreTypes={(int)requestFilters.RankedScoreTypes}")}" +
-            $"{(!requestFilters.IncludeMapsWithoutScore ? "" : $"&includeMapsWithoutScore={requestFilters.IncludeMapsWithoutScore}")}" +
-            $"{(requestFilters.DifficultyStarFrom is null ? "" : $"&difficultyStarFrom={requestFilters.DifficultyStarFrom}")}" +
-            $"{(requestFilters.AccuracyStarFrom is null ? "" : $"&accuracyStarFrom={requestFilters.AccuracyStarFrom}")}" +
-            $"{(requestFilters.DifficultyStarTo is null ? "" : $"&difficultyStarTo={requestFilters.DifficultyStarTo}")}" +
-            $"{(requestFilters.AccuracyStarTo is null ? "" : $"&accuracyStarTo={requestFilters.AccuracyStarTo}")}" +
-            $"{(requestFilters.DurationSecFrom is null ? "" : $"&durationSecFrom={requestFilters.DurationSecFrom}")}" +
-            $"{(requestFilters.DurationSecTo is null ? "" : $"&durationSecTo={requestFilters.DurationSecTo}")}" +
-            $"{(requestFilters.BpmFrom is null ? "" : $"&bpmFrom={requestFilters.BpmFrom}")}" +
-            $"{(requestFilters.BpmTo is null ? "" : $"&bpmTo={requestFilters.BpmTo}")}" +
-            $"{(requestFilters.NeedConfirmation is null ? "" : $"&needConfirmation={requestFilters.NeedConfirmation}")}" +
-            $"{(requestFilters.CategoryIds is null ? "" : $"&categoryIds={string.Join(",", requestFilters.CategoryIds)}")}" +
-            $"&matchAnyCategory={requestFilters.MatchAnyCategory}",
-            UriKind.Relative
-        );
+        ContextId contextId, Filters filters, PaginatedRequestOptions<ERankedMapSorter> options)
+        => GetPageUrl($"contexts/{contextId}/ranked-maps", filters, options);
 
     private static Uri GetRankedMapWithScoresUrl(
-        ContextId contextId, PlayerId? playerId, Filters requestFilters,
-        PaginatedRequestOptions<ERankedMapSorter> requestOptions)
-        => new(
-            $"contexts/{contextId}/ranked-maps/with-scores/{(playerId is null ? "@me" : playerId)}?{(requestFilters.Search is null ? "" : $"search={requestFilters.Search}&")}page={requestOptions.Page}" +
-            $"&pageSize={requestOptions.PageSize}&order={requestOptions.Order}&sortBy={requestOptions.SortBy}" +
-            $"{(requestFilters.RankedScoreTypes is ERankedScoreType.None ? "" : $"&rankedScoreTypes={(int)requestFilters.RankedScoreTypes}")}" +
-            $"{(!requestFilters.IncludeMapsWithoutScore ? "" : $"&includeMapsWithoutScore={requestFilters.IncludeMapsWithoutScore}")}" +
-            $"{(requestFilters.DifficultyStarFrom is null ? "" : $"&difficultyStarFrom={requestFilters.DifficultyStarFrom}")}" +
-            $"{(requestFilters.AccuracyStarFrom is null ? "" : $"&accuracyStarFrom={requestFilters.AccuracyStarFrom}")}" +
-            $"{(requestFilters.DifficultyStarTo is null ? "" : $"&difficultyStarTo={requestFilters.DifficultyStarTo}")}" +
-            $"{(requestFilters.AccuracyStarTo is null ? "" : $"&accuracyStarTo={requestFilters.AccuracyStarTo}")}" +
-            $"{(requestFilters.DurationSecFrom is null ? "" : $"&durationSecFrom={requestFilters.DurationSecFrom}")}" +
-            $"{(requestFilters.DurationSecTo is null ? "" : $"&durationSecTo={requestFilters.DurationSecTo}")}" +
-            $"{(requestFilters.BpmFrom is null ? "" : $"&bpmFrom={requestFilters.BpmFrom}")}" +
-            $"{(requestFilters.BpmTo is null ? "" : $"&bpmTo={requestFilters.BpmTo}")}" +
-            $"{(requestFilters.NeedConfirmation is null ? "" : $"&needConfirmation={requestFilters.NeedConfirmation}")}" +
-            $"{(requestFilters.CategoryIds is null ? "" : $"&categoryIds={string.Join(",", requestFilters.CategoryIds)}")}" +
-            $"&matchAnyCategory={requestFilters.MatchAnyCategory}",
-            UriKind.Relative
-        );
+        ContextId contextId, PlayerId? playerId, Filters filters, PaginatedRequestOptions<ERankedMapSorter> options)
+        => GetPageUrl($"contexts/{contextId}/ranked-maps/with-scores/{(playerId is null ? "@me" : playerId)}",
+            filters, options);
+
+    private static Uri GetPageUrl(string path, Filters filters, PaginatedRequestOptions<ERankedMapSorter> options)
+    {
+        var url =
+            $"{path}?page={options.Page}&pageSize={options.PageSize}&order={options.Order}&sortBy={options.SortBy}";
+        if (!string.IsNullOrWhiteSpace(filters.Search))
+            url += $"&search={Uri.EscapeDataString(filters.Search)}";
+        if (filters.RankedScoreTypes is not ERankedScoreType.None)
+            url += $"&rankedScoreTypes={(int)filters.RankedScoreTypes}";
+        if (filters.IncludeMapsWithoutScore) url += "&includeMapsWithoutScore=true";
+        AddNumber("difficultyStarFrom", filters.DifficultyStarFrom);
+        AddNumber("difficultyStarTo", filters.DifficultyStarTo);
+        AddNumber("accuracyStarFrom", filters.AccuracyStarFrom);
+        AddNumber("accuracyStarTo", filters.AccuracyStarTo);
+        AddNumber("durationSecFrom", filters.DurationSecFrom);
+        AddNumber("durationSecTo", filters.DurationSecTo);
+        AddNumber("bpmFrom", filters.BpmFrom);
+        AddNumber("bpmTo", filters.BpmTo);
+        if (filters.NeedConfirmation is { } needConfirmation) url += $"&needConfirmation={needConfirmation}";
+        if (filters.CategoryIds is { Length: > 0 } ids)
+            url += $"&categoryIds={string.Join("&categoryIds=", ids)}&matchAnyCategory={filters.MatchAnyCategory}";
+
+        return new Uri(url, UriKind.Relative);
+
+        void AddNumber(string name, float? value)
+        {
+            if (value is { } number) url += $"&{name}={number.ToString(CultureInfo.InvariantCulture)}";
+        }
+    }
 
     private static Uri GetRankedMapByIdWithScoresUrl(long rankedMapId, PlayerId? playerId)
         => new($"ranked-maps/{rankedMapId}/with-scores/{(playerId is null ? "@me" : playerId)}", UriKind.Relative);

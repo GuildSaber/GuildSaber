@@ -115,7 +115,8 @@ file static class SearchCommand
                                                : "You can also search by BSR key, mapper name or map hash."));
 
         foreach (var data in pagedRankedMapsWithScores.Data)
-            builder.WithContainer(data.RankedMap.ToContainerBuilder(data.RankedScores, categories, emojiSettings)
+            builder.WithContainer(data.RankedMap
+                .ToContainerBuilder(data.RankedScores, categories, emojiSettings, filters: requestFilters)
                 .WithSection(section => section.WithTextDisplay(
                         data.RankedMap.Versions.Length > 1
                             ? $"-# {data.RankedMap.Versions.Length} map versions · Open the thread to see the full definition"

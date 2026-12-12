@@ -362,24 +362,18 @@ file static class FlexCommand
         EmojiSettings emojiSettings)
     {
         var containers = new List<ContainerBuilder>();
-        var (passedMaps, prohibitedMaps, pendingMaps, adminConfirmedMaps, adminRefusedMaps) =
-        (
-            rankedMapWithScores
-                .Where(x => x.RankedScores.Any(y => y is ValidRankedScore))
-                .ToArray(),
-            rankedMapWithScores
-                .Where(x => x.RankedScores.Any(y => y is InvalidRankedScore))
-                .ToArray(),
-            rankedMapWithScores
-                .Where(x => x.RankedScores.Any(y => y is PendingRankedScore))
-                .ToArray(),
-            rankedMapWithScores
-                .Where(x => x.RankedScores.Any(y => y is AcceptedRankedScore))
-                .ToArray(),
-            rankedMapWithScores
-                .Where(x => x.RankedScores.Any(y => y is RefusedRankedScore))
-                .ToArray()
-        );
+
+        // Different point systems can select different scores (and verdicts) on the same map.
+        RankedMapWithScores[] OfType<T>() where T : RankedScore
+            => rankedMapWithScores.Where(x => x.RankedScores.Any(y => y is T))
+                .Select(x => x with { RankedScores = x.RankedScores.Where(y => y is T).ToArray() })
+                .ToArray();
+
+        var passedMaps = OfType<ValidRankedScore>();
+        var prohibitedMaps = OfType<InvalidRankedScore>();
+        var pendingMaps = OfType<PendingRankedScore>();
+        var adminConfirmedMaps = OfType<AcceptedRankedScore>();
+        var adminRefusedMaps = OfType<RefusedRankedScore>();
 
         if (passedMaps.Length > 0)
             containers.Add(RankedScoreContainerBuilder(

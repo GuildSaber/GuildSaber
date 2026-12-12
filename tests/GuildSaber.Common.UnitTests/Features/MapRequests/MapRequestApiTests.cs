@@ -205,6 +205,28 @@ public partial class MapProposalServiceTests
     }
 
     [Test]
+    public async Task GetRankedMaps_ShouldKeepSearchTextSeparateFromFiltersAndPagination()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await RunApiAsync(database, async (client, _) =>
+        {
+            var player = new PlayerId(1);
+            AsPlayer(client.HttpClient, player);
+            await AcceptSourceAsync(client, new MapProposalId(1));
+            var maps = client.RankedMaps;
+            var options = new PaginatedRequestOptions<RankedMapRequests.ERankedMapSorter>(PageSize: 1);
+            var filters = new RankedMapRequests.Filters(Search: "Test&page=2 #1+", CategoryIds: [1, 2]);
+            var page = (await maps.GetAsync(_source, filters, options)).Value;
+            page.Page.Should().Be(1);
+            page.PageSize.Should().Be(1);
+            page.TotalCount.Should().Be(0);
+            (await maps.GetWithScoresAsync(_source, player, filters, options)).Value.TotalCount.Should().Be(0);
+            (await maps.GetWithScoresAtMeAsync(_source, filters, options)).Value.TotalCount.Should().Be(0);
+            (await maps.GetAsync(_source, filters with { Search = "Test" }, options)).Value.TotalCount.Should().Be(1);
+        });
+    }
+
+    [Test]
     [Arguments(true)]
     [Arguments(false)]
     public async Task HttpClientWorkflow_ShouldPublishVoteBoostAcceptAndExposeHistory(bool manager)

@@ -162,7 +162,8 @@ file static class SearchCommand
                 .WithAccessory(new ThumbnailBuilder().WithMedia(player.PlayerInfo.AvatarUrl))));
 
         foreach (var data in pagedRankedMaps.Data)
-            builder.WithContainer(data.RankedMap.ToContainerBuilder(data.RankedScores, categories, emojiSettings));
+            builder.WithContainer(data.RankedMap.ToContainerBuilder(data.RankedScores, categories, emojiSettings,
+                filters: requestFilters));
 
         builder.WithTextDisplay(pagedRankedMaps.TotalPages == 0
             ? "Nothing there!"
