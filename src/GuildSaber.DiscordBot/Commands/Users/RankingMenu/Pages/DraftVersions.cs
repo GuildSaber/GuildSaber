@@ -89,6 +89,32 @@ public partial class UserModuleSlash
         await ShowDraftVersionsAsync(sessionId, index < 0 ? revision.Definition.MapVersions.Length + 1 : index + 1);
     }
 
+    [ComponentInteraction("ranking_draft_version_primary:*,*")]
+    public async Task MakeDraftVersionPrimaryAsync(string sessionId, int index)
+    {
+        if (await GetDraftEditorAsync(sessionId, defer: true) is not { } revision) return;
+
+        var versions = revision.Definition.MapVersions;
+        if (index < 0 || index >= versions.Length)
+        {
+            await ShowDraftVersionsAsync(sessionId, 1);
+            await FollowupAsync("The map-version list changed. Reopen the version and try again.", ephemeral: true);
+            return;
+        }
+
+        var ordered = versions.Where((_, position) => position != index)
+            .OrderBy(x => x.Order)
+            .Prepend(versions[index])
+            .Select((version, order) => version with { Order = (byte)Math.Min(order, byte.MaxValue) })
+            .ToArray();
+
+        await StoreDraftEditorAsync(sessionId, revision with
+        {
+            Definition = revision.Definition with { MapVersions = ordered }
+        });
+        await ShowDraftVersionsAsync(sessionId, 1);
+    }
+
     [ComponentInteraction("ranking_draft_version_remove:*,*")]
     public async Task RemoveDraftVersionAsync(string sessionId, int index)
     {
@@ -162,10 +188,13 @@ file static class RankingDraftVersionView
 {
     public static ComponentBuilderV2 BuildComponent(string sessionId, RankingDraftEditor revision, int page)
     {
-        var version = revision.Definition.MapVersions[page - 1];
+        var versions = revision.Definition.MapVersions;
+        var version = versions[page - 1];
+        var isPrimary = versions.Count(x => x.Order <= version.Order) == 1;
+
         return new ComponentBuilderV2()
             .WithContainer(container => container.WithAccentColor(Color.Orange)
-                .WithTextDisplay($"### Map version {page}/{revision.Definition.MapVersions.Length}\n" +
+                .WithTextDisplay($"### Map version {page}/{versions.Length}\n" +
                                  version.Song switch
                                  {
                                      SongReference.ByKey(var key) =>
@@ -176,15 +205,18 @@ file static class RankingDraftVersionView
                                  $"\n**Difficulty:** {version.Difficulty}, {version.Characteristic}\n" +
                                  $"**Play mode:** {version.PlayMode}\n**Display order:** {version.Order}")
                 .WithActionRow(row => row
-                    .WithButton("Revise version", $"ranking_draft_version_edit:{sessionId},{page - 1}")
-                    .WithButton("Add version", $"ranking_draft_version_edit:{sessionId},-1", ButtonStyle.Secondary)
-                    .WithButton("Remove version", $"ranking_draft_version_remove:{sessionId},{page - 1}",
-                        ButtonStyle.Danger, disabled: revision.Definition.MapVersions.Length <= 1))
+                    .WithButton("Edit", $"ranking_draft_version_edit:{sessionId},{page - 1}")
+                    .WithButton("Add", $"ranking_draft_version_edit:{sessionId},-1", ButtonStyle.Secondary)
+                    .WithButton(isPrimary ? "Primary" : "Make primary",
+                        $"ranking_draft_version_primary:{sessionId},{page - 1}", ButtonStyle.Secondary,
+                        disabled: isPrimary)
+                    .WithButton("Remove", $"ranking_draft_version_remove:{sessionId},{page - 1}",
+                        ButtonStyle.Danger, disabled: versions.Length <= 1))
                 .WithActionRow(row => row
                     .WithButton(revision.IsRevision ? "Back to revision" : "Back to draft",
                         $"ranking_draft_edit:{sessionId}", ButtonStyle.Secondary)
                     .WithButton("Prev", $"ranking_draft_versions:{sessionId},{page - 1}", disabled: page <= 1)
                     .WithButton("Next", $"ranking_draft_versions:{sessionId},{page + 1}",
-                        disabled: page >= revision.Definition.MapVersions.Length)));
+                        disabled: page >= versions.Length)));
     }
 }
