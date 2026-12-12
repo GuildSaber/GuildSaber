@@ -1,6 +1,5 @@
 using Discord;
 using Discord.Interactions;
-using GuildSaber.Common.Helpers;
 
 namespace GuildSaber.DiscordBot.Commands.GuildLeader;
 
@@ -10,8 +9,8 @@ public partial class GuildLeaderModuleSlash
     [ComponentInteraction("guild_settings")]
     public async Task GuildMenuAsync()
     {
-        var guildId = await (Context.Interaction.HasResponded ? Task.CompletedTask : DeferAsync(ephemeral: true),
-            GetGuildIdAsync().AsTask()).WhenAll();
+        if (!Context.Interaction.HasResponded) await DeferAsync(ephemeral: true);
+        var guildId = LinkedGuildId;
 
         var component = new ComponentBuilderV2()
             .WithContainer(container => container

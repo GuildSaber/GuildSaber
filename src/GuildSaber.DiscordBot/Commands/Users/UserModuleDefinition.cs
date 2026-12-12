@@ -25,7 +25,7 @@ namespace GuildSaber.DiscordBot.Commands.Users;
 /// </remarks>
 [CommandContextType(InteractionContextType.Guild, InteractionContextType.PrivateChannel)]
 [PermissionHandler.RequirePermissionAttributeSlash(MemberResponses.EPermission.None)]
-public partial class UserModuleSlash : InteractionModuleBase<SocketInteractionContext>
+public partial class UserModuleSlash : InteractionModuleBase<GuildInteractionContext>
 {
     public UserModuleSlash(
         DiscordBotDbContext dbContext,
@@ -63,16 +63,16 @@ public partial class UserModuleSlash : InteractionModuleBase<SocketInteractionCo
     }
 
     public async ValueTask<GuildId> GetGuildIdAsync() =>
-        (await Cache.FindGuildIdFromDiscordGuildIdAsync(Context.Guild.DiscordId, Client.Value))
-        .ValueOrGuildMissingException();
+        Context.Access.LinkedGuild?.Id ?? (await Client.Value.Guilds
+            .LookupGuildIdByDiscordGuildIdAsync(Context.Guild.DiscordId).Unwrap()).ValueOrGuildMissingException();
 
     public async ValueTask<PlayerId> GetPlayerId(DiscordId id) =>
         (await Client.Value.Players.LookupPlayerIdByDiscordIdAsync(id)
             .Unwrap()).ValueOrPlayerNotFoundException();
 
     public async ValueTask<GuildResponses.Guild> GetGuildAsync() =>
-        (await Client.Value.Guilds.GetByIdAsync(await GetGuildIdAsync()))
-        .Unwrap().ValueOrGuildMissingException();
+        Context.Access.LinkedGuild ?? (await Client.Value.Guilds
+            .GetByDiscordIdAsync(Context.Guild.DiscordId).Unwrap()).ValueOrGuildMissingException();
 
     public async ValueTask<GuildResponses.GuildExtended> GetGuildExtendedAsync() =>
         (await Client.Value.Guilds.GetExtendedByIdAsync(await GetGuildIdAsync()))

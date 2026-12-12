@@ -21,6 +21,7 @@ public partial class ScoringTeamModuleSlash
     public async Task UpdateCurrentMessageToAdminConfirmationPagedMenu(ContextId contextId, int page)
     {
         if (!Context.Interaction.HasResponded) await DeferAsync(ephemeral: true);
+        if (await GetReviewGuildAsync(contextId) is null) return;
         var categories = await Cache.GetContextCategoriesAsync(contextId, Client.Value);
 
         var pendingScores = await Client.Value.Scores
@@ -57,7 +58,7 @@ public partial class ScoringTeamModuleSlash
     public async Task AcceptOrDenyScore(ScoreVerdictDecision decision, ContextId contextId, ScoreId id)
     {
         await DeferAsync(ephemeral: true);
-        var guild = await GetGuildAsync();
+        if (await GetReviewGuildAsync(contextId) is not { } guild) return;
         if (!await Client.Value.Scores.SetVerdictAsync(guild.Id, id, decision, createOnly: true).Unwrap())
         {
             await UpdateCurrentMessageToAdminConfirmationPagedMenu(contextId, page: 1);

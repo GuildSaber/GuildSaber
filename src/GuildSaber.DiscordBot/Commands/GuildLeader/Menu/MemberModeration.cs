@@ -1,7 +1,6 @@
 using Discord;
 using Discord.Interactions;
 using GuildSaber.Api.Shared;
-using GuildSaber.DiscordBot.Core.Extensions;
 using static GuildSaber.Api.Features.Guilds.Members.Http.MemberRequests;
 using static GuildSaber.Api.Features.Guilds.Members.Http.MemberResponses;
 
@@ -9,9 +8,7 @@ namespace GuildSaber.DiscordBot.Commands.GuildLeader;
 
 public partial class GuildLeaderModuleSlash
 {
-    private async ValueTask<bool> CanModerateAsync()
-        => (await Cache.GetUserPermissionsOnDiscordGuildsAsync(Context.User.DiscordId, Services))
-            .DiscordGuildPermissions.GetValueOrDefault(Context.Guild.DiscordId).HasFlag(EPermission.GuildLeader);
+    private bool CanModerate => Context.Access.Permissions.HasFlag(EPermission.GuildLeader);
 
     [ComponentInteraction("guild_member_kick:*")]
     public Task OpenKickAsync(string session) => OpenRemovalAsync(session, ban: false);
@@ -22,7 +19,7 @@ public partial class GuildLeaderModuleSlash
     private async Task OpenRemovalAsync(string session, bool ban)
     {
         if (await GetRoleEditorAsync(session, defer: false) is not { } editor) return;
-        if (!editor.CanModerate || !await CanModerateAsync())
+        if (!editor.CanModerate || !CanModerate)
         {
             await RespondAsync("You can't remove this member.", ephemeral: true);
             return;
@@ -48,7 +45,7 @@ public partial class GuildLeaderModuleSlash
     private async Task RemoveMemberAsync(string session, RemoveMemberModal modal, bool ban)
     {
         if (await GetRoleEditorAsync(session) is not { } editor) return;
-        if (!editor.CanModerate || !await CanModerateAsync())
+        if (!editor.CanModerate || !CanModerate)
         {
             await ReportRoleErrorAsync("You can't remove this member.");
             return;
@@ -72,7 +69,7 @@ public partial class GuildLeaderModuleSlash
     private async Task<bool> BeginBanReviewAsync()
     {
         await DeferAsync(ephemeral: true);
-        if (await CanModerateAsync()) return true;
+        if (CanModerate) return true;
         await ReportRoleErrorAsync("Only guild leaders can review bans.");
         return false;
     }
@@ -87,7 +84,7 @@ public partial class GuildLeaderModuleSlash
             return;
         }
 
-        var result = await Client.Value.Guilds.GetBansAsync(await GetGuildIdAsync(), new BanFilters($"#{playerId}"),
+        var result = await Client.Value.Guilds.GetBansAsync(LinkedGuildId, new BanFilters($"#{playerId}"),
             new PaginatedRequestOptions<EMemberSorters>(PageSize: 1));
         if (!result.TryGetValue(out var bans, out var error))
         {
@@ -110,7 +107,7 @@ public partial class GuildLeaderModuleSlash
     {
         if (!await BeginBanReviewAsync()) return;
         var request = new ModerateMember.Unban(new DateTimeOffset(editedTicks, TimeSpan.Zero));
-        var result = await Client.Value.Guilds.ModerateMemberAsync(await GetGuildIdAsync(), playerId, request);
+        var result = await Client.Value.Guilds.ModerateMemberAsync(LinkedGuildId, playerId, request);
         if (result.IsFailure) await ReportRoleErrorAsync(result.Error);
         await LoadMemberRolesAsync(page, filter, result.IsSuccess ? $"Lifted the ban on #{playerId}." : null);
     }

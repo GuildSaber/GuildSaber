@@ -1,7 +1,6 @@
 using Discord;
 using Discord.Interactions;
 using GuildSaber.Api.Features.Guilds.Http;
-using GuildSaber.Common.Helpers;
 using GuildSaber.DiscordBot.Core.Extensions;
 
 namespace GuildSaber.DiscordBot.Commands.GuildLeader;
@@ -21,7 +20,8 @@ public partial class GuildLeaderModuleSlash
             return;
         }
 
-        var guildId = await (DeferAsync(ephemeral: true), GetGuildIdAsync().AsTask()).WhenAll();
+        await DeferAsync(ephemeral: true);
+        var guildId = LinkedGuildId;
         var request = new GuildRequests.CreateContext(modal.Name.Trim(),
             string.IsNullOrWhiteSpace(modal.Description) ? null : modal.Description.Trim());
         if (!(await Client.Value.Guilds.CreateContextAsync(guildId, request)).TryGetValue(out var context,

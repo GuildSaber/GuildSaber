@@ -2,9 +2,9 @@
 using Discord.Interactions;
 using Discord.WebSocket;
 using GuildSaber.Api.Features.Guilds.Members.Http;
+using GuildSaber.Common.Result;
 using GuildSaber.CSharpClient;
 using GuildSaber.DiscordBot.Core.Extensions;
-using Microsoft.Extensions.Caching.Hybrid;
 
 namespace GuildSaber.DiscordBot.Core.Handlers;
 
@@ -28,95 +28,60 @@ public static class PermissionHandler
         bool matchAny = false)
         : PreconditionAttribute
     {
-        private HybridCache? _cache;
-
-        private HybridCache GetCachedCache(IServiceProvider services)
-            => _cache ??= services.GetRequiredService<HybridCache>();
-
-        /// <remarks>
-        /// So this is C# but with expression statements as a way to handle conditional logic.
-        /// There is less chance to mess it up, but it's a bit hard to write when unused because it's unfamiliar.
-        /// </remarks>
         public override async Task<PreconditionResult> CheckRequirementsAsync(
             IInteractionContext context, ICommandInfo commandInfo, IServiceProvider services)
-            => context switch
+        {
+            if (context is not GuildInteractionContext interaction)
+                return await Error("You are not a valid user.", context);
+
+            if (!TryGetOwnershipOptions(context.Interaction, out var hasOptions, out var guildId, out var contextId))
+                return await Error("Invalid guild or context.", context);
+
+            var privileged = requireManager || permissions != MemberResponses.EPermission.None;
+            if (!privileged && !hasOptions) return Success();
+
+            using var client = GuildSaberClient.GetAuthenticatedClient(context.User.DiscordId, services);
+            try
             {
-                _ when !requireManager && permissions == MemberResponses.EPermission.None
-                    => await ValidateGuildIdAndContextIdOwnership(services, context, true),
-                { User: SocketUser user } => await GetCachedCache(services)
-                        .GetUserPermissionsOnDiscordGuildsAsync(user.DiscordId, services) switch
-                    {
-                        { IsManager: true } => Success(),
-                        _ when requireManager
-                            => await Error("You must be a guild manager to execute this command.", context),
-                        {
-                                DiscordGuildPermissions:
-                                var userPermFromDiscordGuild
-                            }
-                            when userPermFromDiscordGuild.TryGetValue(context.Guild.DiscordId, out var permission)
-                                 && (matchAny ? (permission & permissions) != 0 : permission.HasFlag(permissions))
-                            => await ValidateGuildIdAndContextIdOwnership(services, context,
-                                bypassIfMissingGuild: false),
-                        _ => await Error("You don't have the required permissions to execute this command.", context)
-                    },
-                _ => await Error("You are not a valid user.", context)
-            };
+                if (privileged)
+                {
+                    var access = await GuildAccess.LoadAsync(client, context.Guild?.DiscordId);
+                    interaction.Access = access;
+                    if (requireManager)
+                        return access.IsManager ? Success() : await Error("This command requires a manager.", context);
 
-        private async Task<PreconditionResult> ValidateGuildIdAndContextIdOwnership(
-            IServiceProvider services, IInteractionContext context, bool bypassIfMissingGuild)
-        {
-            if (!TryGetOwnershipOptions(context.Interaction, out var hasOwnershipOptions, out var guildId,
-                    out var contextId))
-                return await Error(
-                    "You attempted to execute this command with an invalid guild and/or context.",
-                    context);
+                    if (access.LinkedGuild is null)
+                        return await Error("This Discord server is not linked to a guild.", context);
 
-            /*Command doesn't listen to user inputting the guild or context id, considered owned.*/
-            if (!hasOwnershipOptions)
-                return Success();
+                    var allowed = matchAny
+                        ? (access.Permissions & permissions) != 0
+                        : access.Permissions.HasFlag(permissions);
+                    if (!access.IsManager && !allowed)
+                        return await Error("You don't have the required permissions to execute this command.", context);
+                }
 
-            if (context.Guild is null)
-                return await Error(
-                    "You attempted to execute this command with another guild and/or context that's not tied to this discord server.",
-                    context);
+                if (!hasOptions) return Success();
 
-            if (await VerifyGuildIdAndContextIdOwnership(guildId, contextId, services, context.Guild.DiscordId,
-                    bypassIfMissingGuild))
-                return Success();
+                if (!privileged && context.Guild is not null && interaction.Access.LinkedGuild is null)
+                {
+                    var linkedGuild = await client.Guilds.GetByDiscordIdAsync(context.Guild.DiscordId).Unwrap();
+                    if (linkedGuild is null) return Success();
+                    interaction.Access = new GuildAccess(linkedGuild, MemberResponses.EPermission.None, false);
+                }
 
-            return await Error(
-                "You attempted to execute this command with another guild and/or context that's not tied to this discord server.",
-                context);
-        }
+                if (interaction.Access.LinkedGuild is { } current && (guildId is null || guildId == current.Id.Value)
+                                                                  && (contextId is null
+                                                                      || await interaction.Access.OwnsContextAsync(
+                                                                          client, new ContextId(contextId.Value))))
+                    return Success();
 
-        private async Task<bool> VerifyGuildIdAndContextIdOwnership(
-            int? guildId, int? contextId, IServiceProvider services, DiscordGuildId discordGuildId,
-            bool bypassIfMissingGuild)
-        {
-            var cache = GetCachedCache(services);
-            var client = GuildSaberClient.GetNonAuthenticatedClient(services);
-
-            /* We get the current guild from this DiscordGuildId and we check the user inputs against it.*/
-            var currentGuildId = (await cache.FindGuildIdFromDiscordGuildIdAsync(discordGuildId, client))
-                .GetValueOrDefault();
-
-            if (currentGuildId == default)
-                /* For commands that doesn't require specific perms, we might allow commands to run even though the guild is missing
-                 * It's not like the website or the api can't display those info anyway. */
-                return bypassIfMissingGuild;
-
-            var guildExtended = await cache.GetGuildExtendedAsync(currentGuildId, client);
-            if (guildExtended is null)
-                return false;
-
-            /*User inputted a GuildId that's not the current guild, considered not owned.*/
-            if (guildId is not null && guildId.Value != currentGuildId.Value)
-                return false;
-
-            var contextIdFromGuild = guildExtended.Contexts.FirstOrDefault(c => c.Id.Value == contextId).Id;
-
-            /*If user inputted a ContextId that doesn't belong to the current guild, considered not owned.*/
-            return contextId is null || contextIdFromGuild != default;
+                return await Error("That guild or context isn't linked to this Discord server.", context);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException
+                                                  or RustExtensions.ErrorException)
+            {
+                return await Error("Couldn't verify your access to GuildSaber. Please try again.", context);
+            }
         }
 
         private static bool TryGetOwnershipOptions(

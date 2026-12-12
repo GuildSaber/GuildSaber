@@ -24,7 +24,8 @@ public partial class GuildLeaderModuleSlash
                 var shape = isBanner ? $"{width}:{height} aspect ratio" : "Square";
                 modal.WithTitle(isBanner ? "Upload guild banner" : "Upload guild logo");
                 modal.Components.OfType<LabelBuilder>().Single()
-                    .WithDescription($"{shape}. Up to 2 MiB and {ImageUploadLimits.MaxGuildImageDimension} pixels per side.");
+                    .WithDescription(
+                        $"{shape}. Up to 2 MiB and {ImageUploadLimits.MaxGuildImageDimension} pixels per side.");
             });
 
     [ModalInteraction("guild_image_upload:*")]
@@ -39,7 +40,7 @@ public partial class GuildLeaderModuleSlash
 
     private async Task<Result> UploadGuildImageAsync(EGuildImage image, Stream jpeg)
     {
-        var guildId = await GetGuildIdAsync();
+        var guildId = LinkedGuildId;
         return image == EGuildImage.Banner
             ? await Client.Value.Guilds.UploadBannerAsync(guildId, jpeg)
             : await Client.Value.Guilds.UploadLogoAsync(guildId, jpeg);

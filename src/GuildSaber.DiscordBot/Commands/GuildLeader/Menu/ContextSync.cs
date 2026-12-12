@@ -48,8 +48,8 @@ public partial class GuildLeaderModuleSlash
     private async Task ShowContextSyncAsync(
         int page = 1, ContextId? sourceId = null, ContextId? targetId = null, ESyncAction? confirm = null)
     {
-        var guildId = await (Context.Interaction.HasResponded ? Task.CompletedTask : DeferAsync(ephemeral: true),
-            GetGuildIdAsync().AsTask()).WhenAll();
+        if (!Context.Interaction.HasResponded) await DeferAsync(ephemeral: true);
+        var guildId = LinkedGuildId;
         var (guild, sync, limit) = await (
             Client.Value.Guilds.GetExtendedByIdAsync(guildId),
             Client.Value.Guilds.GetContextSyncAsync(guildId),
@@ -78,7 +78,8 @@ public partial class GuildLeaderModuleSlash
     [ComponentInteraction("guild_sync_apply:*,*,*")]
     public async Task ApplyContextSyncAsync(ESyncAction action, ContextId sourceId, ContextId targetId)
     {
-        var guildId = await (DeferAsync(ephemeral: true), GetGuildIdAsync().AsTask()).WhenAll();
+        await DeferAsync(ephemeral: true);
+        var guildId = LinkedGuildId;
         var guilds = Client.Value.Guilds;
         if (!(await guilds.GetContextSyncAsync(guildId)).TryGetValue(out var current, out var error))
         {

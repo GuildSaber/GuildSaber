@@ -13,7 +13,7 @@ public partial class ScoringTeamModuleSlash
     public async Task ScoringTeamMenu([Autocomplete<ContextAutocompleteHandler>] ContextId contextId)
     {
         await DeferAsync(ephemeral: true);
-        var guild = await GetGuildAsync();
+        if (await GetReviewGuildAsync(contextId) is not { } guild) return;
         var pendingCount = (await Client.Value.Scores.GetReviewsAsync(
             contextId, ScoreVerdictRequests.ReviewStatus.Pending, pageSize: 1).Unwrap()).TotalCount;
 

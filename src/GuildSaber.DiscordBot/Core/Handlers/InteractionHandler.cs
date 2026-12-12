@@ -63,7 +63,7 @@ public class InteractionHandler(
     }
 
     private Task HandleInteraction(SocketInteraction interaction)
-        => commands.ExecuteCommandAsync(new SocketInteractionContext(client, interaction), services);
+        => commands.ExecuteCommandAsync(new GuildInteractionContext(client, interaction), services);
 
     private async Task GlobalExceptionHandler(
         SlashCommandInfo slashCommandInfo, IInteractionContext interactionContext, IResult result)

@@ -17,11 +17,10 @@ public partial class UserModuleSlash
     public async Task ShowRankingAchievementAsync(
         ContextId contextId, int achievementId, int categoryFilter, int page, int categoryPage)
     {
-        var (result, categories, permissions) = await (
+        var (result, categories) = await (
             DeferRankingInteractionAsync(),
             Client.Value.Achievements.GetForEditAsync(contextId, new AchievementId(achievementId)),
-            Cache.GetContextCategoriesAsync(contextId, Client.Value).AsTask(),
-            Cache.GetUserPermissionsOnDiscordGuildsAsync(Context.User.DiscordId, Services).AsTask()
+            Cache.GetContextCategoriesAsync(contextId, Client.Value).AsTask()
         ).WhenAll();
 
         if (!result.TryGetValue(out var achievement, out var error))
@@ -39,8 +38,8 @@ public partial class UserModuleSlash
             return;
         }
 
-        var canUploadCover = permissions.IsManager || permissions.DiscordGuildPermissions
-            .GetValueOrDefault(Context.Guild.DiscordId).HasFlag(MemberResponses.EPermission.RankingTeam);
+        var canUploadCover = Context.Access.IsManager
+                             || Context.Access.Permissions.HasFlag(MemberResponses.EPermission.RankingTeam);
         var component = RankingAchievementView.BuildComponent(achievement, categories,
             new RankingAchievementNavigation(categoryFilter, page, categoryPage),
             Client.Value.Achievements.GetCoverUrl(achievement.Id), canUploadCover).Build();

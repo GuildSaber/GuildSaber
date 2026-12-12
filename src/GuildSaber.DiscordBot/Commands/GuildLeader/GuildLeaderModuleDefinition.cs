@@ -10,23 +10,19 @@ namespace GuildSaber.DiscordBot.Commands.GuildLeader;
 
 [CommandContextType(InteractionContextType.Guild)]
 [PermissionHandler.RequirePermissionAttributeSlash(MemberResponses.EPermission.GuildLeader)]
-public partial class GuildLeaderModuleSlash : InteractionModuleBase<SocketInteractionContext>
+public partial class GuildLeaderModuleSlash : InteractionModuleBase<GuildInteractionContext>
 {
     public GuildLeaderModuleSlash(IHttpClientFactory httpClientFactory, HybridCache cache, IServiceProvider services)
     {
         HttpClientFactory = httpClientFactory;
         Cache = cache;
-        Services = services;
         Client = new Lazy<GuildSaberClient>(() => GuildSaberClient
             .GetAuthenticatedClient(Context?.User?.DiscordId, services));
     }
 
     private IHttpClientFactory HttpClientFactory { get; }
-    private IServiceProvider Services { get; }
     private HybridCache Cache { get; }
     private Lazy<GuildSaberClient> Client { get; }
 
-    private async ValueTask<GuildId> GetGuildIdAsync() =>
-        (await Cache.FindGuildIdFromDiscordGuildIdAsync(Context.Guild.DiscordId, Client.Value))
-        .ValueOrGuildMissingException();
+    private GuildId LinkedGuildId => Context.Access.LinkedGuild.ValueOrGuildMissingException().Id;
 }

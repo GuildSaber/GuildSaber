@@ -54,10 +54,10 @@ public partial class GuildLeaderModuleSlash
 
     private async Task LoadMemberRolesAsync(int page, string filter, string? notice = null)
     {
-        var guildId = await (Context.Interaction.HasResponded ? Task.CompletedTask : DeferAsync(ephemeral: true),
-            GetGuildIdAsync().AsTask()).WhenAll();
+        if (!Context.Interaction.HasResponded) await DeferAsync(ephemeral: true);
+        var guildId = LinkedGuildId;
         var bans = MemberRolesView.IsBanList(filter);
-        var canModerate = await CanModerateAsync();
+        var canModerate = CanModerate;
         if (bans && !canModerate)
         {
             await ReportRoleErrorAsync("Only guild leaders can view the ban list.");
@@ -133,9 +133,10 @@ public partial class GuildLeaderModuleSlash
 
     private async Task OpenRoleEditorAsync(PlayerId playerId, int page, string filter)
     {
-        var (guildId, result) = await (
+        var guildId = LinkedGuildId;
+        var result = await (
             Context.Interaction.HasResponded ? Task.CompletedTask : DeferAsync(ephemeral: true),
-            GetGuildIdAsync().AsTask(), Client.Value.Players.GetExtendedByIdAsync(playerId)).WhenAll();
+            Client.Value.Players.GetExtendedByIdAsync(playerId)).WhenAll();
         if (!result.TryGetValue(out var profile, out var error))
         {
             await ReportRoleErrorAsync(error);
@@ -152,7 +153,7 @@ public partial class GuildLeaderModuleSlash
         var session = Context.Interaction.Id.ToString();
         var editor = new MemberRoleEditor(Context.User.DiscordId, guildId, playerId, profile.Player.PlayerInfo.Username,
             profile.Player.PlayerLinkedAccounts.DiscordId, member.Permissions, page, filter, member.EditedAt,
-            !member.Permissions.HasFlag(EPermission.GuildLeader) && await CanModerateAsync());
+            !member.Permissions.HasFlag(EPermission.GuildLeader) && CanModerate);
         await Cache.SetAsync($"GuildRoleEditor_{session}", editor, _roleMenuOptions);
         await ShowTeamRolesAsync(session, editor, editor.Teams);
     }
@@ -184,19 +185,16 @@ public partial class GuildLeaderModuleSlash
 
     private async Task FinishEditAsync(string session, MemberRoleEditor editor, string notice)
     {
-        if (editor.DiscordId is { } id)
-            await Cache.InvalidateUserPermissionsAsync(id);
         await Cache.RemoveAsync($"GuildRoleEditor_{session}");
         await LoadMemberRolesAsync(editor.Page, editor.Filter, notice);
     }
 
     private async ValueTask<MemberRoleEditor?> GetRoleEditorAsync(string session, bool defer = true)
     {
-        var (guildId, editor) = await (defer ? DeferAsync(ephemeral: true) : Task.CompletedTask,
-            GetGuildIdAsync().AsTask(),
+        var editor = await (defer ? DeferAsync(ephemeral: true) : Task.CompletedTask,
             Cache.GetOrCreateAsync<MemberRoleEditor?>($"GuildRoleEditor_{session}",
                 static _ => ValueTask.FromResult<MemberRoleEditor?>(null)).AsTask()).WhenAll();
-        if (editor is not null && editor.OwnerId == Context.User.DiscordId && editor.GuildId == guildId)
+        if (editor is not null && editor.OwnerId == Context.User.DiscordId && editor.GuildId == LinkedGuildId)
             return editor;
 
         if (!defer) await DeferAsync(ephemeral: true);

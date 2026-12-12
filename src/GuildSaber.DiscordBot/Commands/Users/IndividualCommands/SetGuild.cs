@@ -21,7 +21,7 @@ public partial class UserModuleSlash
             .SetDiscordGuildIdAsync(guildId, Context.Guild.Id)
             .Unwrap();
 
-        await Cache.RemoveByTagAsync(Cache.DiscordGuildIdChangeTag);
+        await Cache.InvalidateGuildExtendedAsync(guildId);
         await FollowupAsync(
             $"Set this discord guild {Context.Guild.Id} as the MainDiscordGuildId of guild '{guild.Info.Name}' (ID: {guild.Id})"
         );

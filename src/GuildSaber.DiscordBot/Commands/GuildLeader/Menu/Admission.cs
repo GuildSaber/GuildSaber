@@ -18,14 +18,7 @@ public partial class GuildLeaderModuleSlash
     public async Task OpenAdmissionAsync()
     {
         if (!Context.Interaction.HasResponded) await DeferAsync(ephemeral: true);
-        var result = await Client.Value.Guilds.GetByDiscordIdAsync(Context.Guild.DiscordId);
-        if (!result.TryGetValue(out var current, out var error))
-        {
-            await FollowupAsync(error, ephemeral: true, allowedMentions: AllowedMentions.None);
-            return;
-        }
-
-        var guild = current.ValueOrGuildMissingException();
+        var guild = Context.Access.LinkedGuild.ValueOrGuildMissingException();
         await ShowAdmissionAsync(new AdmissionEditor(guild.Id, guild.Requirements, guild.Requirements));
     }
 
@@ -149,7 +142,7 @@ public partial class GuildLeaderModuleSlash
         if (!openModal) await DeferAsync(ephemeral: true);
         var editor = await Cache.GetOrCreateAsync<AdmissionEditor?>(AdmissionKey(session),
             static _ => ValueTask.FromResult<AdmissionEditor?>(null));
-        if (editor is not null && editor.GuildId == await GetGuildIdAsync()) return editor;
+        if (editor is not null && editor.GuildId == LinkedGuildId) return editor;
 
         await OpenAdmissionAsync();
         await FollowupAsync("This editor expired. Review the current rules and try again.", ephemeral: true);

@@ -20,6 +20,7 @@ public partial class ScoringTeamModuleSlash
     public async Task UpdateCurrentMessageToReviewedAdminConfirmationPagedMenu(ContextId contextId, int page)
     {
         if (!Context.Interaction.HasResponded) await DeferAsync(ephemeral: true);
+        if (await GetReviewGuildAsync(contextId) is null) return;
         var categories = await Cache.GetContextCategoriesAsync(contextId, Client.Value);
 
         var reviewedScores = await Client.Value.Scores
@@ -49,7 +50,8 @@ public partial class ScoringTeamModuleSlash
     public async Task RevertScore(ContextId contextId, ScoreId id)
     {
         await DeferAsync(ephemeral: true);
-        if (!await Client.Value.Scores.RemoveVerdictAsync(await GetGuildIdAsync(), id).Unwrap())
+        if (await GetReviewGuildAsync(contextId) is not { } guild) return;
+        if (!await Client.Value.Scores.RemoveVerdictAsync(guild.Id, id).Unwrap())
         {
             await UpdateCurrentMessageToReviewedAdminConfirmationPagedMenu(contextId, page: 1);
             await Context.Interaction.FollowupAsync(":x: Data was stale (or already handled), refreshing to page 1.",

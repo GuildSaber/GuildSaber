@@ -1,5 +1,6 @@
 using Discord;
 using Discord.Interactions;
+using GuildSaber.Common.Result;
 using GuildSaber.CSharpClient;
 using GuildSaber.DiscordBot.Core.Extensions;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -21,9 +22,9 @@ public class CategoryAutocompleteHandler : AutocompleteHandler
             return AutocompletionResult.FromSuccess();
 
         var cache = services.GetRequiredService<HybridCache>();
-        var client = GuildSaberClient.GetAuthenticatedClient(context.User.DiscordId, services);
+        using var client = GuildSaberClient.GetNonAuthenticatedClient(services);
 
-        var guildId = await cache.FindGuildIdFromDiscordGuildIdAsync(context.Guild.DiscordId, client);
+        var guildId = await client.Guilds.LookupGuildIdByDiscordGuildIdAsync(context.Guild.DiscordId).Unwrap();
         if (guildId is null) return AutocompletionResult.FromSuccess();
 
         var categories = await cache.GetContextCategoriesAsync(new ContextId(contextId), client);

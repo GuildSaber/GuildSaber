@@ -3,7 +3,6 @@ using Discord;
 using Discord.Interactions;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Common.Helpers;
-using GuildSaber.DiscordBot.Core.Extensions;
 using GuildSaber.DiscordBot.Core.Handlers;
 using static GuildSaber.Api.Features.Guilds.Contexts.Categories.Http.CategoryResponses;
 
@@ -16,10 +15,9 @@ public partial class UserModuleSlash
         MemberResponses.EPermission.RankingTeam | MemberResponses.EPermission.GuildLeader, matchAny: true)]
     public async Task ShowRankingCategoryAsync(ContextId contextId, CategoryId categoryId)
     {
-        var (result, permissions) = await (
+        var result = await (
             DeferRankingInteractionAsync(),
-            GetRankingCategoriesAsync(contextId),
-            Cache.GetUserPermissionsOnDiscordGuildsAsync(Context.User.DiscordId, Services).AsTask()
+            GetRankingCategoriesAsync(contextId)
         ).WhenAll();
 
         if (!result.TryGetValue(out var categories, out var error))
@@ -38,8 +36,7 @@ public partial class UserModuleSlash
 
         var page = categories.OrderBy(x => x.Info.Name, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Id.Value)
             .Index().Where(x => x.Item.Id == categoryId).Select(x => x.Index / 25 + 1).First();
-        var canUploadLogo = permissions.IsManager || permissions.DiscordGuildPermissions
-            .GetValueOrDefault(Context.Guild.DiscordId)
+        var canUploadLogo = Context.Access.IsManager || Context.Access.Permissions
             .HasFlag(MemberResponses.EPermission.RankingTeam);
 
         var component = RankingCategoryView.BuildComponent(contextId, category, page, Client.Value.Categories

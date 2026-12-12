@@ -21,9 +21,9 @@ namespace GuildSaber.DiscordBot.Commands.ScoringTeam;
 /// Change <see cref="CommandContextTypeAttribute" /> and <see cref="PermissionHandler.RequirePermissionAttributeSlash" />
 /// to reflect the context and permissions required for the commands to be executed in this module.
 /// </remarks>
-[CommandContextType(InteractionContextType.Guild, InteractionContextType.PrivateChannel)]
+[CommandContextType(InteractionContextType.Guild)]
 [PermissionHandler.RequirePermissionAttributeSlash(MemberResponses.EPermission.ScoringTeam)]
-public partial class ScoringTeamModuleSlash : InteractionModuleBase<SocketInteractionContext>
+public partial class ScoringTeamModuleSlash : InteractionModuleBase<GuildInteractionContext>
 {
     public ScoringTeamModuleSlash(
         IHttpClientFactory httpClientFactory,
@@ -45,11 +45,22 @@ public partial class ScoringTeamModuleSlash : InteractionModuleBase<SocketIntera
     private IOptions<EmojiSettings> EmojiSettings { get; }
     public HybridCache Cache { get; }
 
-    public async ValueTask<GuildId> GetGuildIdAsync() =>
-        (await Cache.FindGuildIdFromDiscordGuildIdAsync(Context.Guild.DiscordId, Client.Value))
-        .ValueOrGuildMissingException();
+    private async Task<GuildResponses.Guild?> GetReviewGuildAsync(ContextId contextId)
+    {
+        try
+        {
+            if (await Context.Access.OwnsContextAsync(Client.Value, contextId))
+                return Context.Access.LinkedGuild;
 
-    public async ValueTask<GuildResponses.Guild> GetGuildAsync() =>
-        (await Client.Value.Guilds.GetByIdAsync(await GetGuildIdAsync()))
-        .Unwrap().ValueOrGuildMissingException();
+            await FollowupAsync("This context is no longer linked to this server. Open /scoring again.",
+                ephemeral: true);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException
+                                                                            or RustExtensions.ErrorException)
+        {
+            await FollowupAsync("Couldn't verify the scoring context. Please try again.", ephemeral: true);
+        }
+
+        return null;
+    }
 }

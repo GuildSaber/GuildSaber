@@ -11,7 +11,7 @@ public partial class GuildLeaderModuleSlash
     [ComponentInteraction("guild_history_search")]
     public async Task OpenHistorySearchAsync()
     {
-        if (!await CanModerateAsync())
+        if (!CanModerate)
         {
             await RespondAsync("Only guild leaders can view moderation history.", ephemeral: true);
             return;
@@ -31,7 +31,7 @@ public partial class GuildLeaderModuleSlash
     private async Task LoadModerationHistoryAsync(int page, string filter, string? search = null)
     {
         await DeferAsync(ephemeral: true);
-        if (!await CanModerateAsync())
+        if (!CanModerate)
         {
             await ReportRoleErrorAsync("Only guild leaders can view moderation history.");
             return;
@@ -57,7 +57,7 @@ public partial class GuildLeaderModuleSlash
         // Two full 1,000-character reasons, even with embedded code fences, fit in one Discord message.
         var options = new PaginatedRequestOptions<EHistorySorters>(
             Page: Math.Max(1, page), PageSize: 2, SortBy: EHistorySorters.CreatedAt, Order: EOrder.Desc);
-        var guildId = await GetGuildIdAsync();
+        var guildId = LinkedGuildId;
         var filters = new HistoryFilters(search);
         var result = await Client.Value.Guilds.GetModerationHistoryAsync(guildId, filters, options);
         if (result.TryGetValue(out var current, out _) && current.Page > Math.Max(1, current.TotalPages))

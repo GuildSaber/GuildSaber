@@ -9,7 +9,6 @@ using GuildSaber.Common.Result;
 using GuildSaber.CSharpClient;
 using GuildSaber.DiscordBot.Core.Extensions;
 using GuildSaber.DiscordBot.Core.Handlers;
-using Microsoft.Extensions.Caching.Hybrid;
 using static GuildSaber.Api.Features.Guilds.Members.Http.MemberRequests;
 using static GuildSaber.Api.Features.Guilds.Members.Http.MemberResponses;
 
@@ -17,11 +16,13 @@ namespace GuildSaber.DiscordBot.Commands.MemberTeam;
 
 [CommandContextType(InteractionContextType.Guild)]
 [PermissionHandler.RequirePermissionAttributeSlash(EPermission.MemberTeam | EPermission.GuildLeader, matchAny: true)]
-public sealed class MemberTeamModuleSlash(IServiceProvider services, HybridCache cache)
-    : InteractionModuleBase<SocketInteractionContext>
+public sealed class MemberTeamModuleSlash(IServiceProvider services)
+    : InteractionModuleBase<GuildInteractionContext>
 {
     private const int PageSize = 2;
     private const string BanRequiresLeader = "Only a guild leader can ban an applicant.";
+
+    private bool CanBanApplicants => Context.Access.Permissions.HasFlag(EPermission.GuildLeader);
 
     [SlashCommand("members", "Review pending applications to join this guild")]
     public Task MembersAsync() => ShowQueueAsync(1);
@@ -50,7 +51,7 @@ public sealed class MemberTeamModuleSlash(IServiceProvider services, HybridCache
     [ComponentInteraction("members_ban:*,*,*")]
     public async Task OpenBanAsync(GuildApplicationId applicationId, int page, PlayerId playerId)
     {
-        if (!await CanBanApplicantsAsync())
+        if (!CanBanApplicants)
         {
             await RespondAsync(BanRequiresLeader, ephemeral: true);
             return;
@@ -68,10 +69,6 @@ public sealed class MemberTeamModuleSlash(IServiceProvider services, HybridCache
         => ShowQueueAsync(page, ban: (playerId, new ModerateMember.BanApplicant(applicationId,
             string.IsNullOrWhiteSpace(modal.Reason) ? null : modal.Reason.Trim())));
 
-    private async ValueTask<bool> CanBanApplicantsAsync()
-        => (await cache.GetUserPermissionsOnDiscordGuildsAsync(Context.User.DiscordId, services))
-            .DiscordGuildPermissions.GetValueOrDefault(Context.Guild.DiscordId).HasFlag(EPermission.GuildLeader);
-
     private async Task ShowQueueAsync(
         int page, GuildApplicationId? confirmAcceptance = null,
         (GuildApplicationId Id, ReviewGuildApplication Request)? decision = null,
@@ -82,7 +79,7 @@ public sealed class MemberTeamModuleSlash(IServiceProvider services, HybridCache
         try
         {
             using var client = GuildSaberClient.GetAuthenticatedClient(Context.User.DiscordId, services);
-            var guild = await client.Guilds.GetByDiscordIdAsync(Context.Guild.DiscordId).Unwrap();
+            var guild = Context.Access.LinkedGuild;
             builder = guild is not null
                 ? await LoadQueueAsync(client, guild, Math.Max(1, page), confirmAcceptance, decision, ban)
                 : new ComponentBuilderV2().WithTextDisplay("This Discord server is not linked to a guild.");
@@ -108,7 +105,7 @@ public sealed class MemberTeamModuleSlash(IServiceProvider services, HybridCache
         (GuildApplicationId Id, ReviewGuildApplication Request)? decision,
         (PlayerId Id, ModerateMember.BanApplicant Request)? ban)
     {
-        var canBan = await CanBanApplicantsAsync();
+        var canBan = CanBanApplicants;
         if (ban is { } target)
         {
             var result = canBan
