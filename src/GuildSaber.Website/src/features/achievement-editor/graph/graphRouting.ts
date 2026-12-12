@@ -1,7 +1,5 @@
 import {
-  nodeBottomAnchor,
   nodeHeight,
-  nodeTopAnchor,
   nodeWidth,
   simpleRowPitch,
   type Point,
@@ -62,8 +60,9 @@ function elbowPath(start: Point, end: Point, bendFraction: number) {
 function pathViaLane(
   start: Point,
   end: Point,
-  { x, clearance = 12, obstacles }: { x: number; clearance?: number; obstacles?: readonly RoutingObstacle[] },
+  { x, obstacles }: { x: number; obstacles?: readonly RoutingObstacle[] },
 ) {
+  const clearance = 12
   const exitY = start.y - clearance
   const entryY = end.y + clearance
   let laneX = x
@@ -92,50 +91,4 @@ function pathViaLane(
   }
 
   return `M ${start.x} ${start.y} V ${exitY} H ${laneX} V ${entryY} H ${end.x} V ${end.y}`
-}
-
-export function checkpointPath(
-  source: Point,
-  target: Point,
-  {
-    pairedWithPrerequisite,
-    gates = [],
-    obstacles,
-  }: {
-    pairedWithPrerequisite: boolean
-    gates?: ReadonlyArray<{ x: number; width: number }>
-    obstacles: readonly RoutingObstacle[]
-  },
-) {
-  const start = nodeTopAnchor(source)
-  const end = nodeBottomAnchor(target)
-  const centerX = end.x
-  const side = start.x < end.x ? -1 : 1
-  end.y += 3
-
-  if (pairedWithPrerequisite || gates.length) {
-    start.x += side * 12
-    start.y += 3
-    end.x += side * 12
-  }
-
-  const crossesRows = end.y >= start.y || start.y - end.y > simpleRowPitch
-
-  if (gates.length || crossesRows) {
-    if (!gates.length && hasClearVerticalPath(start, end, obstacles)) {
-      return elbowPath(start, end, 0.5)
-    }
-
-    const outerGate = gates.at(side < 0 ? 0 : -1)
-    const gateClearance = outerGate ? Math.abs(outerGate.x - centerX) + outerGate.width / 2 + 16 : 0
-    const clearance = Math.max(nodeWidth / 2 + 12, gateClearance)
-
-    return pathViaLane(start, end, {
-      x: centerX + side * clearance,
-      clearance: 8,
-      obstacles: crossesRows ? obstacles : undefined,
-    })
-  }
-
-  return elbowPath(start, end, pairedWithPrerequisite ? 0.3 : 0.5)
 }

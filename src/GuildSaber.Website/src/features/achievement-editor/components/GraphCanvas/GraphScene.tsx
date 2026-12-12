@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button"
+import { AchievementEmblem, LineEmblem } from "@/features/achievement-editor/components/AchievementEmblem"
 import { GraphEdges } from "@/features/achievement-editor/components/GraphCanvas/GraphEdges"
 import {
   achievementEmblemSize,
@@ -11,9 +13,7 @@ import {
   type Point,
 } from "@/features/achievement-editor/graph/graphLayout"
 import type { GraphNodeId, ViewportNode } from "@/features/achievement-editor/graph/graphViewport"
-import { decimalToHex } from "@/utils/color"
-import { Crosshair, EyeOff, Flag, ListMusic, Mountain, Route, Trophy, Zap } from "lucide-react"
-import { memo, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react"
+import { memo, useMemo, useState, type KeyboardEvent } from "react"
 
 export type GraphPickKind = "prerequisite" | "checkpoint"
 
@@ -26,14 +26,6 @@ interface CoverBounds {
   right: number
   bottom: number
 }
-
-const requirementIcons = {
-  AccStar: Crosshair,
-  DiffStar: Mountain,
-  Milestone: Flag,
-  RankedMapList: ListMusic,
-  XpThreshold: Zap,
-} satisfies Record<NonNullable<GraphAchievement["requirementType"]>, typeof Trophy>
 
 interface GraphSceneProps {
   achievements: readonly GraphAchievement[]
@@ -149,13 +141,14 @@ export const GraphScene = memo(function AchievementGraphScene({
         const first = firstCheckpointId === undefined ? undefined : graph.achievementsById.get(firstCheckpointId)
         const canAddFirst = !first && achievements.length > 0
         const emptyCaption = canAddFirst ? "Add first checkpoint" : "Empty line"
-        const label = canAddFirst ? `Add first checkpoint to ${origin.name} line` : `Edit ${origin.name} line`
+        const label = canAddFirst ? `Add first checkpoint to “${origin.name}”` : `Edit line “${origin.name}”`
 
         return (
-          <button
+          <Button
             key={id}
             type="button"
-            className="achievement-graph-line-origin"
+            variant="ghost"
+            className="achievement-graph-line-origin pointer-events-auto absolute justify-start rounded-lg px-2 py-1.5 text-left whitespace-normal transition-colors select-none"
             data-line-id={origin.id}
             data-graph-node={id}
             aria-label={first ? `${label}. First checkpoint: ${first.name}` : label}
@@ -171,15 +164,12 @@ export const GraphScene = memo(function AchievementGraphScene({
               }
             }}
           >
-            <span className="achievement-graph-line-logo" aria-hidden="true">
-              <Route size={24} />
-              {coverUrl && <GraphCover key={coverUrl} source={coverUrl} availability={coverAvailability} />}
-            </span>
+            <LineEmblem coverUrl={coverUrl} coverAvailability={coverAvailability} />
             <span className="min-w-0">
               <span className="achievement-graph-line-name">{origin.name}</span>
               <span className="achievement-graph-line-caption">{first ? "Line start" : emptyCaption}</span>
             </span>
-          </button>
+          </Button>
         )
       })}
       {Array.from(graph.positions, ([id, position]) => {
@@ -249,9 +239,6 @@ const AchievementNode = memo(function AchievementGraphNode({
   onNodeFocus,
   onNodeKeyDown,
 }: AchievementNodeProps) {
-  const color = Number(achievement.color)
-  const milestone = achievement.requirementType === "Milestone"
-  const Icon = achievement.requirementType ? requirementIcons[achievement.requirementType] : Trophy
   const label = achievement.requirementLabel ?? "Achievement"
   const qualifier = scopedCheckpoint ? undefined : achievement.nameQualifier
   const caption = [qualifier, achievement.badgeLabel].find(Boolean) ?? label
@@ -262,6 +249,7 @@ const AchievementNode = memo(function AchievementGraphNode({
     achievement.nameQualifier,
     label,
     achievement.hidden && "Hidden until earned",
+    achievement.excludeFromRankedMaps && "Hidden on ranked maps",
     checkpoint !== undefined && `Checkpoint ${checkpoint} in ${checkpointLineName}`,
     groups,
     neighbor,
@@ -270,30 +258,21 @@ const AchievementNode = memo(function AchievementGraphNode({
     .join(", ")
 
   return (
-    <button
+    <Button
       type="button"
-      className="achievement-graph-node"
+      variant="ghost"
+      className="achievement-graph-node pointer-events-auto absolute flex-col justify-between gap-0 rounded-lg px-1 py-0 text-center whitespace-normal transition-colors select-none hover:bg-transparent dark:hover:bg-transparent"
       aria-label={accessibleLabel}
       aria-pressed={disabled ? undefined : selected}
       data-achievement-id={achievement.id}
       data-graph-node={achievement.id}
-      data-milestone={milestone}
       data-neighbor={neighbor === "Adjacent checkpoint" ? "checkpoint" : neighbor && "prerequisite"}
       data-picking={Boolean(pickingAchievement)}
       data-selected={selected}
       disabled={disabled}
       tabIndex={tabbable ? 0 : -1}
       title={accessibleLabel}
-      style={
-        {
-          left: position.x,
-          top: position.y,
-          width: nodeWidth,
-          height: nodeHeight,
-          "--achievement-color": Number.isInteger(color) ? decimalToHex(color) : undefined,
-          "--graph-emblem-size": `${achievementEmblemSize}px`,
-        } as CSSProperties
-      }
+      style={{ left: position.x, top: position.y, width: nodeWidth, height: nodeHeight }}
       onClick={() => onSelectAchievement(achievement.id)}
       onKeyDown={(event) => onNodeKeyDown(event, position)}
       onFocus={(event) => {
@@ -302,59 +281,15 @@ const AchievementNode = memo(function AchievementGraphNode({
         }
       }}
     >
-      <span className="achievement-graph-emblem" aria-hidden="true">
-        <span className="achievement-graph-emblem-rim">
-          <span className="achievement-graph-emblem-face">
-            <Icon className="size-5" strokeWidth={1.75} />
-          </span>
-        </span>
-        {coverUrl && <GraphCover key={coverUrl} source={coverUrl} availability={coverAvailability} />}
-        {achievement.hidden && (
-          <span className="achievement-graph-hidden">
-            <EyeOff className="size-2.5" />
-          </span>
-        )}
-        {checkpoint !== undefined && <span className="achievement-graph-checkpoint">{checkpoint}</span>}
-      </span>
+      <AchievementEmblem
+        achievement={achievement}
+        checkpoint={checkpoint}
+        coverUrl={coverUrl}
+        coverAvailability={coverAvailability}
+        size={achievementEmblemSize}
+      />
       <span className="achievement-graph-node-name">{achievement.name}</span>
       <span className="achievement-graph-node-qualifier">{caption}</span>
-    </button>
+    </Button>
   )
 })
-
-function GraphCover({ source, availability }: { source: string; availability: Map<string, boolean> }) {
-  const [status, setStatus] = useState(() => (availability.get(source) === false ? "failed" : "loading"))
-
-  function showFallback() {
-    availability.set(source, false)
-    setStatus("failed")
-  }
-
-  if (status === "failed") {
-    return null
-  }
-
-  return (
-    <img
-      src={source}
-      alt=""
-      className="achievement-graph-emblem-cover"
-      data-loaded={status === "loaded"}
-      draggable={false}
-      loading="lazy"
-      decoding="async"
-      onLoad={async ({ currentTarget }) => {
-        try {
-          await currentTarget.decode()
-          availability.set(source, true)
-          setStatus("loaded")
-        } catch {
-          if (currentTarget.isConnected) {
-            showFallback()
-          }
-        }
-      }}
-      onError={showFallback}
-    />
-  )
-}

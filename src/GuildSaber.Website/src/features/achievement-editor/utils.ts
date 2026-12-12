@@ -109,6 +109,19 @@ export function describeRequirement(
     parts.push(reward)
   }
 
+  if (!compact) {
+    const filter = requirement.categoryFilter
+
+    if (filter && "categoryIds" in filter) {
+      const names = filter.categoryIds.map(
+        (id) => categories.find((category) => category.id === id)?.info?.name ?? `Category #${id}`,
+      )
+      parts.push(names.join(filter.type === "AllSelected" ? " and " : " or "))
+    } else {
+      parts.push(categoryFilterNames[filter?.type ?? "AllMaps"])
+    }
+  }
+
   return parts.join(" · ")
 }
 

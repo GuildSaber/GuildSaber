@@ -14,8 +14,49 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
-import { CircleAlert, LoaderCircle, Plus, Save, Search, Trash2, X } from "lucide-react"
+import { CircleAlert, Crosshair, LoaderCircle, Plus, Save, Search, Trash2, X } from "lucide-react"
 import { useId, useState, type ComponentProps, type ReactNode } from "react"
+
+interface InspectorHeaderProps {
+  title: string
+  icon: ReactNode
+  id?: number
+  dirty: boolean
+  busy: boolean
+  onClose: () => void
+  children?: ReactNode
+}
+
+export function InspectorHeader({ title, icon, id, dirty, busy, onClose, children }: InspectorHeaderProps) {
+  return (
+    <header className="flex items-center gap-2 border-b py-2 pr-2 pl-4">
+      <span className="text-primary shrink-0" aria-hidden>
+        {icon}
+      </span>
+      <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={title}>
+        {title}
+      </h2>
+      {id !== undefined && <span className="text-muted-foreground text-xs tabular-nums">#{id}</span>}
+      {dirty && (
+        <span className="size-2 shrink-0 rounded-full bg-amber-500" title="Unsaved changes">
+          <span className="sr-only">Unsaved changes</span>
+        </span>
+      )}
+      {children}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="max-lg:size-10"
+        aria-label="Close inspector"
+        disabled={busy}
+        onClick={onClose}
+      >
+        <X />
+      </Button>
+    </header>
+  )
+}
 
 interface InspectorFieldProps {
   label: string
@@ -64,17 +105,37 @@ export type GraphPick = ({ kind: "prerequisite"; groupKey: string } | { kind: "c
   onChange: (ids: number[]) => void
 }
 
-export const ChoicePicker = ({
-  label,
-  searchLabel,
-  choices,
-  onChoose,
-}: {
+interface ChoicePickerProps {
   label: string
   searchLabel: string
   choices: readonly Choice[]
   onChoose: (id: number) => void
-}) => {
+}
+
+export function AchievementPicker({ onPickFromGraph, ...props }: ChoicePickerProps & { onPickFromGraph: () => void }) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {props.choices.length > 0 && (
+        <div className="flex-1">
+          <ChoicePicker {...props} />
+        </div>
+      )}
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className="text-xs has-[>svg]:px-2"
+        aria-label="Pick from graph"
+        title="Pick from graph"
+        onClick={onPickFromGraph}
+      >
+        <Crosshair /> Graph
+      </Button>
+    </div>
+  )
+}
+
+export const ChoicePicker = ({ label, searchLabel, choices, onChoose }: ChoicePickerProps) => {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
   const filter = search.trim().toLowerCase()
@@ -95,12 +156,23 @@ export const ChoicePicker = ({
       }}
     >
       <PopoverTrigger asChild>
-        <Button type="button" size="sm" variant="outline" disabled={!choices.length} className="w-full justify-start">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!choices.length}
+          className="w-full justify-start text-xs has-[>svg]:px-2"
+        >
           <Plus className="size-3.5" />
           {label}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-65 max-w-[calc(100vw-2rem)] p-2" aria-label={searchLabel}>
+      <PopoverContent
+        align="start"
+        collisionPadding={12}
+        className="w-72 max-w-[calc(100vw-2rem)] p-2"
+        aria-label={searchLabel}
+      >
         <div className="relative">
           <Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-2.5 size-4" />
           <Input
@@ -111,7 +183,11 @@ export const ChoicePicker = ({
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
-        <div className="mt-1 max-h-56 overflow-auto" role="group" aria-label="Search results">
+        <div
+          className="mt-1 max-h-[min(14rem,calc(var(--radix-popover-content-available-height)-4rem))] overflow-auto overscroll-contain"
+          role="group"
+          aria-label="Search results"
+        >
           {results.length === 0 && (
             <p role="status" className="text-muted-foreground px-2 py-3 text-xs">
               No matches.
@@ -122,7 +198,7 @@ export const ChoicePicker = ({
               key={choice.id}
               type="button"
               variant="ghost"
-              className="h-auto w-full justify-start gap-2 p-2 text-left font-normal"
+              className="h-auto w-full justify-start gap-2 p-2 text-left font-normal max-lg:min-h-11"
               onClick={() => {
                 onChoose(choice.id)
                 setOpen(false)
@@ -144,76 +220,93 @@ export const ChoicePicker = ({
   )
 }
 
-export const InspectorFeedback = ({ error }: { error: string | null }) =>
-  error && (
-    <p
-      role="alert"
-      className="border-destructive/30 bg-destructive/8 flex gap-2 rounded-md border px-3 py-2 text-xs leading-relaxed"
-    >
-      <CircleAlert className="text-destructive mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span>{error}</span>
-    </p>
-  )
-
 export const InspectorActions = ({
   deleteName,
   creating,
   dirty,
   busy,
+  error,
+  warning,
   saveDisabled = false,
   onDelete,
-  onReset,
+  onDiscard,
 }: {
   deleteName?: string
   creating: boolean
   dirty: boolean
   busy: boolean
+  error: string | null
+  warning?: string
   saveDisabled?: boolean
   onDelete?: () => void
-  onReset: () => void
+  onDiscard: () => void
 }) => (
-  <div className="bg-card flex items-center justify-between gap-2 border-t p-3 max-lg:sticky max-lg:bottom-(--keyboard-inset,0px) max-lg:z-10 max-lg:pr-16">
-    {onDelete && (
-      <AlertDialog>
-        <AlertDialogTrigger asChild>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            className="text-destructive"
-            disabled={busy}
-            aria-label={`Delete ${deleteName}`}
-            title={`Delete ${deleteName}`}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {deleteName}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This permanently deletes {deleteName}. Any blockers will be shown in the inspector.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction className={buttonVariants({ variant: "destructive" })} onClick={onDelete}>
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+  <div className="bg-card border-t max-lg:sticky max-lg:bottom-(--editor-actions-bottom) max-lg:z-10">
+    {(error || (warning && !busy)) && (
+      <div className="grid max-h-36 gap-2 overflow-y-auto px-3 pt-2 text-xs leading-relaxed">
+        {warning && !busy && (
+          <p role="status" className="text-amber-600 dark:text-amber-400">
+            {warning}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="border-destructive/30 bg-destructive/8 flex gap-2 rounded-md border px-3 py-2">
+            <CircleAlert className="text-destructive mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span className="wrap-anywhere">{error}</span>
+          </p>
+        )}
+      </div>
     )}
-    <div className="ml-auto flex items-center gap-1">
-      {dirty && (
-        <Button type="button" size="sm" variant="ghost" onClick={onReset} disabled={busy}>
-          Reset
-        </Button>
+    <div className="flex items-center justify-between gap-2 p-3">
+      {onDelete && (
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              className="text-muted-foreground hover:text-destructive max-lg:size-10"
+              disabled={busy}
+              aria-label={`Delete ${deleteName}`}
+              title={`Delete ${deleteName}`}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete {deleteName}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This permanently deletes {deleteName}. Any blockers will be shown in the inspector.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction className={buttonVariants({ variant: "destructive" })} onClick={onDelete}>
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
-      <Button type="submit" size="sm" disabled={busy || saveDisabled || (!dirty && !creating)}>
-        {busy ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}
-        {creating ? "Create" : "Save changes"}
-      </Button>
+      <div className="ml-auto flex items-center gap-1">
+        {dirty && (
+          <Button type="button" size="sm" variant="ghost" onClick={onDiscard} disabled={busy}>
+            Discard
+          </Button>
+        )}
+        <Button type="submit" size="sm" disabled={busy || saveDisabled || (!dirty && !creating)}>
+          {busy && <LoaderCircle className="size-4 animate-spin" />}
+          {!busy && (creating ? <Plus /> : <Save />)}
+          {creating ? (
+            "Create"
+          ) : (
+            <span>
+              Save<span className="max-[400px]:hidden"> changes</span>
+            </span>
+          )}
+        </Button>
+      </div>
     </div>
   </div>
 )
@@ -241,7 +334,7 @@ export const SelectedChoices = ({
           type="button"
           variant="ghost"
           size="icon-sm"
-          className="size-6"
+          className="size-6 max-lg:size-10"
           aria-label={`Remove ${name}`}
           onClick={() => onRemove(id)}
         >

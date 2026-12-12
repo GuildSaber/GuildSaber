@@ -44,7 +44,5 @@ export function useInspectorDraft<T>(
     setState((previous) => ({ ...previous, value: update(previous.value) }))
   }
 
-  const resetDraft = (value = incoming) => setState({ baseline: value, value })
-
-  return { draft: state.value, baseline: state.baseline, dirty, changedRemotely, setDraft, resetDraft }
+  return { draft: state.value, baseline: state.baseline, dirty, changedRemotely, setDraft }
 }

@@ -1,3 +1,15 @@
+.achievement-editor-workspace {
+  --graph-prerequisite: oklch(0.52 0.14 255);
+  --graph-line: oklch(0.52 0.17 307);
+  --graph-milestone: oklch(0.57 0.115 73);
+}
+
+.dark .achievement-editor-workspace {
+  --graph-prerequisite: oklch(0.73 0.12 252);
+  --graph-line: oklch(0.77 0.15 307);
+  --graph-milestone: oklch(0.77 0.13 74);
+}
+
 .achievement-editor-page {
   --workspace-height: calc(var(--editor-height, 100dvh) - var(--layout-padding) * 2);
   height: var(--workspace-height);
@@ -10,10 +22,43 @@
 }
 
 @media (width < 64rem) {
+  :root:has(.achievement-editor-page) {
+    --editor-nav-padding: max(0.75rem, env(safe-area-inset-bottom));
+    --editor-nav-height: calc(3.5rem + var(--editor-nav-padding));
+    --mobile-toast-bottom: calc(var(--editor-nav-height) + 4.75rem);
+  }
+
+  .achievement-editor-page {
+    --workspace-height: calc(var(--editor-height, 100dvh) - var(--layout-padding));
+    --editor-actions-bottom: calc(var(--editor-nav-height) + var(--keyboard-inset, 0px));
+    margin-bottom: calc(-1 * var(--layout-padding));
+  }
+
+  .achievement-editor-location {
+    position: sticky;
+    bottom: var(--keyboard-inset, 0px);
+    z-index: 20;
+    height: var(--editor-nav-height);
+    margin-inline: calc(-1 * var(--layout-padding));
+    padding-inline: var(--layout-padding);
+    padding-bottom: var(--editor-nav-padding);
+  }
+
   /* A canvas needs a bounded height for panning. Forms can grow with their fields. */
   .achievement-editor-page:has(.achievement-editor-workspace[data-inspecting]) {
     min-height: var(--workspace-height);
     height: auto;
+  }
+
+  /* Keep the selected row above the save confirmation, even at the end of the list. */
+  .achievement-editor-list:has([aria-pressed="true"]) {
+    scroll-padding-bottom: 4.5rem;
+    padding-bottom: 4.5rem;
+  }
+
+  /* The catalog handle sits on the right edge, beside the scrolling form. */
+  .achievement-editor-inspector fieldset {
+    padding-inline-end: 2rem;
   }
 
   .achievement-editor-inspector button:not([role="checkbox"]) {
@@ -21,7 +66,7 @@
   }
 
   .achievement-editor-inspector fieldset :is(button, input, select, textarea, [tabindex]) {
-    scroll-margin-bottom: calc(4.25rem + var(--keyboard-inset, 0px));
+    scroll-margin-bottom: calc(4.25rem + var(--editor-actions-bottom));
   }
 
   .achievement-editor-inspector input:not([type="checkbox"], [type="color"]),
@@ -32,15 +77,70 @@
   }
 }
 
-@media (max-width: 1023px) and (max-height: 520px) and (orientation: landscape) {
-  main:has(.achievement-editor-workspace) {
-    gap: 4px;
-    padding-top: 4px;
+@media (width < 64rem) and (max-height: 520px) {
+  :root:has(.achievement-editor-page) {
+    --editor-nav-padding: env(safe-area-inset-bottom);
+    --editor-nav-height: calc(3rem + var(--editor-nav-padding));
   }
 
-  main:has(.achievement-editor-workspace) > nav {
-    min-height: 40px;
-    padding-bottom: 0;
-    border: 0;
+  .achievement-editor-page {
+    gap: 4px;
+  }
+
+  [aria-label="Achievement and line catalog"] {
+    gap: 0.375rem;
+  }
+}
+
+.achievement-checkpoints {
+  position: relative;
+  display: flex;
+  padding-block: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-color: var(--border) transparent;
+  scrollbar-width: thin;
+}
+
+.achievement-checkpoints:hover {
+  scrollbar-color: var(--muted-foreground) transparent;
+}
+
+.achievement-checkpoints li {
+  position: relative;
+  flex: none;
+  width: calc(100% / var(--columns, 3));
+  scroll-snap-align: start;
+}
+
+.achievement-checkpoints li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 28px;
+  left: calc(50% + 28px);
+  width: calc(100% - 56px);
+  border-top: 2px solid color-mix(in oklch, var(--graph-line) 55%, var(--border));
+  pointer-events: none;
+}
+
+.achievement-connector {
+  position: absolute;
+  left: -8px;
+  top: 21px;
+  width: 16px;
+  height: 16px;
+  color: var(--graph-line);
+  pointer-events: none;
+}
+
+.achievement-checkpoints button[aria-pressed="true"] {
+  color: var(--accent-foreground);
+  background: color-mix(in oklch, var(--primary) 12%, var(--card));
+  outline: 1px solid color-mix(in oklch, var(--primary) 56%, var(--border));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .achievement-checkpoints {
+    scroll-behavior: smooth;
   }
 }

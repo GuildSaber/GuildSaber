@@ -1,6 +1,7 @@
 import { getGuildExtended, type PlayerId } from "@/client"
 import { getGuildExtendedQueryKey } from "@/client/@tanstack/react-query.gen"
 import ErrorState from "@/components/ErrorState"
+import { MobileMenuSlot } from "@/components/SideBar"
 import { Button } from "@/components/ui/button"
 import { AchievementEditorError, requireEditorData } from "@/features/achievement-editor/api"
 import { AchievementWorkbench } from "@/features/achievement-editor/components/AchievementWorkbench"
@@ -12,7 +13,7 @@ import { useAchievementGraph } from "@/features/achievement-editor/hooks/useAchi
 import type { EditorDraft } from "@/features/achievement-editor/hooks/useInspectorDraft"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { skipToken, useQuery } from "@tanstack/react-query"
-import { ArrowLeft, ChevronRight, LoaderCircle, LockKeyhole, RefreshCw, SearchX } from "lucide-react"
+import { ArrowLeft, ChevronRight, Layers, LoaderCircle, LockKeyhole, RefreshCw, SearchX } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 
@@ -149,7 +150,7 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
 
   let content = (
     <ErrorState
-      title="Could not load the achievement graph"
+      title="Could not load the achievement editor"
       description={error?.message ?? "The configuration is unavailable."}
       actions={[{ label: "Try again", icon: RefreshCw, onClick: retry, variant: "outline" }]}
     />
@@ -200,7 +201,7 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
   } else if (loading) {
     content = (
       <div className="text-muted-foreground flex flex-1 items-center justify-center gap-2 py-20 text-sm" role="status">
-        <LoaderCircle className="size-4 animate-spin" /> Loading achievement graph…
+        <LoaderCircle className="size-4 animate-spin" /> Loading achievement editor…
       </div>
     )
   } else if (showWorkbench && playerId !== undefined) {
@@ -221,6 +222,9 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
     )
   }
 
+  const guildName = guild?.guild.info.name ?? `Guild #${guildId}`
+  const contextName = context?.info?.name ?? `Context #${contextId}`
+
   return (
     <main
       ref={page}
@@ -228,36 +232,44 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
     >
       <nav
         aria-label="Achievement editor location"
-        className="flex min-h-11 shrink-0 items-center gap-2 border-b text-xs sm:gap-3 lg:pb-3"
+        className="achievement-editor-location bg-background flex shrink-0 items-center gap-2 text-xs max-lg:order-last max-lg:border-t sm:gap-3 lg:min-h-11 lg:border-b lg:pb-3"
       >
-        <Link to="/" className="rounded-md focus-visible:ring-2 lg:hidden" aria-label="GuildSaber home">
-          <img src="/gsLogo.svg" alt="" className="size-7" />
-        </Link>
-        <span className="hidden font-semibold sm:inline lg:hidden">GuildSaber</span>
-        <ChevronRight aria-hidden="true" className="text-muted-foreground size-3.5 shrink-0 lg:hidden" />
-        {guildId !== undefined && (
+        {guildId !== undefined ? (
           <Link
             to={`/guilds/${guildId}`}
-            className="text-muted-foreground hover:text-foreground max-w-[42vw] truncate focus-visible:ring-2"
+            title={guildName}
+            className="text-muted-foreground hover:text-foreground flex min-w-0 items-center gap-2 rounded-md focus-visible:ring-2 max-lg:min-h-11 max-lg:max-w-[42vw]"
           >
-            {guild?.guild.info.name ?? `Guild #${guildId}`}
+            <ArrowLeft aria-hidden className="text-foreground size-4 shrink-0 lg:hidden" />
+            <span className="sr-only lg:hidden">Back to guild </span>
+            <span className="truncate">{guildName}</span>
+          </Link>
+        ) : (
+          <Link to="/" className="flex min-h-11 items-center gap-2 rounded-md focus-visible:ring-2 lg:hidden">
+            <ArrowLeft aria-hidden className="size-4" /> GuildSaber
           </Link>
         )}
         {context && (
           <>
-            <ChevronRight aria-hidden="true" className="text-muted-foreground size-3.5 shrink-0" />
-            <span className="text-muted-foreground truncate">{context.info?.name ?? `Context #${contextId}`}</span>
+            <ChevronRight aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+            <span
+              aria-current="page"
+              title={contextName}
+              className="text-muted-foreground flex min-w-0 items-center gap-1.5 max-lg:font-medium max-lg:text-orange-700 dark:max-lg:text-orange-400"
+            >
+              <Layers aria-hidden className="size-4 shrink-0 lg:hidden" />
+              <span className="truncate">{contextName}</span>
+            </span>
           </>
         )}
         {guildId !== undefined && (
-          <Button asChild variant="ghost" size="sm" className="ml-auto">
+          <Button asChild variant="ghost" size="sm" className="ml-auto max-lg:hidden">
             <Link to={`/guilds/${guildId}`}>
-              <ArrowLeft className="size-4" />
-              <span className="xs:inline hidden">Back to guild</span>
-              <span className="xs:hidden sr-only">Back to guild</span>
+              <ArrowLeft className="size-4" /> Back to guild
             </Link>
           </Button>
         )}
+        <MobileMenuSlot />
       </nav>
       {content}
       {!showWorkbench && <DiscardEditorChangesDialog busy={false} dirty={hasDraft} blocker={blocker} />}

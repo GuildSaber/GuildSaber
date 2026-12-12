@@ -1,12 +1,15 @@
 import type { AchievementEdit, SaveAchievement } from "@/client"
 import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
 import {
   ACHIEVEMENT_NAME_MAX_LENGTH,
   achievementDraft,
   buildAchievementRequest,
+  changeRequirement,
+  hasPassRequirement,
   opaqueColor,
   type AchievementDraft,
   type GroupDraft,
@@ -19,7 +22,7 @@ import {
 } from "@/features/achievement-editor/components/AchievementInspector/RequirementFields"
 import {
   InspectorActions,
-  InspectorFeedback,
+  InspectorHeader,
   InspectorField,
   type Choice,
   type GraphPick,
@@ -30,7 +33,7 @@ import {
   type InspectorDraft,
 } from "@/features/achievement-editor/hooks/useInspectorDraft"
 import { colorHex } from "@/features/achievement-editor/utils"
-import { EyeOff, GitBranch, Medal, Settings2, X } from "lucide-react"
+import { EyeOff, GitBranch, MapPinOff, Medal, Settings2 } from "lucide-react"
 import { useId, useMemo, useRef, useState, type SubmitEvent } from "react"
 
 interface Props {
@@ -43,9 +46,10 @@ interface Props {
   pick: GraphPick | null
   onPick: (request: GraphPick | null) => void
   onClose: () => void
+  onDiscard: () => void
   initialDraft?: InspectorDraft<AchievementDraft>
   onDraftChange: (draft: InspectorDraft<AchievementDraft> | null) => void
-  onSave: (body: SaveAchievement) => Promise<AchievementEdit>
+  onSave: (body: SaveAchievement) => Promise<void>
   coverRevision?: number
   onCoverUploaded: (id: number, revision: number) => void
   onDelete?: () => Promise<void>
@@ -61,6 +65,7 @@ export const AchievementInspector = ({
   pick,
   onPick,
   onClose,
+  onDiscard,
   initialDraft,
   onDraftChange,
   onSave,
@@ -69,7 +74,7 @@ export const AchievementInspector = ({
   onCoverUploaded,
 }: Props) => {
   const incoming = useMemo(() => achievementDraft(achievement), [achievement])
-  const { draft, baseline, dirty, changedRemotely, setDraft, resetDraft } = useInspectorDraft(incoming, {
+  const { draft, baseline, dirty, changedRemotely, setDraft } = useInspectorDraft(incoming, {
     initialDraft,
     picking: Boolean(pick),
     onDraftChange,
@@ -119,7 +124,7 @@ export const AchievementInspector = ({
     setError(null)
 
     try {
-      resetDraft(achievementDraft(await onSave(request.body)))
+      await onSave(request.body)
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "The achievement could not be saved.")
     }
@@ -137,34 +142,16 @@ export const AchievementInspector = ({
 
   return (
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-3 border-b px-4 py-2 lg:py-4">
-        <div
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg border"
-          style={{ color: colorHex(draft.color) }}
-        >
-          <Medal className="size-5" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-muted-foreground text-xs">{creating ? "Achievement" : `Achievement #${achievement.id}`}</p>
-          <h2 className="truncate text-sm font-semibold" title={draft.name}>
-            {draft.name.trim() || "New achievement"}
-          </h2>
-        </div>
-        {dirty && <span className="text-xs text-amber-600 dark:text-amber-400">Unsaved</span>}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Close inspector"
-          disabled={busy}
-          onClick={onClose}
-        >
-          <X className="size-4" />
-        </Button>
-      </header>
-      <div
-        className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] border-b p-1.5"
-        role="group"
+      <InspectorHeader
+        title={draft.name.trim() || "New achievement"}
+        icon={<Medal className="size-5" style={{ color: colorHex(draft.color) }} />}
+        id={achievement?.id}
+        dirty={dirty}
+        busy={busy}
+        onClose={onClose}
+      />
+      <ButtonGroup
+        className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] border-b p-1.5"
         aria-label="Achievement sections"
       >
         <Button
@@ -191,16 +178,17 @@ export const AchievementInspector = ({
             <span className="text-muted-foreground font-mono text-[10px]">{draft.groups.length}</span>
           )}
         </Button>
-      </div>
-      <div className="flex-1 lg:min-h-0 lg:overflow-y-auto">
+      </ButtonGroup>
+      <div className="relative flex-1 lg:min-h-0 lg:overflow-y-auto">
         {section === "details" ? (
-          <fieldset disabled={busy} className="space-y-4 p-4">
+          <fieldset disabled={busy} className="min-w-0 space-y-3 p-4">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
               <InspectorField label="Name">
                 {(field) => (
                   <Input
                     {...field}
                     required
+                    data-new-name={creating || undefined}
                     maxLength={ACHIEVEMENT_NAME_MAX_LENGTH}
                     value={draft.name}
                     onChange={(event) => updateDraft({ name: event.target.value })}
@@ -219,37 +207,67 @@ export const AchievementInspector = ({
                 )}
               </InspectorField>
             </div>
-            <div className="bg-muted/45 grid gap-3 rounded-lg border p-3">
+            <div className="grid gap-2.5 border-t pt-3">
               <RequirementFields
                 draft={draft.requirement}
                 creating={creating}
                 categories={categories}
-                onChange={(requirement) => updateDraft({ requirement })}
+                onChange={(requirement) => updateDraft(changeRequirement(draft, requirement))}
               />
               {draft.requirement.type === "Milestone" && (
                 <p className="text-muted-foreground text-xs leading-relaxed">
-                  Players earn this achievement once they meet every prerequisite group.
-                  {draft.groups.length === 0 && " With no groups, members earn it automatically."}
+                  {draft.groups.length === 0
+                    ? "Everyone earns this milestone automatically. Add prerequisites to limit it."
+                    : "Earned when all prerequisite groups are complete."}
                 </p>
               )}
             </div>
-            <div className="grid gap-2">
-              <div className="flex items-start gap-2.5">
+            <div className="grid gap-1 border-t pt-2">
+              <Field orientation="horizontal" className="gap-2">
                 <Checkbox
                   id={`${inputId}-hidden`}
+                  className="max-lg:size-5"
                   checked={draft.hidden}
                   onCheckedChange={(hidden) => updateDraft({ hidden: hidden === true })}
                 />
-                <Label htmlFor={`${inputId}-hidden`} className="gap-1.5 text-xs">
+                <FieldLabel
+                  htmlFor={`${inputId}-hidden`}
+                  className="min-h-6 w-full cursor-pointer gap-1.5 text-sm max-lg:min-h-9"
+                >
                   <EyeOff className="text-muted-foreground size-3.5" /> Hide until earned
-                </Label>
-              </div>
-              <InspectorField label="Completion XP" hint="Optional XP awarded while the achievement is earned.">
+                </FieldLabel>
+              </Field>
+              {(hasPassRequirement(draft.requirement.type) || baseline.excludeFromRankedMaps) && (
+                <Field orientation="horizontal" className="items-start gap-2">
+                  <Checkbox
+                    id={`${inputId}-ranked-maps`}
+                    className="mt-1! max-lg:mt-2! max-lg:size-5"
+                    aria-describedby={`${inputId}-ranked-maps-hint`}
+                    checked={draft.excludeFromRankedMaps}
+                    onCheckedChange={(checked) => updateDraft({ excludeFromRankedMaps: checked === true })}
+                  />
+                  <FieldContent className="gap-0.5">
+                    <FieldLabel
+                      htmlFor={`${inputId}-ranked-maps`}
+                      className="min-h-6 w-full cursor-pointer gap-1.5 text-sm max-lg:min-h-9"
+                    >
+                      <MapPinOff className="text-muted-foreground size-3.5 shrink-0" /> Hide on ranked maps
+                    </FieldLabel>
+                    <FieldDescription id={`${inputId}-ranked-maps-hint`} className="text-xs leading-relaxed">
+                      This only affects map listings. Progress and rewards stay the same.
+                    </FieldDescription>
+                  </FieldContent>
+                </Field>
+              )}
+            </div>
+            <div className="grid gap-2.5 border-t pt-3">
+              <h3 className="text-sm font-semibold">Rewards</h3>
+              <InspectorField label="Completion XP">
                 {(field) => (
                   <Input
                     {...field}
                     inputMode="decimal"
-                    placeholder="No reward"
+                    placeholder="None"
                     value={draft.reward}
                     onChange={(event) => updateDraft({ reward: event.target.value })}
                   />
@@ -264,12 +282,12 @@ export const AchievementInspector = ({
                   onChange={(rewardCategoryId) => updateDraft({ rewardCategoryId })}
                 />
               )}
-              <InspectorField label="Discord role ID" hint="Optional role awarded on completion.">
+              <InspectorField label="Discord role ID on completion">
                 {(field) => (
                   <Input
                     {...field}
                     inputMode="numeric"
-                    placeholder="Discord snowflake"
+                    placeholder="None"
                     value={draft.role}
                     onChange={(event) => updateDraft({ role: event.target.value.trim() })}
                   />
@@ -298,27 +316,19 @@ export const AchievementInspector = ({
           />
         )}
       </div>
-      {changedRemotely && !busy && (
-        <p role="status" className="px-3 pb-2 text-xs text-amber-600 dark:text-amber-400">
-          The saved definition changed while you were editing. Reset to load the latest version. Saving replaces it.
-        </p>
-      )}
-      {error && (
-        <div className="max-h-36 overflow-y-auto px-3 pb-2">
-          <InspectorFeedback error={error} />
-        </div>
-      )}
       <InspectorActions
+        error={error}
+        warning={
+          changedRemotely
+            ? "The saved definition changed while you were editing. Saving will overwrite those changes."
+            : undefined
+        }
         deleteName="achievement"
         creating={creating}
         dirty={dirty}
         busy={busy}
         onDelete={onDelete ? () => void remove() : undefined}
-        onReset={() => {
-          resetDraft()
-          setError(null)
-          onPick(null)
-        }}
+        onDiscard={onDiscard}
       />
     </form>
   )

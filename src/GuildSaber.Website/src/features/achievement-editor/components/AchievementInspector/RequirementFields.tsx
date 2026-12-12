@@ -1,5 +1,5 @@
 import { Input } from "@/components/ui/input"
-import type { AchievementDraft } from "@/features/achievement-editor/achievementDraft"
+import { hasPassRequirement, type AchievementDraft } from "@/features/achievement-editor/achievementDraft"
 import {
   ChoicePicker,
   InspectorField,
@@ -8,6 +8,7 @@ import {
   type Choice,
 } from "@/features/achievement-editor/components/InspectorControls"
 import { categoryFilterNames, requirementNames } from "@/features/achievement-editor/utils"
+import { LockKeyhole } from "lucide-react"
 
 export const RequirementFields = ({
   draft,
@@ -22,49 +23,67 @@ export const RequirementFields = ({
 }) => {
   const update = (partial: Partial<AchievementDraft["requirement"]>) => onChange({ ...draft, ...partial })
   const isStarRange = draft.type === "DiffStar" || draft.type === "AccStar"
-  const hasPassCount = isStarRange || draft.type === "RankedMapList"
+  const hasPassCount = hasPassRequirement(draft.type)
   const hasCategoryList = draft.filter === "AnySelected" || draft.filter === "AllSelected"
 
   return (
     <>
-      <InspectorField
-        label="Requirement"
-        hint={creating ? undefined : "The requirement type is set when the achievement is created."}
-      >
-        {(field) => (
-          <InspectorSelect
-            {...field}
-            value={draft.type}
-            disabled={!creating}
-            onChange={(event) => update({ type: event.target.value as AchievementDraft["requirement"]["type"] })}
-          >
-            {Object.entries(requirementNames).map(([value, label]) => (
-              <option value={value} key={value}>
-                {label}
-              </option>
-            ))}
-          </InspectorSelect>
-        )}
-      </InspectorField>
-      {draft.type === "RankedMapList" && (
-        <p className="text-muted-foreground text-xs leading-relaxed">
-          Associate individual maps with this achievement through the map ranking workflow.
-        </p>
-      )}
-      {hasPassCount && (
-        <InspectorField label="Required passes">
+      {creating ? (
+        <InspectorField label="Requirement" hint="You can’t change the type after creation.">
           {(field) => (
-            <Input
+            <InspectorSelect
               {...field}
-              type="number"
-              min={0}
-              max={0xffff_ffff}
-              step={1}
-              value={draft.count}
-              onChange={(event) => update({ count: event.target.value })}
-            />
+              value={draft.type}
+              onChange={(event) => update({ type: event.target.value as AchievementDraft["requirement"]["type"] })}
+            >
+              {Object.entries(requirementNames).map(([value, label]) => (
+                <option value={value} key={value}>
+                  {label}
+                </option>
+              ))}
+            </InspectorSelect>
           )}
         </InspectorField>
+      ) : (
+        <h3
+          className="flex items-center gap-1.5 text-sm font-semibold"
+          title="Requirement type is fixed after creation"
+        >
+          <span className="sr-only">Requirement</span>
+          {requirementNames[draft.type]}
+          <LockKeyhole className="text-muted-foreground size-3.5" aria-label="Fixed after creation" />
+        </h3>
+      )}
+      {draft.type === "RankedMapList" && (
+        <p className="text-muted-foreground text-xs">Choose eligible maps when ranking them.</p>
+      )}
+      {hasPassCount && (
+        <div className="grid grid-cols-2 gap-3">
+          <InspectorField label="Required passes">
+            {(field) => (
+              <Input
+                {...field}
+                type="number"
+                min={0}
+                max={0xffff_ffff}
+                step={1}
+                value={draft.count}
+                onChange={(event) => update({ count: event.target.value })}
+              />
+            )}
+          </InspectorField>
+          <InspectorField label="XP per pass">
+            {(field) => (
+              <Input
+                {...field}
+                inputMode="decimal"
+                placeholder="None"
+                value={draft.perPassXp}
+                onChange={(event) => update({ perPassXp: event.target.value })}
+              />
+            )}
+          </InspectorField>
+        </div>
       )}
       {isStarRange && (
         <div className="grid grid-cols-2 gap-2">
@@ -130,17 +149,6 @@ export const RequirementFields = ({
               )}
             </>
           )}
-          <InspectorField label="XP per pass" hint="Optional XP for every qualifying pass.">
-            {(field) => (
-              <Input
-                {...field}
-                inputMode="decimal"
-                placeholder="No XP per pass"
-                value={draft.perPassXp}
-                onChange={(event) => update({ perPassXp: event.target.value })}
-              />
-            )}
-          </InspectorField>
         </>
       )}
       {draft.type === "XpThreshold" && (
@@ -180,24 +188,25 @@ export const CategoryBalance = ({
   value: number | null
   categories: Choice[]
   onChange: (value: number | null) => void
-}) => (
-  <InspectorField label={label}>
-    {(field) => (
-      <InspectorSelect
-        {...field}
-        value={value ?? ""}
-        onChange={(event) => onChange(event.target.value === "" ? null : Number(event.target.value))}
-      >
-        <option value="">{emptyLabel}</option>
-        {value !== null && !categories.some((category) => category.id === value) && (
-          <option value={value}>Category #{value}</option>
-        )}
-        {categories.map((category) => (
-          <option value={category.id} key={category.id}>
-            {category.name}
-          </option>
-        ))}
-      </InspectorSelect>
-    )}
-  </InspectorField>
-)
+}) =>
+  categories.length === 0 && value === null ? null : (
+    <InspectorField label={label}>
+      {(field) => (
+        <InspectorSelect
+          {...field}
+          value={value ?? ""}
+          onChange={(event) => onChange(event.target.value === "" ? null : Number(event.target.value))}
+        >
+          <option value="">{emptyLabel}</option>
+          {value !== null && !categories.some((category) => category.id === value) && (
+            <option value={value}>Category #{value}</option>
+          )}
+          {categories.map((category) => (
+            <option value={category.id} key={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </InspectorSelect>
+      )}
+    </InspectorField>
+  )

@@ -1,4 +1,6 @@
 import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
+import { CheckpointSelect } from "@/features/achievement-editor/components/CheckpointSelect"
 import type { GraphAchievementLine } from "@/features/achievement-editor/graph/graphLayout"
 import { ArrowDown, ArrowUp, Focus, GitBranch, Maximize, Minus, Pencil, Plus } from "lucide-react"
 
@@ -14,12 +16,9 @@ interface GraphToolbarProps {
   onFit: () => void
   onCenterSelection?: () => void
   focusedLine?: GraphAchievementLine
-  viewingFocusedLine: boolean
-  checkpointLine?: GraphAchievementLine
   checkpoints: ReadonlyArray<{ id: number; name: string }>
   visibleStep: number
   atLineStart: boolean
-  picking: boolean
   onFocusLine: (line: GraphAchievementLine | null) => void
   onEditLine: (id: GraphAchievementLine["id"]) => void
   onNavigateCheckpoint: (index: number) => void
@@ -37,33 +36,30 @@ export function GraphToolbar({
   onFit,
   onCenterSelection,
   focusedLine,
-  viewingFocusedLine,
-  checkpointLine,
   checkpoints,
   visibleStep,
   atLineStart,
-  picking,
   onFocusLine,
   onEditLine,
   onNavigateCheckpoint,
 }: GraphToolbarProps) {
   return (
-    <div className="achievement-graph-toolbar">
+    <div className="achievement-graph-toolbar @container">
       <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 border-b px-3 py-1 lg:gap-x-4 lg:px-4 lg:py-2.5">
         <h2 id={titleId} className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
-          <GitBranch className="text-primary size-4 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 truncate" title={viewingFocusedLine ? focusedLine?.name : undefined}>
-            {viewingFocusedLine ? (
-              focusedLine?.name
+          <GitBranch className="text-primary size-4 shrink-0 max-[360px]:hidden" aria-hidden="true" />
+          <span className="min-w-0 truncate" title={focusedLine?.name}>
+            {focusedLine ? (
+              focusedLine.name
             ) : (
               <>
-                <span className="lg:hidden">Graph</span>
-                <span className="hidden lg:inline">Achievement graph</span>
+                <span className="@min-[28rem]:hidden">Graph</span>
+                <span className="hidden @min-[28rem]:inline">Prerequisite graph</span>
               </>
             )}
           </span>
         </h2>
-        <div role="group" aria-label="Graph view controls" className="flex items-center gap-1">
+        <ButtonGroup aria-label="Graph view controls" className="items-center">
           <Button
             type="button"
             variant="ghost"
@@ -104,8 +100,8 @@ export function GraphToolbar({
             variant="ghost"
             size="icon-sm"
             className="max-sm:size-10"
-            aria-label={viewingFocusedLine ? "Fit line" : "Fit graph"}
-            title={viewingFocusedLine ? "Fit line" : "Fit graph"}
+            aria-label={focusedLine ? "Fit line" : "Fit graph"}
+            title={focusedLine ? "Fit line" : "Fit graph"}
             onClick={onFit}
           >
             <Maximize />
@@ -122,10 +118,10 @@ export function GraphToolbar({
           >
             <Focus />
           </Button>
-        </div>
+        </ButtonGroup>
       </header>
 
-      {!picking && checkpointLine && (
+      {focusedLine && (
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2 sm:flex-wrap sm:px-4">
           <div className="flex max-w-full min-w-0 items-center gap-1">
             <Button
@@ -133,30 +129,29 @@ export function GraphToolbar({
               size="icon-sm"
               variant="ghost"
               className="max-sm:size-10"
-              aria-label={`Edit ${checkpointLine.name} line`}
-              title={`Edit ${checkpointLine.name} line`}
-              onClick={() => onEditLine(checkpointLine.id)}
+              aria-label={`Edit line “${focusedLine.name}”`}
+              title={`Edit line “${focusedLine.name}”`}
+              onClick={() => onEditLine(focusedLine.id)}
             >
               <Pencil />
             </Button>
             <Button
               type="button"
-              variant={viewingFocusedLine ? "secondary" : "outline"}
+              variant="secondary"
               size="xs"
               className="min-w-0 shrink max-sm:h-10"
-              onClick={() => onFocusLine(focusedLine ? null : checkpointLine)}
-              title={
-                focusedLine ? "Show all achievements" : `Focus on ${checkpointLine.name} and its direct prerequisites`
-              }
+              onClick={() => onFocusLine(null)}
+              title="Show all prerequisites"
             >
-              <span className="truncate">{focusedLine ? "Full graph" : `Focus ${checkpointLine.name}`}</span>
+              <span className="truncate">Full graph</span>
             </Button>
           </div>
 
           {checkpoints.length > 0 && (
             <div className="flex min-w-0 items-center gap-1" role="group" aria-label="Checkpoint navigation">
-              <select
-                className="border-input bg-background h-7 max-w-36 min-w-0 truncate rounded-md border px-1.5 text-xs max-sm:h-10 max-sm:max-w-28"
+              <CheckpointSelect
+                checkpoints={checkpoints}
+                className="h-7 max-w-36 px-1.5 max-sm:max-w-28"
                 aria-label="Jump to checkpoint"
                 value={visibleStep >= 0 || atLineStart ? visibleStep : "summary"}
                 onChange={(event) => onNavigateCheckpoint(Number(event.target.value))}
@@ -165,12 +160,7 @@ export function GraphToolbar({
                   {checkpoints.length} {checkpoints.length === 1 ? "checkpoint" : "checkpoints"}
                 </option>
                 <option value={-1}>Line start</option>
-                {checkpoints.map(({ id, name }, index) => (
-                  <option key={id} value={index}>
-                    {index + 1} · {name}
-                  </option>
-                ))}
-              </select>
+              </CheckpointSelect>
               <Button
                 type="button"
                 variant="ghost"

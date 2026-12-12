@@ -15,11 +15,7 @@ import {
   type Point,
   type Size,
 } from "@/features/achievement-editor/graph/graphLayout"
-import {
-  checkpointPath,
-  prerequisitePath,
-  type RoutingObstacle,
-} from "@/features/achievement-editor/graph/graphRouting"
+import { prerequisitePath, type RoutingObstacle } from "@/features/achievement-editor/graph/graphRouting"
 import { Fragment, memo, useId } from "react"
 
 interface GraphEdgesProps {
@@ -46,10 +42,7 @@ export const GraphEdges = memo(function AchievementGraphEdges({
   selectedAchievementId,
 }: GraphEdgesProps) {
   const prerequisiteArrow = useId()
-  const checkpointArrow = useId()
   const lineOriginArrow = useId()
-  const steps = [...new Set(line?.achievementIds)].filter((id) => positions.has(id))
-
   const targets = achievements.flatMap((achievement) => {
     const target = positions.get(achievement.id)
     const groups = achievement.prerequisiteGroups
@@ -64,7 +57,6 @@ export const GraphEdges = memo(function AchievementGraphEdges({
 
     return [{ achievement, target, singleSource, singleSourceId, gates }]
   })
-  const targetsById = new Map(targets.map((target) => [target.achievement.id, target]))
   const obstacles: RoutingObstacle[] = [
     ...Array.from(positions.values(), (position) => ({ ...position, width: nodeWidth, height: nodeHeight })),
     ...Array.from(lineOrigins.values(), ({ position }) => ({
@@ -89,14 +81,6 @@ export const GraphEdges = memo(function AchievementGraphEdges({
     }
   }
 
-  function dependsOn(targetId: number, sourceId: number) {
-    return Boolean(
-      targetsById
-        .get(targetId)
-        ?.achievement.prerequisiteGroups.some((group) => group.achievementIds.includes(sourceId)),
-    )
-  }
-
   return (
     <>
       <svg
@@ -119,18 +103,6 @@ export const GraphEdges = memo(function AchievementGraphEdges({
             <path className="achievement-graph-arrow" d="M 0 0 L 8 4 L 0 8 Z" />
           </marker>
           <marker
-            id={checkpointArrow}
-            viewBox="0 0 8 8"
-            markerWidth="8"
-            markerHeight="8"
-            markerUnits="userSpaceOnUse"
-            refX="6"
-            refY="4"
-            orient="auto"
-          >
-            <path className="achievement-graph-line-arrow" d="M 0 0 L 8 4 L 0 8 Z" />
-          </marker>
-          <marker
             id={lineOriginArrow}
             viewBox="0 0 8 8"
             markerWidth="12"
@@ -143,30 +115,6 @@ export const GraphEdges = memo(function AchievementGraphEdges({
             <path className="achievement-graph-line-arrow" d="M 0 0 L 8 4 L 0 8 Z" />
           </marker>
         </defs>
-
-        {steps.slice(1).map((id, index) => {
-          const startId = steps[index]
-          const start = positions.get(startId)
-          const end = positions.get(id)
-
-          if (!start || !end) {
-            return null
-          }
-
-          return (
-            <path
-              key={id}
-              className="achievement-graph-line"
-              data-adjacent={selectedAchievementId === startId || selectedAchievementId === id}
-              d={checkpointPath(start, end, {
-                pairedWithPrerequisite: dependsOn(id, startId) || dependsOn(startId, id),
-                gates: targetsById.get(id)?.gates,
-                obstacles,
-              })}
-              markerEnd={`url(#${checkpointArrow})`}
-            />
-          )
-        })}
 
         {targets.map((target) => (
           <PrerequisiteEdges

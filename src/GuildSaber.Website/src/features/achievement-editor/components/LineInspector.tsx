@@ -1,22 +1,28 @@
 import type { AchievementLineDefinition, AchievementLineDefinitionResponse } from "@/client"
 import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
 import { Input } from "@/components/ui/input"
 import { AchievementCover } from "@/features/achievement-editor/components/AchievementCover"
 import {
-  ChoicePicker,
+  AchievementPicker,
   InspectorActions,
-  InspectorFeedback,
+  InspectorHeader,
   InspectorField,
   type Choice,
   type GraphPick,
 } from "@/features/achievement-editor/components/InspectorControls"
 import { useInspectorDraft, type InspectorDraft } from "@/features/achievement-editor/hooks/useInspectorDraft"
-import { ArrowDown, ArrowUp, Crosshair, Flag, Route, X } from "lucide-react"
-import { useEffect, useId, useMemo, useState, type Ref, type SubmitEvent } from "react"
+import { ArrowDown, ArrowUp, Flag, Route, X } from "lucide-react"
+import { useEffect, useId, useImperativeHandle, useMemo, useState, type Ref, type SubmitEvent } from "react"
 
 const LINE_NAME_MAX_LENGTH = 64
 
+export interface LineInspectorHandle {
+  addCheckpoint: (id: number) => void
+}
+
 interface Props {
+  ref?: Ref<LineInspectorHandle>
   line?: AchievementLineDefinitionResponse
   contextId: number
   isMain: boolean
@@ -28,9 +34,10 @@ interface Props {
   onPreview: (line: AchievementLineDefinition | null) => void
   onViewLine: () => void
   onClose: () => void
+  onDiscard: () => void
   initialDraft?: InspectorDraft<AchievementLineDefinition>
   onDraftChange: (draft: InspectorDraft<AchievementLineDefinition> | null) => void
-  onSave: (body: AchievementLineDefinition) => Promise<AchievementLineDefinitionResponse>
+  onSave: (body: AchievementLineDefinition) => Promise<void>
   coverRevision?: number
   onCoverUploaded: (id: number, revision: number) => void
   onDelete?: () => Promise<void>
@@ -39,6 +46,7 @@ interface Props {
 }
 
 export const LineInspector = ({
+  ref,
   line,
   contextId,
   isMain,
@@ -50,6 +58,7 @@ export const LineInspector = ({
   onPreview,
   onViewLine,
   onClose,
+  onDiscard,
   initialDraft,
   onDraftChange,
   onSave,
@@ -66,7 +75,7 @@ export const LineInspector = ({
     }),
     [line],
   )
-  const { draft, baseline, dirty, changedRemotely, setDraft, resetDraft } = useInspectorDraft(incoming, {
+  const { draft, baseline, dirty, changedRemotely, setDraft } = useInspectorDraft(incoming, {
     initialDraft,
     picking: Boolean(pick),
     onDraftChange,
@@ -100,6 +109,8 @@ export const LineInspector = ({
   const chooseCheckpoint = (id: number) => {
     updateCheckpoints((ids) => (ids.includes(id) ? ids : [...ids, id]))
   }
+
+  useImperativeHandle(ref, () => ({ addCheckpoint: chooseCheckpoint }))
 
   const moveCheckpoint = (id: number, target: (index: number) => number) => {
     onPick(null)
@@ -144,9 +155,7 @@ export const LineInspector = ({
     setError(null)
 
     try {
-      const saved = await onSave({ name, achievementIds: draft.achievementIds })
-      resetDraft({ name: saved.name, achievementIds: saved.achievementIds })
-      onPick(null)
+      await onSave({ name, achievementIds: draft.achievementIds })
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "The achievement line could not be saved.")
     }
@@ -164,77 +173,67 @@ export const LineInspector = ({
 
   return (
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-3 border-b px-4 py-2 lg:py-4">
-        <div className="text-primary hidden size-9 shrink-0 items-center justify-center rounded-lg border sm:flex">
-          <Route className="size-5" aria-hidden />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm font-semibold" title={draft.name}>
-            {draft.name.trim() || "New achievement line"}
-          </h2>
-        </div>
-        {dirty && <span className="text-xs text-amber-600 dark:text-amber-400">Unsaved</span>}
+      <InspectorHeader
+        title={draft.name.trim() || "New line"}
+        icon={<Route className="size-5" />}
+        dirty={dirty}
+        busy={busy}
+        onClose={onClose}
+      >
         <Button type="button" variant="outline" size="sm" className="lg:hidden" disabled={busy} onClick={onViewLine}>
-          View line
+          Preview
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="max-lg:size-10"
-          aria-label="Close inspector"
-          disabled={busy}
-          onClick={onClose}
-        >
-          <X className="size-4" />
-        </Button>
-      </header>
+      </InspectorHeader>
       <div className="flex-1 lg:min-h-0 lg:overflow-y-auto">
-        <fieldset disabled={busy} className="space-y-4 p-4">
+        <fieldset disabled={busy} className="min-w-0 space-y-4 p-4">
           <InspectorField label="Name">
             {(field) => (
               <Input
                 {...field}
                 required
+                data-new-name={creating || undefined}
                 maxLength={LINE_NAME_MAX_LENGTH}
                 value={draft.name}
                 onChange={(event) => changeName(event.target.value)}
               />
             )}
           </InspectorField>
-          {line ? (
-            <AchievementCover
-              kind="line"
-              contextId={contextId}
-              id={line.id}
-              coverRevision={coverRevision}
-              onUploaded={onCoverUploaded}
-            />
-          ) : (
-            <p className="text-muted-foreground text-xs">Save the line to add a cover image.</p>
-          )}
-          <section ref={checkpointSectionRef} aria-labelledby={checkpointsHeading} tabIndex={-1} className="grid gap-2">
-            <h3 id={checkpointsHeading} className="text-xs font-semibold">
-              Checkpoints
+          <section
+            ref={checkpointSectionRef}
+            aria-labelledby={checkpointsHeading}
+            tabIndex={-1}
+            className="@container grid grid-cols-1 gap-2 border-t pt-3"
+          >
+            <h3 id={checkpointsHeading} className="text-sm font-semibold">
+              Checkpoints{" "}
+              <span className="text-muted-foreground ml-1 text-xs font-normal tabular-nums">
+                {draft.achievementIds.length}
+              </span>
             </h3>
-            <p className="text-muted-foreground text-xs leading-relaxed">
-              {empty ? firstCheckpointHint : "Enter a position or use the arrows to change the display order."}
-            </p>
-            <ol hidden={empty} className="space-y-1.5" aria-label="Ordered checkpoints">
+            {empty && <p className="text-muted-foreground text-xs">{firstCheckpointHint}</p>}
+            {draft.achievementIds.length > 1 && (
+              <p className="text-muted-foreground text-xs">Reorder with the arrows or edit a position.</p>
+            )}
+            <ol hidden={empty} className="min-w-0 space-y-1.5" aria-label="Ordered checkpoints">
               {draft.achievementIds.map((id, index) => {
                 const choice = choicesById.get(id)
                 const name = choice?.name ?? `Achievement #${id}`
 
                 return (
-                  <li key={id} className="bg-muted/45 flex min-w-0 items-center gap-1 rounded-md border p-1">
-                    <input
+                  <li
+                    key={id}
+                    tabIndex={-1}
+                    data-checkpoint-id={id}
+                    className="flex min-w-0 items-center gap-1 border-b pb-1.5 last:border-0 last:pb-0 @max-[15rem]:gap-0"
+                  >
+                    <Input
                       key={index}
                       type="text"
                       inputMode="numeric"
                       aria-label={`Position of ${name}`}
                       title={`Move to position 1–${draft.achievementIds.length}`}
                       defaultValue={index + 1}
-                      className="text-muted-foreground hover:bg-accent focus-visible:ring-ring h-7 w-8 shrink-0 rounded text-center font-mono text-xs focus-visible:ring-2 max-lg:size-10"
+                      className="text-muted-foreground hover:bg-accent h-7 w-8 shrink-0 px-0 text-center font-mono max-lg:size-10 lg:text-xs @max-[15rem]:w-9"
                       onFocus={(event) => event.currentTarget.select()}
                       onBlur={({ currentTarget }) => {
                         const position = Number(currentTarget.value)
@@ -262,41 +261,44 @@ export const LineInspector = ({
                         event.currentTarget.blur()
                       }}
                     />
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
                       onClick={() => onSelectAchievement(id)}
-                      className="hover:text-primary min-w-0 flex-1 truncate py-1.5 text-left text-xs"
+                      className="hover:text-primary h-auto min-w-0 flex-1 justify-start px-1 py-1 text-left text-xs font-normal whitespace-normal"
                       title={name}
                     >
-                      {name}
-                    </button>
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost"
-                      className="size-10 lg:size-6"
-                      aria-label={`Move ${name} up`}
-                      disabled={index === 0}
-                      onClick={() => moveCheckpoint(id, (position) => position - 1)}
-                    >
-                      <ArrowUp className="size-3.5" />
+                      <span className="line-clamp-2 min-w-0 wrap-anywhere">{name}</span>
                     </Button>
+                    <ButtonGroup className="shrink-0" aria-label={`Reorder ${name}`}>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        className="size-10 lg:size-7 @max-[15rem]:w-9"
+                        aria-label={`Move ${name} up`}
+                        disabled={index === 0}
+                        onClick={() => moveCheckpoint(id, (position) => position - 1)}
+                      >
+                        <ArrowUp className="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        className="size-10 lg:size-7 @max-[15rem]:w-9"
+                        aria-label={`Move ${name} down`}
+                        disabled={index === draft.achievementIds.length - 1}
+                        onClick={() => moveCheckpoint(id, (position) => position + 1)}
+                      >
+                        <ArrowDown className="size-3.5" />
+                      </Button>
+                    </ButtonGroup>
                     <Button
                       type="button"
                       size="icon-sm"
                       variant="ghost"
-                      className="size-10 lg:size-6"
-                      aria-label={`Move ${name} down`}
-                      disabled={index === draft.achievementIds.length - 1}
-                      onClick={() => moveCheckpoint(id, (position) => position + 1)}
-                    >
-                      <ArrowDown className="size-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost"
-                      className="hover:text-destructive size-10 lg:size-6"
+                      className="text-muted-foreground hover:text-destructive size-10 lg:size-7 @max-[15rem]:w-9"
                       aria-label={`Remove ${name}`}
                       onClick={() => {
                         onPick(null)
@@ -309,54 +311,30 @@ export const LineInspector = ({
                 )
               })}
             </ol>
-            {available.length > 0 ? (
-              <ChoicePicker
-                label={empty ? "Add first checkpoint" : "Add checkpoint"}
+            {!picking && choices.length > 0 && (
+              <AchievementPicker
+                label="Add checkpoint"
                 searchLabel="Find a checkpoint"
                 choices={available}
                 onChoose={(id) => {
                   onPick(null)
                   chooseCheckpoint(id)
                 }}
-              />
-            ) : (
-              Boolean(choices.length) && (
-                <p className="text-muted-foreground text-xs">All achievements in this context are on this line.</p>
-              )
-            )}
-            {choices.length > 0 && (
-              <Button
-                type="button"
-                size="sm"
-                variant={picking ? "secondary" : "ghost"}
-                className="w-full justify-start"
-                aria-pressed={picking}
-                onClick={() =>
-                  onPick(
-                    picking
-                      ? null
-                      : {
-                          kind: "checkpoint",
-                          ids: draft.achievementIds,
-                          onChange: (achievementIds) => updateCheckpoints(() => achievementIds),
-                        },
-                  )
+                onPickFromGraph={() =>
+                  onPick({
+                    kind: "checkpoint",
+                    ids: draft.achievementIds,
+                    onChange: (achievementIds) => updateCheckpoints(() => achievementIds),
+                  })
                 }
-              >
-                <Crosshair className="size-3.5" />
-                {picking ? "Done picking" : "Pick from graph"}
-              </Button>
+              />
+            )}
+            {!available.length && !empty && (
+              <p className="text-muted-foreground text-xs">All achievements are on this line.</p>
             )}
           </section>
           {onToggleMain && (
-            <div className="bg-muted/45 grid gap-2 rounded-lg border p-3">
-              <div className="flex items-center gap-2 text-xs font-medium">
-                <Flag className={isMain ? "text-primary size-3.5" : "text-muted-foreground size-3.5"} />
-                {isMain ? "Context main line" : "Main line"}
-              </div>
-              <p className="text-muted-foreground text-xs leading-relaxed">
-                Player cards show overall progress along the main line for this context.
-              </p>
+            <section className="grid gap-2 border-t pt-3">
               <Button
                 type="button"
                 variant="outline"
@@ -364,33 +342,38 @@ export const LineInspector = ({
                 className="w-full"
                 onClick={() => void run(onToggleMain, "The main line could not be changed.")}
               >
-                {isMain ? "Stop using as main line" : "Use as main line"}
+                <Flag className={isMain ? "text-primary fill-current" : "text-muted-foreground"} />
+                {isMain ? "Unset main line" : "Set as main line"}
               </Button>
-            </div>
+              <p className="text-muted-foreground text-xs leading-relaxed">
+                Changes the headline on player cards immediately.
+              </p>
+            </section>
+          )}
+          {line && (
+            <AchievementCover
+              kind="line"
+              contextId={contextId}
+              id={line.id}
+              coverRevision={coverRevision}
+              onUploaded={onCoverUploaded}
+            />
           )}
         </fieldset>
       </div>
-      {changedRemotely && !busy && (
-        <p role="status" className="px-3 pb-2 text-xs text-amber-600 dark:text-amber-400">
-          The saved line changed while you were editing. Reset to load the latest version. Saving replaces it.
-        </p>
-      )}
-      {error && (
-        <div className="max-h-36 overflow-y-auto px-3 pb-2">
-          <InspectorFeedback error={error} />
-        </div>
-      )}
       <InspectorActions
+        error={error}
+        warning={
+          changedRemotely
+            ? "The saved line changed while you were editing. Saving will overwrite those changes."
+            : undefined
+        }
         deleteName="achievement line"
         creating={creating}
         dirty={dirty}
         busy={busy}
         onDelete={onDelete ? () => void run(onDelete, "The achievement line could not be deleted.") : undefined}
-        onReset={() => {
-          resetDraft()
-          setError(null)
-          onPick(null)
-        }}
+        onDiscard={onDiscard}
       />
     </form>
   )

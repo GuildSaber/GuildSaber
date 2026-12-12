@@ -3,12 +3,16 @@ import { SidebarPortal, useCloseSidebarPortal } from "@/components/SideBar"
 import { Button } from "@/components/ui/button"
 import type { AchievementDraft } from "@/features/achievement-editor/achievementDraft"
 import { AchievementInspector } from "@/features/achievement-editor/components/AchievementInspector"
+import { AchievementLines } from "@/features/achievement-editor/components/AchievementWorkbench/AchievementLines"
 import { DiscardEditorChangesDialog } from "@/features/achievement-editor/components/AchievementWorkbench/DiscardEditorChangesDialog"
+import { EditorHeader } from "@/features/achievement-editor/components/AchievementWorkbench/EditorHeader"
 import { GraphCatalog } from "@/features/achievement-editor/components/AchievementWorkbench/GraphCatalog"
+import { StandaloneAchievements } from "@/features/achievement-editor/components/AchievementWorkbench/StandaloneAchievements"
 import { GraphCanvas, type GraphCanvasHandle } from "@/features/achievement-editor/components/GraphCanvas"
 import type { GraphPick } from "@/features/achievement-editor/components/InspectorControls"
-import { LineInspector } from "@/features/achievement-editor/components/LineInspector"
+import { LineInspector, type LineInspectorHandle } from "@/features/achievement-editor/components/LineInspector"
 import { ProfileInspector } from "@/features/achievement-editor/components/ProfileInspector"
+import { achievementViews, type AchievementView } from "@/features/achievement-editor/graph/achievementViews"
 import type { GraphAchievementLine } from "@/features/achievement-editor/graph/graphLayout"
 import {
   useAchievementGraphMutations,
@@ -23,7 +27,7 @@ import type {
 import { cn } from "@/lib/utils"
 import { useIsMutating } from "@tanstack/react-query"
 import { CircleAlert, Library } from "lucide-react"
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { Blocker } from "react-router"
 import { toast } from "sonner"
 import { useMediaQuery } from "usehooks-ts"
@@ -34,6 +38,7 @@ type LineId = GraphAchievementLine["id"]
 interface Selection {
   kind: "achievement" | "line" | "profile"
   browseOnly?: boolean
+  originLineId?: LineId
   id?: number
 }
 
@@ -43,9 +48,25 @@ interface SelectionChange {
   catalog?: "achievement" | "line"
   lineId?: LineId | null
   focusCheckpoints?: boolean
-  focusLineOrigin?: LineId
   stayOnControls?: boolean
   recenter?: boolean
+  view?: AchievementView
+  appendCheckpoint?: number
+}
+
+function selectionTarget(workspace: HTMLElement | null, lineId?: LineId, achievementId?: number) {
+  const line = lineId === undefined ? null : workspace?.querySelector<HTMLElement>(`[data-line-id="${lineId}"]`)
+
+  if (achievementId === undefined) {
+    return line
+  }
+
+  // A checkpoint can occur in more than one line.
+  const selector = `[data-achievement-id="${achievementId}"]`
+
+  return (
+    line?.closest("section")?.querySelector<HTMLElement>(selector) ?? workspace?.querySelector<HTMLElement>(selector)
+  )
 }
 
 export const AchievementWorkbench = ({
@@ -72,6 +93,8 @@ export const AchievementWorkbench = ({
   onBusyChange: (busy: boolean) => void
 }) => {
   const isDesktop = useMediaQuery("(min-width: 64rem)")
+  const showSuccess = (message: string) =>
+    toast.success(message, { position: isDesktop ? "top-center" : "bottom-center" })
   const closeSidebarPortal = useCloseSidebarPortal()
   const mutations = useAchievementGraphMutations(contextId, playerId, accessKey)
   const uploadingCover = useIsMutating({ mutationKey: ["achievement-cover", contextId] }) > 0
@@ -89,30 +112,32 @@ export const AchievementWorkbench = ({
   const [selection, setSelection] = useState<Selection | null>(
     () => draft && { kind: draft.kind, id: draft.kind === "profile" ? undefined : draft.id },
   )
-  const [lineId, setLineId] = useState<LineId | null>(() => {
+  const [lineId, setLineId] = useState<LineId | null>(draft?.kind === "line" ? (draft.id ?? "draft") : null)
+  const [view, setView] = useState<AchievementView>(() => {
     if (draft?.kind === "line") {
-      return draft.id ?? "draft"
+      return "lines"
     }
 
-    if (graph.achievements.some((achievement) => achievement.prerequisiteGroups.length > 0)) {
-      return null
+    if (
+      draft?.kind === "achievement" &&
+      !graph.lines.some((line) => draft.id !== undefined && line.achievementIds.includes(draft.id))
+    ) {
+      return "standalone"
     }
 
-    return (
-      graph.lines.find((line) => line.id === graph.profile.mainLineId && line.achievementIds.length > 0)?.id ?? null
-    )
+    return graph.lines.length ? "lines" : "standalone"
   })
   const [linePreview, setLinePreview] = useState<AchievementLineDefinition | null>(null)
-  const [viewingLineGraph, setViewingLineGraph] = useState(false)
+  const [previewingLine, setPreviewingLine] = useState(false)
   const [section, setSection] = useState<AchievementSection>(() =>
     draft?.kind === "achievement" ? draft.section : "details",
   )
   const [catalog, setCatalog] = useState<"achievement" | "line">(() =>
     draft?.kind === "line" ? "line" : "achievement",
   )
-  const [preferredLineId, setPreferredLineId] = useState<LineId>()
   const [search, setSearch] = useState("")
   const dirty = draft !== null
+  const [workspaceFocus, setWorkspaceFocus] = useState<{ origin?: LineId; achievementId?: number } | null>(null)
   const [pendingSelection, setPendingSelection] = useState<SelectionChange | null>(null)
   const [pick, setPick] = useState<GraphPick | null>(null)
   const [pickFilter, setPickFilter] = useState<{ lineId?: LineId; search: string }>({ search: "" })
@@ -120,6 +145,7 @@ export const AchievementWorkbench = ({
   const checkpointSection = useRef<HTMLElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const graphCanvas = useRef<GraphCanvasHandle>(null)
+  const lineInspector = useRef<LineInspectorHandle>(null)
 
   const [coverRevisions, setCoverRevisions] = useState<Record<number, number>>({})
   const [lineCoverRevisions, setLineCoverRevisions] = useState<Record<number, number>>({})
@@ -132,8 +158,9 @@ export const AchievementWorkbench = ({
   const editingLineId = showLine ? (activeLine?.id ?? "draft") : undefined
   const selectionMissing = selection?.id !== undefined && !activeAchievement && !activeLine
   const showInspector = Boolean(selection && !selection.browseOnly)
-  const showLineGraph = viewingLineGraph && showLine
+  const showLinePreview = previewingLine && showLine
   const activePick = selectionMissing ? null : pick
+  const inspectingOnMobile = showInspector && !activePick && !showLinePreview
   const hasUnsavedChanges = dirty && !selectionMissing
   const mainLineId = graph.profile.mainLineId ?? null
   const { achievements, graphLines, achievementChoices, categoryChoices } = useAchievementGraphModel(graph, {
@@ -143,6 +170,44 @@ export const AchievementWorkbench = ({
     lineCoverRevisions,
   })
   const focusedLine = graphLines.find((line) => line.id === lineId)
+
+  const views = useMemo(() => achievementViews(achievements, graphLines), [achievements, graphLines])
+
+  // Removing the last prerequisite can move the edited achievement out of the graph.
+  if (workspaceFocus?.achievementId !== undefined && view === "prerequisites" && !focusedLine) {
+    const destination = views.viewFor(workspaceFocus.achievementId, view)
+
+    if (destination !== view) {
+      setView(destination)
+    }
+  }
+
+  const lastCheckpoint = linePreview?.achievementIds.at(-1)
+  const addedCheckpoint =
+    lastCheckpoint !== undefined && !activeLine?.achievementIds.includes(lastCheckpoint) ? lastCheckpoint : undefined
+  const showGraph = view === "prerequisites" || Boolean(activePick)
+  const revealSelection = useCallback(() => {
+    if (showGraph) {
+      graphCanvas.current?.centerSelection()
+
+      return
+    }
+
+    const origin = selection?.originLineId ?? lineId ?? editingLineId
+    const target = selectionTarget(viewport.current, origin, activeAchievement?.id)
+    const row = activeAchievement ? target : target?.closest("section")
+    row?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+      behavior: "instant",
+    })
+  }, [activeAchievement, editingLineId, showGraph, lineId, selection?.originLineId])
+
+  useLayoutEffect(() => {
+    if (!showGraph && (isDesktop || !showInspector || showLinePreview)) {
+      revealSelection()
+    }
+  }, [revealSelection, showGraph, isDesktop, showInspector, showLinePreview, view])
 
   const saveAchievementDraft = useCallback(
     (state: InspectorDraft<AchievementDraft> | null) => {
@@ -162,30 +227,44 @@ export const AchievementWorkbench = ({
     [onDraftChange],
   )
 
-  const returnToGraph = (selector?: string) => {
-    requestAnimationFrame(() => {
+  // A save can resolve before React has re-enabled the workspace buttons.
+  useLayoutEffect(() => {
+    if (busy || !workspaceFocus) {
+      return
+    }
+
+    const { origin, achievementId } = workspaceFocus
+
+    const frame = requestAnimationFrame(() => {
       if (!isDesktop) {
         viewport.current?.scrollIntoView({ block: "start" })
       }
 
-      const node = selector ? viewport.current?.querySelector<HTMLElement>(selector) : null
-      const target = node ?? viewport.current
+      const target = selectionTarget(viewport.current, origin, achievementId) ?? viewport.current
       target?.focus({ preventScroll: true })
+      setWorkspaceFocus(null)
     })
-  }
+
+    return () => cancelAnimationFrame(frame)
+  }, [busy, workspaceFocus, isDesktop])
 
   const focusInspector = useCallback(
-    (focusCheckpoints = false) => {
+    (focusCheckpoints = false, addedId?: number) => {
       const focus = () => {
         if (!isDesktop && !focusCheckpoints) {
           window.scrollTo({ top: 0, behavior: "instant" })
         }
 
         const target = focusCheckpoints ? checkpointSection.current : inspector.current
-        target?.focus({ preventScroll: true })
+        const name = isDesktop ? target?.querySelector<HTMLInputElement>("input[data-new-name]") : null
+        const destination = name ?? target
+        destination?.focus({ preventScroll: true })
 
         if (focusCheckpoints) {
-          target?.scrollIntoView({ block: "nearest" })
+          const added = target?.querySelector<HTMLElement>(`[data-checkpoint-id="${addedId}"]`)
+          added?.focus({ preventScroll: true })
+          const checkpoint = added ?? target
+          checkpoint?.scrollIntoView({ block: "nearest" })
         }
       }
 
@@ -226,17 +305,34 @@ export const AchievementWorkbench = ({
     catalog: nextCatalog,
     lineId: nextLineId,
     focusCheckpoints,
-    focusLineOrigin,
     stayOnControls,
+    view: nextView,
+    appendCheckpoint,
   }: SelectionChange) => {
     setPick(null)
     setLinePreview(null)
-    setViewingLineGraph(false)
+    setPreviewingLine(false)
     setPendingSelection(null)
     setSelection(next)
     setSection(nextSection)
-    setOpeningDraft(null)
+
+    if (appendCheckpoint !== undefined) {
+      const line = graph.lines.find(({ id }) => id === next?.id)
+      const baseline = { name: line?.name ?? "", achievementIds: line?.achievementIds ?? [] }
+      const value = { ...baseline, achievementIds: [...baseline.achievementIds, appendCheckpoint] }
+      setOpeningDraft({ kind: "line", id: next?.id, state: { baseline, value } })
+    } else {
+      setOpeningDraft(null)
+    }
+
     onDraftChange(null)
+
+    if (linePreview && next?.kind === "achievement" && next.id !== undefined) {
+      // Leaving a line draft removes its preview, so navigate using the saved checkpoints.
+      setView(views.viewFor(next.id, nextView ?? view, graph.lines))
+    } else if (nextView) {
+      setView(nextView)
+    }
 
     if (nextLineId !== undefined) {
       setLineId(nextLineId)
@@ -251,18 +347,21 @@ export const AchievementWorkbench = ({
 
     if (next?.browseOnly) {
       if (!stayOnControls) {
-        returnToGraph(next.kind === "line" ? `[data-line-id="${next.id}"]` : `[data-achievement-id="${next.id}"]`)
+        setWorkspaceFocus({
+          origin: next.kind === "line" ? next.id : (next.originLineId ?? nextLineId ?? lineId ?? undefined),
+          achievementId: next.kind === "achievement" ? next.id : undefined,
+        })
       }
 
       return
     }
 
     if (next) {
-      if (next.kind !== "achievement" || !isDesktop) {
-        focusInspector(focusCheckpoints)
+      if (next.kind !== "achievement" || next.id === undefined || !isDesktop) {
+        focusInspector(focusCheckpoints, focusCheckpoints ? appendCheckpoint : undefined)
       }
     } else if (!stayOnControls) {
-      returnToGraph(focusLineOrigin === undefined ? undefined : `[data-line-id="${focusLineOrigin}"]`)
+      setWorkspaceFocus({})
     }
   }
 
@@ -277,6 +376,10 @@ export const AchievementWorkbench = ({
       next.selection.kind === selection?.kind &&
       next.selection.id === selection.id
     ) {
+      if (next.view) {
+        setView(next.view)
+      }
+
       if (next.lineId !== undefined) {
         setLineId(next.lineId)
       }
@@ -286,12 +389,13 @@ export const AchievementWorkbench = ({
         setSearch("")
       }
 
+      setSelection(next.selection)
       setSection(next.section ?? "details")
       setPick(null)
-      setViewingLineGraph(false)
+      setPreviewingLine(false)
 
       if (next.recenter) {
-        graphCanvas.current?.centerSelection()
+        requestAnimationFrame(revealSelection)
       }
 
       if (!next.selection.browseOnly) {
@@ -330,12 +434,19 @@ export const AchievementWorkbench = ({
 
     if (draftPick) {
       setPickFilter({ search: "" })
-      returnToGraph()
+      setWorkspaceFocus({})
     }
   }
 
+  const createKind = view === "lines" ? "line" : "achievement"
+  const creating = selection?.id === undefined ? selection?.kind : undefined
   const start = (kind: typeof catalog) => {
-    select({ selection: { kind }, catalog: kind, lineId: kind === "line" ? "draft" : null })
+    select({
+      selection: { kind },
+      catalog: kind,
+      lineId: kind === "line" ? "draft" : null,
+      view: kind === "line" ? "lines" : "standalone",
+    })
   }
 
   const focusLine = (line: GraphAchievementLine | null, stayOnControls = false) => {
@@ -343,15 +454,14 @@ export const AchievementWorkbench = ({
       return
     }
 
-    if (!line) {
-      setPreferredLineId(activeAchievement ? focusedLine?.id : undefined)
-    }
-
     const keepSelection = line
       ? line.id === editingLineId || (activeAchievement && line.achievementIds.includes(activeAchievement.id))
       : !activeLine || hasUnsavedChanges
 
+    const targetView = line && view === "standalone" ? "lines" : view
+
     if (keepSelection) {
+      setView(targetView)
       setLineId(line?.id ?? null)
 
       if (catalog === "line") {
@@ -362,10 +472,39 @@ export const AchievementWorkbench = ({
       select({
         selection: null,
         lineId: line?.id ?? null,
+        view: targetView,
         catalog: catalog === "line" ? "achievement" : undefined,
         stayOnControls,
       })
     }
+  }
+
+  const editLine = (id: LineId, focus?: "checkpoints") =>
+    select({
+      selection: { kind: "line", id: id === "draft" ? undefined : id },
+      catalog: "line",
+      lineId: id,
+      focusCheckpoints: focus === "checkpoints",
+    })
+
+  const addToLine = (achievementId: number, id?: number) => {
+    if (editingLineId === (id ?? "draft") && lineInspector.current) {
+      lineInspector.current.addCheckpoint(achievementId)
+      setView("lines")
+      setPreviewingLine(false)
+      focusInspector(true, achievementId)
+
+      return
+    }
+
+    select({
+      selection: { kind: "line", id },
+      catalog: "line",
+      lineId: id ?? "draft",
+      view: "lines",
+      focusCheckpoints: id !== undefined,
+      appendCheckpoint: achievementId,
+    })
   }
 
   const viewLine = (id: LineId) => {
@@ -374,46 +513,37 @@ export const AchievementWorkbench = ({
     }
 
     if (editingLineId === id) {
-      setViewingLineGraph(showInspector)
-      returnToGraph(`[data-line-id="${id}"]`)
+      setPreviewingLine(showInspector)
+      setWorkspaceFocus({ origin: id })
     } else if (id !== "draft") {
       select({ selection: { kind: "line", id, browseOnly: true }, catalog: "line" })
     }
   }
 
+  const inspectorDestination = (id = selection?.id): SelectionChange => ({
+    selection: selection && id !== undefined ? { ...selection, id, browseOnly: true } : null,
+    lineId: lineId === "draft" ? id : undefined,
+  })
+
+  const closeInspector = () => select(inspectorDestination())
+  const discardChanges = () => applySelection(inspectorDestination())
+
   const saveAchievement = async (body: SaveAchievement) => {
     const saved = await mutations.saveAchievement.mutateAsync({ id: activeAchievement?.id, body })
-    setOpeningDraft(null)
-    onDraftChange(null)
-    toast.success(activeAchievement ? "Achievement saved" : "Achievement created", { position: "top-center" })
-
-    if (!activeAchievement) {
-      setSelection({ kind: "achievement", id: saved.id })
-    }
-
-    setPick(null)
-
-    return saved
+    applySelection(inspectorDestination(saved.id))
+    showSuccess(activeAchievement ? "Achievement saved" : "Achievement created")
   }
 
   const saveLine = async (body: AchievementLineDefinition) => {
     const saved = await mutations.saveLine.mutateAsync({ id: activeLine?.id, body })
-    setOpeningDraft(null)
-    onDraftChange(null)
-    toast.success(activeLine ? "Line saved" : "Line created", { position: "top-center" })
+    applySelection(inspectorDestination(saved.id))
+    showSuccess(activeLine ? "Line saved" : "Line created")
+  }
 
-    if (!activeLine) {
-      setSelection({ kind: "line", id: saved.id })
-      focusInspector()
-    }
-
-    if (lineId === "draft") {
-      setLineId(saved.id)
-    }
-
-    setLinePreview(null)
-
-    return saved
+  const saveProfile = async (items: Item[]) => {
+    await mutations.saveProfileItems.mutateAsync(items)
+    applySelection(inspectorDestination())
+    showSuccess("Profile defaults saved")
   }
 
   const deleteSelected = async () => {
@@ -426,17 +556,35 @@ export const AchievementWorkbench = ({
     }
 
     applySelection({ selection: null, lineId: activeLine?.id === lineId ? null : undefined })
-    toast.success(activeAchievement ? "Achievement deleted" : "Line deleted", { position: "top-center" })
+    showSuccess(activeAchievement ? "Achievement deleted" : "Line deleted")
   }
+
+  const openAchievement = (id: number, originLineId?: LineId) =>
+    select({ selection: { kind: "achievement", id, originLineId }, catalog: "achievement", lineId: null })
 
   return (
     <>
-      <header className="max-lg:sr-only">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-[1.75rem]">Achievement editor</h1>
-        <p className="text-muted-foreground mt-1 hidden text-sm lg:block">
-          Manage earning requirements and plan ordered achievement lines.
-        </p>
-      </header>
+      <EditorHeader
+        view={view}
+        lineCount={graphLines.length}
+        standaloneCount={views.standalone.length}
+        busy={busy}
+        picking={Boolean(activePick)}
+        hideOnMobile={showInspector && !showLinePreview}
+        onChange={(next) => {
+          setView(next)
+          setLineId(null)
+        }}
+        onReturnToLine={
+          showLinePreview
+            ? () => {
+                setPreviewingLine(false)
+                focusInspector()
+              }
+            : undefined
+        }
+        onCreate={creating === createKind ? undefined : () => start(createKind)}
+      />
 
       {refreshError && (
         <div
@@ -444,7 +592,7 @@ export const AchievementWorkbench = ({
           className="border-destructive/35 bg-destructive/8 flex flex-wrap items-center gap-2 rounded-md border px-3 py-1.5 text-xs"
         >
           <CircleAlert className="text-destructive size-4" />
-          <span>Could not refresh the configuration. The graph may be out of date.</span>
+          <span>Could not refresh the configuration. The editor may be out of date.</span>
           <Button type="button" variant="ghost" size="xs" className="ml-auto" onClick={onRetry}>
             Retry
           </Button>
@@ -453,6 +601,7 @@ export const AchievementWorkbench = ({
 
       <SidebarPortal title="Achievement catalog" icon={Library}>
         <GraphCatalog
+          inDrawer={!isDesktop}
           achievements={achievements}
           lines={graph.lines}
           selectedLine={activePick ? graph.lines.find(({ id }) => id === pickFilter.lineId) : focusedLine}
@@ -461,7 +610,7 @@ export const AchievementWorkbench = ({
           pickedIds={activePick?.ids}
           excludedId={activePick?.kind === "prerequisite" ? activeAchievement?.id : undefined}
           onFinishPicking={finishPicking}
-          onCreate={() => start(catalog)}
+          onCreate={creating === catalog || (isDesktop && catalog === createKind) ? undefined : () => start(catalog)}
           onOpenProfile={() => select({ selection: { kind: "profile" } })}
           viewingProfile={selection?.kind === "profile"}
           onFocusLine={(line) => {
@@ -487,6 +636,7 @@ export const AchievementWorkbench = ({
               : select({
                   selection: { kind: catalog, id },
                   lineId: catalog === "line" ? id : undefined,
+                  view: catalog === "line" ? "lines" : views.viewFor(id, view),
                   recenter: true,
                 })
           }
@@ -494,7 +644,7 @@ export const AchievementWorkbench = ({
       </SidebarPortal>
 
       <div
-        data-inspecting={(showInspector && !activePick && !showLineGraph) || undefined}
+        data-inspecting={inspectingOnMobile || undefined}
         className={cn(
           "achievement-editor-workspace grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-3",
           showInspector && "lg:grid-cols-[minmax(0,1fr)_18.75rem] xl:grid-cols-[minmax(0,1fr)_21rem]",
@@ -503,48 +653,84 @@ export const AchievementWorkbench = ({
         <div
           ref={viewport}
           tabIndex={-1}
-          aria-label="Achievement graph"
+          aria-label="Achievement workspace"
           className={cn(
             "bg-card min-h-0 min-w-0 overflow-hidden rounded-xl border",
-            showInspector && !activePick && !showLineGraph && "max-lg:hidden",
+            inspectingOnMobile && "max-lg:hidden",
           )}
         >
-          <GraphCanvas
-            ref={graphCanvas}
-            achievements={achievements}
-            lines={graphLines}
-            layoutLines={activePick?.kind === "checkpoint" ? graph.lines : graphLines}
-            selectedAchievementId={activeAchievement?.id ?? null}
-            focusedLine={focusedLine}
-            mainLineId={mainLineId}
-            editingLineId={editingLineId}
-            onSelectAchievement={selectFromGraph}
-            onSelectPrerequisites={(id) =>
-              select({ selection: { kind: "achievement", id }, catalog: "achievement", section: "prerequisites" })
-            }
-            onFocusLine={focusLine}
-            preferredLineId={preferredLineId}
-            onPreferLine={setPreferredLineId}
-            onEditLine={(id, focus) =>
-              select({
-                selection: { kind: "line", id: id === "draft" ? undefined : id },
-                catalog: "line",
-                focusCheckpoints: focus === "checkpoints",
-              })
-            }
-            onNavigateLineStart={viewLine}
-            onNavigateCheckpoint={(id) =>
-              select({
-                selection: { kind: "achievement", id, browseOnly: true },
-                catalog: "achievement",
-                stayOnControls: true,
-              })
-            }
-            pickingAchievement={activePick?.kind}
-            pickedAchievementIds={activePick?.ids}
-            onCancelPickAchievement={finishPicking}
-            className="h-full"
-          />
+          {showGraph && (
+            <GraphCanvas
+              ref={graphCanvas}
+              achievements={activePick || focusedLine ? achievements : views.prerequisites}
+              layoutLines={activePick?.kind === "checkpoint" ? graph.lines : graphLines}
+              selectedAchievementId={activeAchievement?.id ?? null}
+              focusedLine={focusedLine}
+              editingLineId={editingLineId}
+              onSelectAchievement={selectFromGraph}
+              onSelectPrerequisites={
+                showAchievement && showInspector && section === "prerequisites"
+                  ? undefined
+                  : (id) =>
+                      select({
+                        selection: { kind: "achievement", id },
+                        catalog: "achievement",
+                        section: "prerequisites",
+                      })
+              }
+              onFocusLine={focusLine}
+              onEditLine={editLine}
+              onNavigateLineStart={viewLine}
+              onNavigateCheckpoint={(id) =>
+                select({
+                  selection: { kind: "achievement", id, browseOnly: true },
+                  catalog: "achievement",
+                  stayOnControls: true,
+                })
+              }
+              pickingAchievement={activePick?.kind}
+              pickedAchievementIds={activePick?.ids}
+              onFinishPicking={finishPicking}
+              className="h-full"
+            />
+          )}
+          {!showGraph && view === "lines" && (
+            <AchievementLines
+              lines={graphLines}
+              byId={views.byId}
+              addedId={addedCheckpoint}
+              mainLineId={mainLineId}
+              editingLineId={editingLineId}
+              selectedId={activeAchievement?.id}
+              busy={busy}
+              onEdit={openAchievement}
+              onEditLine={editLine}
+              onViewGraph={(line) => {
+                setLineId(line.id)
+                setView("prerequisites")
+              }}
+              onCreate={() => start("line")}
+            />
+          )}
+          {!showGraph && view === "standalone" && (
+            <StandaloneAchievements
+              achievements={views.standalone}
+              lines={graphLines}
+              selectedId={activeAchievement?.id}
+              busy={busy}
+              onEdit={openAchievement}
+              onViewPrerequisites={(id) =>
+                select({
+                  selection: { kind: "achievement", id, browseOnly: true },
+                  lineId: null,
+                  catalog: "achievement",
+                  view: "prerequisites",
+                })
+              }
+              onAddToLine={addToLine}
+              onCreate={creating === "achievement" ? undefined : () => start("achievement")}
+            />
+          )}
         </div>
 
         {showInspector && (
@@ -554,7 +740,7 @@ export const AchievementWorkbench = ({
             aria-label="Editor inspector"
             className={cn(
               "achievement-editor-inspector bg-card flex min-h-0 min-w-0 flex-col overflow-clip rounded-xl border",
-              (activePick !== null || showLineGraph) && "max-lg:hidden",
+              !inspectingOnMobile && "max-lg:hidden",
             )}
           >
             {selection?.kind === "profile" && (
@@ -565,8 +751,9 @@ export const AchievementWorkbench = ({
                 busy={busy}
                 initialDraft={openingDraft?.kind === "profile" ? openingDraft.state : undefined}
                 onDraftChange={saveProfileDraft}
-                onClose={() => select({ selection: null })}
-                onSave={mutations.saveProfileItems.mutateAsync}
+                onClose={closeInspector}
+                onDiscard={discardChanges}
+                onSave={saveProfile}
               />
             )}
             {selectionMissing && (
@@ -604,13 +791,8 @@ export const AchievementWorkbench = ({
                 busy={busy}
                 pick={activePick}
                 onPick={pickFromGraph}
-                onClose={() =>
-                  select({
-                    selection: activeAchievement
-                      ? { kind: "achievement", id: activeAchievement.id, browseOnly: true }
-                      : null,
-                  })
-                }
+                onClose={closeInspector}
+                onDiscard={discardChanges}
                 initialDraft={
                   openingDraft?.kind === "achievement" && openingDraft.id === selection.id
                     ? openingDraft.state
@@ -624,6 +806,7 @@ export const AchievementWorkbench = ({
             ) : (
               showLine && (
                 <LineInspector
+                  ref={lineInspector}
                   key={activeLine?.id ?? "new-line"}
                   line={activeLine}
                   contextId={contextId}
@@ -636,16 +819,13 @@ export const AchievementWorkbench = ({
                   onPreview={setLinePreview}
                   onViewLine={() => {
                     if (editingLineId !== undefined) {
+                      setView("lines")
                       setLineId(editingLineId)
                       viewLine(editingLineId)
                     }
                   }}
-                  onClose={() =>
-                    select({
-                      selection: activeLine ? { kind: "line", id: activeLine.id, browseOnly: true } : null,
-                      focusLineOrigin: activeLine?.id,
-                    })
-                  }
+                  onClose={closeInspector}
+                  onDiscard={discardChanges}
                   initialDraft={
                     openingDraft?.kind === "line" && openingDraft.id === selection.id ? openingDraft.state : undefined
                   }
@@ -664,17 +844,18 @@ export const AchievementWorkbench = ({
                             mainLineId: main ? activeLine.id : null,
                             expectedMainLineId: mainLineId,
                           })
-                          toast.success(
+                          showSuccess(
                             main ? `${activeLine.name} is now the main line.` : "This context now has no main line.",
-                            {
-                              position: "top-center",
-                            },
                           )
                         }
                       : undefined
                   }
                   onSelectAchievement={(id) =>
-                    select({ selection: { kind: "achievement", id }, catalog: "achievement" })
+                    select({
+                      selection: { kind: "achievement", id },
+                      catalog: "achievement",
+                      view: views.viewFor(id, view),
+                    })
                   }
                 />
               )

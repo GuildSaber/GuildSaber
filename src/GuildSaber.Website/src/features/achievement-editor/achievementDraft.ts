@@ -27,11 +27,22 @@ export interface AchievementDraft {
   name: string
   color: number
   hidden: boolean
+  excludeFromRankedMaps: boolean
   role: string
   reward: string
   rewardCategoryId: number | null
   requirement: RequirementDraft
   groups: GroupDraft[]
+}
+
+export function hasPassRequirement(type: Requirement["type"]) {
+  return type === "RankedMapList" || type === "DiffStar" || type === "AccStar"
+}
+
+export function changeRequirement(draft: AchievementDraft, requirement: RequirementDraft) {
+  const keepExclusion = requirement.type === draft.requirement.type || hasPassRequirement(requirement.type)
+
+  return { requirement, excludeFromRankedMaps: keepExclusion && draft.excludeFromRankedMaps }
 }
 
 export const opaqueColor = (hex: string) => Number.parseInt(`ff${hex.slice(1)}`, 16) - 0x1_0000_0000
@@ -46,6 +57,7 @@ export const achievementDraft = (achievement?: AchievementEdit): AchievementDraf
     name: achievement?.info.name ?? "",
     color: achievement ? Number(achievement.info.color) : opaqueColor("#527bea"),
     hidden: achievement?.hideUntilEarned ?? false,
+    excludeFromRankedMaps: achievement?.excludeFromRankedMaps ?? false,
     role: achievement?.discordBindings?.roleId ?? "",
     reward: String(achievement?.completionReward?.amount ?? ""),
     rewardCategoryId: achievement?.completionReward?.categoryId ?? null,
@@ -203,6 +215,7 @@ export const buildAchievementRequest = (
       info: { name, color: draft.color },
       requirement,
       hideUntilEarned: draft.hidden,
+      excludeFromRankedMaps: draft.excludeFromRankedMaps,
       discordBindings: draft.role ? { roleId: draft.role } : null,
       completionReward: reward === null ? null : { amount: reward, categoryId: draft.rewardCategoryId },
       prerequisiteGroups: draft.groups.map((group) => ({

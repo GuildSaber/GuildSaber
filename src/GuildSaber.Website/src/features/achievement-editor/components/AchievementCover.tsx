@@ -1,6 +1,5 @@
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   AchievementEditorError,
   uploadGraphCover,
@@ -9,7 +8,7 @@ import {
 import { getEditorCoverUrl } from "@/features/achievement-editor/utils"
 import { cn } from "@/lib/utils"
 import { useMutation } from "@tanstack/react-query"
-import { ImageIcon, Upload } from "lucide-react"
+import { ImageIcon, Upload, X } from "lucide-react"
 import { useId, useRef, useState } from "react"
 
 const maxFileSize = 2 * 1024 * 1024
@@ -38,16 +37,20 @@ const CoverEditor = ({ kind, contextId, id, coverRevision, onUploaded }: Props) 
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File>()
   const [preview, setPreview] = useState<{ source: string; status: "loaded" | "unavailable" }>()
+  const clearFile = () => {
+    setFile(undefined)
+
+    if (input.current) {
+      input.current.value = ""
+    }
+  }
+
   const { error, isPending, isSuccess, mutate, reset } = useMutation({
     mutationKey: ["achievement-cover", contextId],
     mutationFn: (nextFile: File) => uploadGraphCover({ contextId, kind, id }, nextFile),
     onSuccess: () => {
       onUploaded(id, Date.now())
-      setFile(undefined)
-
-      if (input.current) {
-        input.current.value = ""
-      }
+      clearFile()
     },
   })
 
@@ -63,8 +66,8 @@ const CoverEditor = ({ kind, contextId, id, coverRevision, onUploaded }: Props) 
   const messageId = `${inputId}-message`
 
   return (
-    <section aria-labelledby={inputId} className="space-y-2 rounded-md border p-3">
-      <div className="flex items-center gap-3">
+    <section aria-labelledby={inputId} className="space-y-2 border-t pt-3">
+      <div className="flex items-center gap-2">
         <div className="bg-muted text-muted-foreground relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-md border">
           <ImageIcon aria-hidden className="size-4" />
           <img
@@ -76,25 +79,21 @@ const CoverEditor = ({ kind, contextId, id, coverRevision, onUploaded }: Props) 
             className={cn("absolute inset-0 size-full object-cover", previewStatus !== "loaded" && "invisible")}
           />
         </div>
-        <div className="min-w-0">
-          <Label id={inputId} htmlFor={`${inputId}-file`} className="text-xs">
+        <div className="min-w-0 flex-1">
+          <h3 id={inputId} className="text-sm font-semibold">
             Cover image
-          </Label>
+          </h3>
           <p id={hintId} className="text-muted-foreground text-xs">
-            {previewStatus === "unavailable" && "No cover available. "}Square PNG up to 1024 px and 2 MiB.
+            Square PNG, up to 1024 px and 2 MiB.
           </p>
         </div>
-      </div>
-      <div className="flex min-w-0 gap-2">
         <Input
           ref={input}
-          id={`${inputId}-file`}
           type="file"
           accept="image/png,.png"
-          aria-describedby={message ? `${hintId} ${messageId}` : hintId}
-          aria-invalid={Boolean(fileError)}
+          aria-label="Cover image"
           disabled={isPending}
-          className="h-8 px-2 text-xs file:h-6 file:pr-1 file:text-xs md:text-xs"
+          className="hidden"
           onChange={(event) => {
             setFile(event.currentTarget.files?.[0])
             reset()
@@ -104,12 +103,39 @@ const CoverEditor = ({ kind, contextId, id, coverRevision, onUploaded }: Props) 
           type="button"
           size="sm"
           variant="outline"
-          disabled={!file || Boolean(fileError) || isPending}
-          onClick={() => file && mutate(file)}
+          aria-label="Choose cover image"
+          aria-describedby={message ? `${hintId} ${messageId}` : hintId}
+          disabled={isPending}
+          onClick={() => input.current?.click()}
         >
-          <Upload className="size-3.5" /> {isPending ? "Uploading…" : "Upload"}
+          Choose
         </Button>
       </div>
+      {file && (
+        <div className="flex min-w-0 items-center gap-1">
+          <span className="min-w-0 flex-1 truncate text-xs" title={file.name}>
+            {file.name}
+          </span>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Clear selected image"
+            disabled={isPending}
+            onClick={() => {
+              clearFile()
+              reset()
+            }}
+          >
+            <X />
+          </Button>
+          {!fileError && (
+            <Button type="button" size="sm" variant="secondary" disabled={isPending} onClick={() => mutate(file)}>
+              <Upload /> {isPending ? "Uploading…" : "Upload now"}
+            </Button>
+          )}
+        </div>
+      )}
       {message && (
         <p id={messageId} role="alert" className="text-destructive text-xs">
           {message}

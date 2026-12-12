@@ -16,7 +16,7 @@ import {
 import { arrowDirections, type GraphNodeId, type ViewportNode } from "@/features/achievement-editor/graph/graphViewport"
 import { useGraphViewport } from "@/features/achievement-editor/hooks/useGraphViewport"
 import { cn } from "@/lib/utils"
-import { GitBranch, List, Pencil } from "lucide-react"
+import { Check, GitBranch, List, Pencil } from "lucide-react"
 import {
   useCallback,
   useEffect,
@@ -38,47 +38,39 @@ export interface GraphCanvasHandle {
 interface GraphCanvasProps {
   ref?: Ref<GraphCanvasHandle>
   achievements: readonly GraphAchievement[]
-  lines: readonly GraphAchievementLine[]
   /** Use saved lines for placement while picking so toggling a checkpoint cannot move the badge under the pointer. */
   layoutLines: readonly GraphAchievementLine[]
   selectedAchievementId: number | null
   focusedLine?: GraphAchievementLine
-  mainLineId?: number | null
   editingLineId?: GraphAchievementLine["id"]
   onSelectAchievement: (id: number) => void
   onEditLine: (id: GraphAchievementLine["id"], focus?: "checkpoints") => void
   onNavigateLineStart: (id: GraphAchievementLine["id"]) => void
   onNavigateCheckpoint: (id: number) => void
-  preferredLineId?: GraphAchievementLine["id"]
-  onPreferLine: (id?: GraphAchievementLine["id"]) => void
   onFocusLine: (line: GraphAchievementLine | null) => void
   onSelectPrerequisites?: (id: number) => void
   pickingAchievement?: GraphPickKind
   pickedAchievementIds?: readonly number[]
-  onCancelPickAchievement?: () => void
+  onFinishPicking: () => void
   className?: string
 }
 
 export function GraphCanvas({
   ref,
   achievements,
-  lines,
   layoutLines,
   selectedAchievementId,
   focusedLine,
-  mainLineId,
   editingLineId,
   onSelectAchievement,
   onFocusLine,
-  preferredLineId,
-  onPreferLine,
   onEditLine,
   onNavigateLineStart,
   onNavigateCheckpoint,
   onSelectPrerequisites,
   pickingAchievement,
   pickedAchievementIds,
-  onCancelPickAchievement,
+  onFinishPicking,
   className,
 }: GraphCanvasProps) {
   const isDesktop = useMediaQuery("(min-width: 64rem)")
@@ -88,39 +80,24 @@ export function GraphCanvas({
   const [viewportSize, setViewportSize] = useState<Size>({ width: 1, height: 1 })
   const [keyboardNodeId, setKeyboardNodeId] = useState<GraphNodeId>()
   const compact = viewportSize.width < 560
-  const contextGraph = useMemo(
-    () => layoutGraph(achievements, compact, { lines: layoutLines, showLineOrigins: !pickingAchievement }),
-    [achievements, compact, layoutLines, pickingAchievement],
-  )
-  const focusedGraph = useMemo(
+  const checkpointLine = pickingAchievement ? undefined : focusedLine
+  const scope = checkpointLine?.id ?? null
+  const graph = useMemo(
     () =>
-      focusedLine && !pickingAchievement
-        ? layoutAchievementLine(contextGraph.achievementsById, focusedLine)
-        : undefined,
-    [contextGraph.achievementsById, focusedLine, pickingAchievement],
+      checkpointLine
+        ? layoutAchievementLine(
+            new Map(achievements.map((achievement) => [achievement.id, achievement])),
+            checkpointLine,
+          )
+        : layoutGraph(achievements, compact, layoutLines),
+    [achievements, compact, layoutLines, checkpointLine],
   )
-  const memberLines = useMemo(
-    () =>
-      selectedAchievementId === null
-        ? []
-        : lines.filter(({ achievementIds }) => achievementIds.includes(selectedAchievementId)),
-    [lines, selectedAchievementId],
-  )
-  const checkpointLine =
-    (pickingAchievement === "checkpoint" ? undefined : focusedLine) ??
-    lines.find(({ id }) => id === editingLineId) ??
-    memberLines.find(({ id }) => id === preferredLineId) ??
-    memberLines.find(({ id }) => id === mainLineId) ??
-    memberLines.at(0)
-  const scope = pickingAchievement ? null : (focusedLine?.id ?? null)
-  const graph = focusedGraph ?? contextGraph
   const checkpoints = [...new Set(checkpointLine?.achievementIds)].flatMap((id) => {
     const achievement = graph.achievementsById.get(id)
 
     return achievement && graph.positions.has(id) ? [{ id, name: achievement.name }] : []
   })
-  const entry =
-    graph.lineOrigins.get(focusedLine?.id ?? mainLineId ?? "draft") ?? graph.lineOrigins.values().next().value
+  const entry = graph.lineOrigins.values().next().value
   const selectedId: GraphNodeId | undefined =
     selectedAchievementId ?? (editingLineId === undefined ? undefined : `line-${editingLineId}`)
   const nodes = useMemo(() => {
@@ -159,11 +136,8 @@ export function GraphCanvas({
     (id): id is GraphNodeId => id !== undefined && focusableIds.includes(id),
   )
   const visibleStep = checkpoints.findIndex(({ id }) => id === selectedAchievementId)
-  const atLineStart =
-    checkpointLine !== undefined &&
-    selectedAchievementId === null &&
-    (focusedGraph !== undefined || editingLineId === checkpointLine.id)
-  const centerLabel = editingLineId === undefined ? "Center selected achievement" : "Center line start"
+  const atLineStart = checkpointLine !== undefined && selectedAchievementId === null
+  const centerLabel = !entry || editingLineId === undefined ? "Center selected achievement" : "Center line start"
 
   useEffect(() => {
     const element = viewport.current
@@ -233,8 +207,6 @@ export function GraphCanvas({
   )
 
   function goToStep(index: number) {
-    onPreferLine(checkpointLine?.id)
-
     if (index === -1 && checkpointLine) {
       onNavigateLineStart(checkpointLine.id)
 
@@ -260,44 +232,12 @@ export function GraphCanvas({
           Line start
         </span>
       )}
-      {checkpointLine && (checkpoints.length > 0 || pickingAchievement === "checkpoint") && (
-        <span className="flex max-w-full min-w-0 items-center gap-1.5">
-          <span className="achievement-graph-line-key w-4 shrink-0 border-t-2 border-dashed" aria-hidden="true" />
-          {!focusedLine && !pickingAchievement && memberLines.length > 1 ? (
-            <label className="flex min-w-0 items-center gap-1.5">
-              <span>Checkpoint order</span>
-              <select
-                className="border-input bg-background text-foreground min-w-0 rounded-md border px-1.5 py-1 text-xs max-sm:h-10"
-                value={checkpointLine.id}
-                onChange={(event) => onPreferLine(Number(event.target.value))}
-              >
-                {memberLines.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <span className="wrap-anywhere">Checkpoint order · {checkpointLine.name}</span>
-          )}
-        </span>
-      )}
-      {!checkpointLine && !pickingAchievement && lines.some(({ achievementIds }) => achievementIds.length) && (
-        <span>
-          {selectedAchievementId === null
-            ? "Select a checkpoint to see its line."
-            : "This achievement is outside all lines."}
-        </span>
-      )}
+      {checkpointLine && checkpoints.length > 0 && <span>Numbers show checkpoint order</span>}
     </div>
   )
 
   return (
-    <section
-      aria-labelledby={titleId}
-      className={cn("bg-card flex min-w-0 flex-col overflow-hidden rounded-xl border", className)}
-    >
+    <section aria-labelledby={titleId} className={cn("bg-card flex min-w-0 flex-col overflow-hidden", className)}>
       <GraphToolbar
         titleId={titleId}
         scale={transform.scale}
@@ -309,34 +249,14 @@ export function GraphCanvas({
         onResetZoom={resetZoom}
         onFit={fit}
         onCenterSelection={centerSelection}
-        focusedLine={focusedLine}
-        viewingFocusedLine={Boolean(focusedGraph)}
-        checkpointLine={checkpointLine}
+        focusedLine={checkpointLine}
         checkpoints={checkpoints}
         visibleStep={visibleStep}
         atLineStart={atLineStart}
-        picking={Boolean(pickingAchievement)}
         onFocusLine={onFocusLine}
         onEditLine={onEditLine}
         onNavigateCheckpoint={goToStep}
       />
-
-      {pickingAchievement && (
-        <div className="bg-primary/10 text-foreground flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs sm:px-4">
-          <p role="status" className="flex items-center gap-2">
-            <GitBranch className="text-primary size-4" aria-hidden="true" />
-            {pickingAchievement === "prerequisite"
-              ? "Pick prerequisites for this group."
-              : "Pick checkpoints in order."}
-            {" Select again to remove."}
-          </p>
-          {onCancelPickAchievement && (
-            <Button type="button" size="xs" variant="outline" className="max-sm:h-10" onClick={onCancelPickAchievement}>
-              Done picking
-            </Button>
-          )}
-        </div>
-      )}
 
       <div
         ref={viewport}
@@ -355,7 +275,11 @@ export function GraphCanvas({
         {graph.positions.size === 0 && graph.lineOrigins.size === 0 && (
           <div className="text-muted-foreground pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 text-center text-sm">
             <GitBranch className="size-7" aria-hidden="true" />
-            <p>Achievements and lines will appear here as you add them.</p>
+            <p>
+              {pickingAchievement
+                ? "Create an achievement first to start picking."
+                : "No prerequisites yet. Open an achievement and add a prerequisite group to connect it."}
+            </p>
           </div>
         )}
         <div
@@ -372,7 +296,7 @@ export function GraphCanvas({
             graph={graph}
             line={checkpointLine}
             editingLineId={editingLineId}
-            prerequisiteTargetIds={focusedGraph?.checkpointIds}
+            prerequisiteTargetIds={graph.checkpointIds}
             selectedAchievementId={selectedAchievementId}
             pickingAchievement={pickingAchievement}
             picked={picked}
@@ -386,14 +310,27 @@ export function GraphCanvas({
         </div>
       </div>
 
-      <footer className="text-muted-foreground flex flex-wrap items-center gap-x-1 gap-y-1 border-t px-2 py-1 pr-16 text-xs lg:justify-between lg:gap-x-4 lg:gap-y-2 lg:px-4 lg:py-2.5">
-        {isDesktop ? (
+      <footer className="text-muted-foreground flex flex-wrap items-center gap-x-1 gap-y-1 border-t px-2 py-1 text-xs lg:justify-between lg:gap-x-4 lg:gap-y-2 lg:px-4 lg:py-2.5">
+        {isDesktop && !pickingAchievement ? (
           legend
         ) : (
           <Popover>
             <PopoverTrigger asChild>
-              <Button type="button" variant="ghost" size="sm" className="h-11 px-2" aria-label="Graph legend">
-                <List /> Legend
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className={cn(
+                  "h-11 px-2",
+                  pickingAchievement && "size-10",
+                  selectedAchievementId !== null && "max-[400px]:w-10",
+                )}
+                aria-label="Graph legend"
+              >
+                <List />{" "}
+                {!pickingAchievement && (
+                  <span className={cn(selectedAchievementId !== null && "max-[400px]:sr-only")}>Legend</span>
+                )}
               </Button>
             </PopoverTrigger>
             <PopoverContent
@@ -407,18 +344,31 @@ export function GraphCanvas({
             </PopoverContent>
           </Popover>
         )}
-        {selectedAchievementId !== null && !pickingAchievement && (
-          <div className="flex flex-wrap gap-2">
+        {pickingAchievement && (
+          <>
+            <div className="min-w-0 flex-1 pl-1" role="status">
+              <p className="text-foreground font-medium">
+                {pickingAchievement === "prerequisite" ? "Prerequisites" : "Checkpoints"} · {picked?.size ?? 0}
+              </p>
+              <p>{pickingAchievement === "checkpoint" ? "Pick in order. " : ""}Select again to remove.</p>
+            </div>
+            <Button type="button" size="sm" className="max-lg:h-11" aria-label="Done picking" onClick={onFinishPicking}>
+              <Check /> Done
+            </Button>
+          </>
+        )}
+        {selectedAchievementId !== null && graph.positions.has(selectedAchievementId) && !pickingAchievement && (
+          <div className="text-foreground ml-auto flex flex-wrap gap-2 max-[380px]:gap-1">
             <Button
               type="button"
               size="xs"
               variant="outline"
-              className="h-11 lg:hidden"
-              aria-label="Edit achievement"
+              className="h-11 max-[380px]:w-10 lg:hidden"
+              aria-label="Edit achievement details"
               onClick={() => onSelectAchievement(selectedAchievementId)}
             >
               <Pencil />
-              Edit
+              <span className="max-[380px]:sr-only">Details</span>
             </Button>
             {onSelectPrerequisites && (
               <Button
@@ -430,8 +380,7 @@ export function GraphCanvas({
                 onClick={() => onSelectPrerequisites(selectedAchievementId)}
               >
                 <GitBranch />
-                <span className="lg:hidden">Prerequisites</span>
-                <span className="hidden lg:inline">Edit prerequisites</span>
+                Edit prerequisites
               </Button>
             )}
           </div>

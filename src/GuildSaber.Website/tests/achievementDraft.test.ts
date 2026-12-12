@@ -1,7 +1,11 @@
 import type { Requirement } from "@/client"
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { achievementDraft, buildAchievementRequest } from "../src/features/achievement-editor/achievementDraft.ts"
+import {
+  achievementDraft,
+  buildAchievementRequest,
+  changeRequirement,
+} from "../src/features/achievement-editor/achievementDraft.ts"
 
 const pass = { requiredPassCount: 0, perPassXp: 0, categoryFilter: null }
 
@@ -19,6 +23,7 @@ for (const requirement of requirements) {
       info: { name: " Lvl 5 ", color: -16548225 },
       requirement,
       hideUntilEarned: false,
+      excludeFromRankedMaps: true,
       discordBindings: { roleId: "18446744073709551615" },
       completionReward: { amount: 0, categoryId: 2 },
       prerequisiteGroups: [{ requiredCount: 2, achievementIds: [6, 7] }],
@@ -34,6 +39,23 @@ for (const requirement of requirements) {
     assert.deepEqual(buildAchievementRequest(draft, saved.info.name), { body: { ...saved, hideUntilEarned: true } })
   })
 }
+
+test("ranked map visibility defaults to included and can change independently of hiding until earned", () => {
+  const draft = achievementDraft()
+  draft.name = "Precision"
+  draft.requirement.type = "RankedMapList"
+
+  assert.equal(draft.excludeFromRankedMaps, false)
+  draft.excludeFromRankedMaps = true
+  const excluded = buildAchievementRequest(draft)
+  assert.ok("body" in excluded)
+  assert.equal(excluded.body.excludeFromRankedMaps, true)
+  assert.equal(excluded.body.hideUntilEarned, false)
+
+  draft.excludeFromRankedMaps = false
+  const included = buildAchievementRequest(draft)
+  assert.deepEqual(included, { body: { ...excluded.body, excludeFromRankedMaps: false } })
+})
 
 test("incomplete XP cannot clear a reward and decimal entry accepts either separator", () => {
   const draft = achievementDraft()
@@ -58,4 +80,23 @@ test("incomplete XP cannot clear a reward and decimal entry accepts either separ
     assert.ok("body" in result && result.body.requirement.type === "RankedMapList")
     assert.equal(result.body.requirement.perPassXp, expected)
   }
+})
+
+test("an exclusion follows pass requirements but clears when a draft stops using maps", () => {
+  const draft = achievementDraft()
+  draft.requirement.type = "RankedMapList"
+  draft.excludeFromRankedMaps = true
+
+  for (const requirement of requirements) {
+    const next = changeRequirement(draft, { ...draft.requirement, type: requirement.type })
+    assert.equal(next.excludeFromRankedMaps, "requiredPassCount" in requirement)
+  }
+})
+
+test("editing a saved XP threshold preserves an explicit map exclusion", () => {
+  const draft = achievementDraft()
+  draft.requirement.type = "XpThreshold"
+  draft.excludeFromRankedMaps = true
+  const next = changeRequirement(draft, { ...draft.requirement, requiredXp: "123" })
+  assert.equal(next.excludeFromRankedMaps, true)
 })

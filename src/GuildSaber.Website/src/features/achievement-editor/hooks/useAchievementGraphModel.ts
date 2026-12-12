@@ -34,6 +34,7 @@ export const useAchievementGraphModel = (
         nameQualifier: nameQualifiers.get(achievement.id),
         coverUrl: getEditorCoverUrl("achievement", achievement.id, coverRevisions[achievement.id]),
         hidden: achievement.hideUntilEarned,
+        excludeFromRankedMaps: achievement.excludeFromRankedMaps,
         requirementType: achievement.requirement.type,
         requirementLabel: describeRequirement(achievement.requirement, graph.categories),
         badgeLabel: describeRequirement(achievement.requirement, graph.categories, true),
@@ -41,18 +42,22 @@ export const useAchievementGraphModel = (
       })),
     [graph.achievements, graph.categories, nameQualifiers, coverRevisions],
   )
+  const editingLineName = graph.lines.find(({ id }) => id === editingLineId)?.name
   const achievementChoices = useMemo(
     () =>
       achievements
         .map((achievement) => ({
           id: achievement.id,
-          name: achievement.nameQualifier ? `${achievement.name} · ${achievement.nameQualifier}` : achievement.name,
+          name:
+            achievement.nameQualifier && achievement.nameQualifier !== editingLineName
+              ? `${achievement.name} · ${achievement.nameQualifier}`
+              : achievement.name,
           color: colorHex(achievement.color),
           detail: achievement.requirementLabel,
           hidden: achievement.hidden,
         }))
         .sort(byName),
-    [achievements],
+    [achievements, editingLineName],
   )
   const categoryChoices = useMemo(
     () =>
@@ -89,7 +94,7 @@ export const useAchievementGraphModel = (
           ...saved,
           {
             id: "draft",
-            name: previewName || "New achievement line",
+            name: previewName || "New line",
             achievementIds: linePreview?.achievementIds ?? [],
           },
         ]

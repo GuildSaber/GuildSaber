@@ -2,13 +2,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { GroupDraft } from "@/features/achievement-editor/achievementDraft"
 import {
-  ChoicePicker,
+  AchievementPicker,
   InspectorField,
   SelectedChoices,
   type Choice,
   type GraphPick,
 } from "@/features/achievement-editor/components/InspectorControls"
-import { Crosshair, Plus, Trash2 } from "lucide-react"
+import { Plus, Trash2 } from "lucide-react"
 
 function describeGroup({ count, ids }: GroupDraft) {
   const minimum = Number(count)
@@ -40,9 +40,9 @@ interface Props {
 
 export const PrerequisiteGroups = ({ groups, choices, busy, pick, onPick, onChange, onAdd }: Props) => (
   <fieldset disabled={busy} className="space-y-3 p-4">
-    <p className="text-muted-foreground text-xs leading-relaxed">
-      Players must satisfy every group. Set a minimum within each group to allow alternative paths.
-    </p>
+    {choices.length > 0 && (
+      <p className="text-muted-foreground text-xs leading-relaxed">Players must meet the minimum in every group.</p>
+    )}
     {groups.map((group, index) => (
       <PrerequisiteGroup
         key={group.key}
@@ -57,11 +57,6 @@ export const PrerequisiteGroups = ({ groups, choices, busy, pick, onPick, onChan
         onRemove={() => onChange((previous) => previous.filter((item) => item.key !== group.key))}
       />
     ))}
-    {!groups.length && (
-      <p className="text-muted-foreground rounded-md border border-dashed p-3 text-center text-xs">
-        No prerequisite groups
-      </p>
-    )}
     <Button
       type="button"
       size="sm"
@@ -70,7 +65,7 @@ export const PrerequisiteGroups = ({ groups, choices, busy, pick, onPick, onChan
       disabled={choices.length === 0}
       onClick={onAdd}
     >
-      <Plus className="size-3.5" /> Add prerequisite group
+      <Plus className="size-3.5" /> {groups.length ? "Add another group" : "Add prerequisite group"}
     </Button>
     {choices.length === 0 && (
       <p className="text-muted-foreground text-xs">Create another achievement to add it as a prerequisite.</p>
@@ -107,21 +102,8 @@ const PrerequisiteGroup = ({ group, number, choices, picking, onPick, onChange, 
     onChange((current) => ({ ...current, count }))
   }
 
-  const togglePicking = () => {
-    onPick(
-      picking
-        ? null
-        : {
-            kind: "prerequisite",
-            groupKey: group.key,
-            ids: group.ids,
-            onChange: changeIds,
-          },
-    )
-  }
-
   return (
-    <div className="bg-muted/45 grid gap-2 rounded-lg border p-2.5">
+    <div className="grid min-w-0 grid-cols-1 gap-2 border-t pt-2">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs font-semibold">
           <span className="text-muted-foreground font-normal">Group {number} · </span>
@@ -131,7 +113,7 @@ const PrerequisiteGroup = ({ group, number, choices, picking, onPick, onChange, 
           type="button"
           size="icon-sm"
           variant="ghost"
-          className="text-muted-foreground hover:text-destructive size-7"
+          className="text-muted-foreground hover:text-destructive size-7 max-lg:size-10"
           aria-label={`Remove group ${number}`}
           onClick={() => {
             onPick(null)
@@ -153,44 +135,44 @@ const PrerequisiteGroup = ({ group, number, choices, picking, onPick, onChange, 
           />
         </div>
       )}
-      <ChoicePicker
-        label="Add achievement"
-        searchLabel={`Find prerequisite for group ${number}`}
-        choices={available}
-        onChoose={(id) => {
-          onPick(null)
-          changeIds([...group.ids, id])
-        }}
-      />
-      <Button
-        type="button"
-        size="sm"
-        variant={picking ? "secondary" : "ghost"}
-        className="w-full justify-start"
-        disabled={!choices.length}
-        aria-pressed={picking}
-        onClick={togglePicking}
-      >
-        <Crosshair className="size-3.5" />
-        {picking ? "Done picking" : "Pick from graph"}
-      </Button>
-      <InspectorField label={`Minimum earned in group ${number}`}>
-        {(field) => (
-          <div className="flex items-center gap-2">
-            <Input
-              {...field}
-              type="number"
-              min={1}
-              max={group.ids.length || 1}
-              step={1}
-              className="w-20"
-              value={group.count}
-              onChange={(event) => changeCount(event.target.value)}
-            />
-            <span className="text-muted-foreground text-xs">of {group.ids.length} selected</span>
-          </div>
-        )}
-      </InspectorField>
+      {!picking && choices.length > 0 && (
+        <AchievementPicker
+          label="Add achievement"
+          searchLabel={`Find prerequisite for group ${number}`}
+          choices={available}
+          onChoose={(id) => {
+            onPick(null)
+            changeIds([...group.ids, id])
+          }}
+          onPickFromGraph={() =>
+            onPick({
+              kind: "prerequisite",
+              groupKey: group.key,
+              ids: group.ids,
+              onChange: changeIds,
+            })
+          }
+        />
+      )}
+      {(group.ids.length > 1 || group.count !== "1") && (
+        <InspectorField label={`Minimum earned in group ${number}`}>
+          {(field) => (
+            <div className="flex items-center gap-2">
+              <Input
+                {...field}
+                type="number"
+                min={1}
+                max={group.ids.length || 1}
+                step={1}
+                className="w-20"
+                value={group.count}
+                onChange={(event) => changeCount(event.target.value)}
+              />
+              <span className="text-muted-foreground text-xs">of {group.ids.length} selected</span>
+            </div>
+          )}
+        </InspectorField>
+      )}
       {group.ids.length > 1 && Number(group.count) !== group.ids.length && (
         <Button
           type="button"
