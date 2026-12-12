@@ -41,7 +41,8 @@ public class Context
     {
         Default = 0,
         Tournament = 1 << 0,
-        Temporary = 1 << 1
+        Temporary = 1 << 1,
+        Custom = 1 << 2
     }
 }
 

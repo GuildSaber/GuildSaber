@@ -18,13 +18,13 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203235344_Initial";
+    public override string LastMigrationId => "20261212030653_GuildModerationHistory";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -135,6 +135,11 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("ContextId")
                     .HasColumnType("integer");
+
+                b.Property<bool>("ExcludeFromRankedMaps")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
 
                 b.Property<bool>("HideUntilEarned")
                     .ValueGeneratedOnAdd()
@@ -497,6 +502,9 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("LegacyCategoryId")
                     .HasColumnType("integer");
 
+                b.Property<int?>("SourceCategoryId")
+                    .HasColumnType("integer");
+
                 b.ComplexProperty(typeof(Dictionary<string, object>), "Info", "GuildSaber.Database.Models.Server.Guilds.Contexts.Categories.Category.Info#CategoryInfo", b1 =>
                     {
                         b1.IsRequired();
@@ -514,12 +522,40 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("SourceCategoryId");
+
                 b.HasIndex("ContextId", "LegacyCategoryId")
+                    .IsUnique();
+
+                b.HasIndex("ContextId", "SourceCategoryId")
                     .IsUnique();
 
                 b.HasIndex("GuildId", "ContextId");
 
                 b.ToTable("Categories");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Contexts.ContextSync", b =>
+            {
+                b.Property<int>("GuildId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("SourceContextId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("TargetContextId")
+                    .HasColumnType("integer");
+
+                b.HasKey("GuildId");
+
+                b.HasIndex("GuildId", "SourceContextId");
+
+                b.HasIndex("GuildId", "TargetContextId");
+
+                b.ToTable("ContextSyncs", t =>
+                    {
+                        t.HasCheckConstraint("CK_ContextSyncs_DistinctContexts", "\"SourceContextId\" <> \"TargetContextId\"");
+                    });
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Guild", b =>
@@ -615,6 +651,89 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("Guilds");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Members.GuildApplication", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<bool?>("Accepted")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("GuildId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Introduction")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<int>("PlayerId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("RefusalReason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<DateTimeOffset?>("ReviewedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("ReviewedById")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("SubmittedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ReviewedById");
+
+                b.HasIndex("GuildId", "PlayerId")
+                    .IsUnique()
+                    .HasFilter("\"ReviewedAt\" IS NULL");
+
+                b.HasIndex("GuildId", "SubmittedAt", "Id")
+                    .HasFilter("\"ReviewedAt\" IS NULL");
+
+                b.ToTable("GuildApplications");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Members.GuildModerationEntry", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<byte>("Action")
+                    .HasColumnType("smallint");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("GuildId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("ModeratorId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("PlayerId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ModeratorId");
+
+                b.HasIndex("PlayerId");
+
+                b.HasIndex("GuildId", "CreatedAt", "Id");
+
+                b.ToTable("GuildModerationEntries");
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Members.Member", b =>
@@ -1015,11 +1134,17 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsLegacyImport")
                     .HasColumnType("boolean");
 
+                b.Property<long?>("SourceThreadId")
+                    .HasColumnType("bigint");
+
                 b.HasKey("Id");
 
                 b.HasIndex("AuthorId");
 
-                b.HasIndex("ContextId");
+                b.HasIndex("SourceThreadId");
+
+                b.HasIndex("ContextId", "SourceThreadId")
+                    .IsUnique();
 
                 b.ToTable("MapRequestThreads");
             });
@@ -1274,6 +1399,44 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("LinkedAccounts.SteamId");
 
                 b.ToTable("Players");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Players.PlayerNotification", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("GuildId")
+                    .HasColumnType("integer");
+
+                b.Property<byte>("Kind")
+                    .HasColumnType("smallint");
+
+                b.Property<int>("PlayerId")
+                    .HasColumnType("integer");
+
+                b.Property<bool>("Read")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GuildId");
+
+                b.HasIndex("PlayerId", "Id");
+
+                b.HasIndex("PlayerId", "GuildId", "Id");
+
+                b.ToTable("PlayerNotifications");
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.RankedMaps.MapVersions.MapVersion", b =>
@@ -2626,6 +2789,11 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Contexts.Categories.Category", b =>
             {
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Contexts.Categories.Category", null)
+                    .WithMany()
+                    .HasForeignKey("SourceCategoryId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("GuildSaber.Database.Models.Server.Guilds.Context", "Context")
                     .WithMany("Categories")
                     .HasForeignKey("GuildId", "ContextId")
@@ -2634,6 +2802,64 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Context");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Contexts.ContextSync", b =>
+            {
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Context", null)
+                    .WithMany()
+                    .HasForeignKey("GuildId", "SourceContextId")
+                    .HasPrincipalKey("GuildId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Context", null)
+                    .WithMany()
+                    .HasForeignKey("GuildId", "TargetContextId")
+                    .HasPrincipalKey("GuildId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Members.GuildApplication", b =>
+            {
+                b.HasOne("GuildSaber.Database.Models.Server.Players.Player", null)
+                    .WithMany()
+                    .HasForeignKey("ReviewedById")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Members.Member", "Member")
+                    .WithMany()
+                    .HasForeignKey("GuildId", "PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Member");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Members.GuildModerationEntry", b =>
+            {
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Guild", null)
+                    .WithMany()
+                    .HasForeignKey("GuildId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GuildSaber.Database.Models.Server.Players.Player", "Moderator")
+                    .WithMany()
+                    .HasForeignKey("ModeratorId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GuildSaber.Database.Models.Server.Players.Player", "Player")
+                    .WithMany()
+                    .HasForeignKey("PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Moderator");
+
+                b.Navigation("Player");
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Members.Member", b =>
@@ -2768,6 +2994,11 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
+                b.HasOne("GuildSaber.Database.Models.Server.MapRequests.MapRequestThread", null)
+                    .WithMany()
+                    .HasForeignKey("SourceThreadId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.Navigation("Author");
             });
 
@@ -2887,6 +3118,23 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict);
 
                 b.Navigation("Hmd");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Players.PlayerNotification", b =>
+            {
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Guild", "Guild")
+                    .WithMany()
+                    .HasForeignKey("GuildId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GuildSaber.Database.Models.Server.Players.Player", null)
+                    .WithMany()
+                    .HasForeignKey("PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Guild");
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.RankedMaps.MapVersions.MapVersion", b =>

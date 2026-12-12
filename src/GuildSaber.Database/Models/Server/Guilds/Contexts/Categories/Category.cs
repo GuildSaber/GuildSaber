@@ -10,6 +10,7 @@ public class Category
     public CategoryId Id { get; init; }
     public ContextId ContextId { get; init; }
     public GuildId GuildId { get; init; }
+    public CategoryId? SourceCategoryId { get; init; }
     public LegacyCategoryId? LegacyCategoryId { get; set; }
 
     public CategoryInfo Info { get; set; }
@@ -31,6 +32,10 @@ public class CategoryConfiguration : IEntityTypeConfiguration<Category>
             .HasConversion(from => from.HasValue ? from.Value.Value : (int?)null,
                 to => to.HasValue ? new LegacyCategoryId(to.Value) : null);
         builder.HasIndex(x => new { x.ContextId, x.LegacyCategoryId }).IsUnique();
+        builder.HasIndex(x => new { x.ContextId, x.SourceCategoryId }).IsUnique();
+        builder.HasOne<Category>().WithMany()
+            .HasForeignKey(x => x.SourceCategoryId)
+            .OnDelete(DeleteBehavior.SetNull);
 
         builder.HasOne(x => x.Context)
             .WithMany(x => x.Categories)

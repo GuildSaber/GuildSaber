@@ -16,6 +16,7 @@ public sealed class MapRequestThread
     public MapRequestThreadId Id { get; init; }
 
     public ContextId ContextId { get; init; }
+    public MapRequestThreadId? SourceThreadId { get; init; }
     public PlayerId? AuthorId { get; init; }
 
     /// <summary>Limits legacy synchronization to its own maps. Player-created rankings must never be swept by it.</summary>
@@ -43,6 +44,11 @@ public class MapRequestThreadConfiguration : IEntityTypeConfiguration<MapRequest
         builder.HasOne<Context>()
             .WithMany(x => x.RequestThreads)
             .HasForeignKey(x => x.ContextId);
+
+        builder.HasIndex(x => new { x.ContextId, x.SourceThreadId }).IsUnique();
+        builder.HasOne<MapRequestThread>().WithMany()
+            .HasForeignKey(x => x.SourceThreadId)
+            .OnDelete(DeleteBehavior.SetNull);
 
         builder.HasOne(x => x.Author)
             .WithMany(x => x.RequestThreads)

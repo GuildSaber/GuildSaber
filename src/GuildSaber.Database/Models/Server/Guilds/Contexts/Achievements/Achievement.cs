@@ -20,6 +20,7 @@ public closed class Achievement(
     public AchievementInfo Info { get; set; } = info;
     public AchievementDiscordBindings DiscordBindings { get; set; } = discordBindings;
     public bool HideUntilEarned { get; set; }
+    public bool ExcludeFromRankedMaps { get; set; }
 
     public Xp CompletionXp { get; set; } = completionXp;
     public CategoryId? CompletionXpCategoryId { get; set; }
@@ -59,6 +60,7 @@ public class AchievementConfiguration : IEntityTypeConfiguration<Achievement>
         builder.ComplexProperty(x => x.Info).Configure(new AchievementInfoConfiguration());
         builder.ComplexProperty(x => x.DiscordBindings).Configure(new AchievementDiscordBindingsConfiguration());
         builder.Property(x => x.HideUntilEarned).HasDefaultValue(false);
+        builder.Property(x => x.ExcludeFromRankedMaps).HasDefaultValue(false);
 
         builder.Property(x => x.CompletionXp)
             .HasConversion<float>(from => from, to => Xp.CreateUnsafe(to).Value);

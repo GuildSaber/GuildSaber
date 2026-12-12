@@ -6,6 +6,7 @@ using GuildSaber.Database.Models.Server.Guilds.Achievements.Lines;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Prerequisites;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Profiles;
 using GuildSaber.Database.Models.Server.Guilds.Boosts;
+using GuildSaber.Database.Models.Server.Guilds.Contexts;
 using GuildSaber.Database.Models.Server.Guilds.Contexts.Categories;
 using GuildSaber.Database.Models.Server.Guilds.Members;
 using GuildSaber.Database.Models.Server.Guilds.Points;
@@ -38,6 +39,7 @@ public class ServerDbContext : DbContext
 
     public DbSet<Guild> Guilds { get; set; }
     public DbSet<Context> Contexts { get; set; }
+    public DbSet<ContextSync> ContextSyncs { get; set; }
     public DbSet<Achievement> Achievements { get; set; }
     public DbSet<AchievementPrerequisiteGroup> AchievementPrerequisiteGroups { get; set; }
     public DbSet<AchievementPrerequisite> AchievementPrerequisites { get; set; }
@@ -51,6 +53,8 @@ public class ServerDbContext : DbContext
     public DbSet<ContextMember> ContextMembers { get; set; }
 
     public DbSet<Member> Members { get; set; }
+    public DbSet<GuildApplication> GuildApplications { get; set; }
+    public DbSet<GuildModerationEntry> GuildModerationEntries { get; set; }
     public DbSet<MemberPointStat> MemberPointStats { get; set; }
     public DbSet<MemberAchievementStat> MemberAchievementStats { get; set; }
     public DbSet<MemberCategoryXp> MemberCategoryXp { get; set; }
@@ -60,6 +64,7 @@ public class ServerDbContext : DbContext
     public DbSet<Category> Categories { get; set; }
 
     public DbSet<Player> Players { get; set; }
+    public DbSet<PlayerNotification> PlayerNotifications { get; set; }
     public DbSet<Session> Sessions { get; set; }
 
     public DbSet<RankedMap> RankedMaps { get; set; }

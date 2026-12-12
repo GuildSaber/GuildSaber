@@ -9,6 +9,8 @@ namespace GuildSaber.Migrator.Server.Seeders;
 
 public static class GuildSeeder
 {
+    private const int MinimumAccountAgeSeconds = (int)(30 * TimeSpan.SecondsPerDay);
+
     public static readonly Guild[] DefaultGuilds =
     [
         new()
@@ -25,7 +27,7 @@ public static class GuildSeeder
             Requirements = new GuildRequirements
             {
                 RequireSubmission = false,
-                AccountAgeUnix = TimeSpan.FromDays(30).Seconds
+                AccountAgeUnix = MinimumAccountAgeSeconds
             },
             Status = Guild.EGuildStatus.Featured,
             DiscordInfo = new GuildDiscordInfo(null, null, null, null)
@@ -45,7 +47,7 @@ public static class GuildSeeder
             Requirements = new GuildRequirements
             {
                 RequireSubmission = false,
-                AccountAgeUnix = TimeSpan.FromDays(30).Seconds
+                AccountAgeUnix = MinimumAccountAgeSeconds
             },
             DiscordInfo = new GuildDiscordInfo(null, null, null, null)
         }
