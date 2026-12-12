@@ -244,6 +244,15 @@ public sealed class MapProposalReviewService(
                 switch (submitted.Change)
                 {
                     case MapProposalChange.Rank rank:
+                        // Another revision may have added versions while the import resolved its new hash.
+                        if (playerId is null && map is not null)
+                        {
+                            var proposed = rank.MapVersions.Select(x => (x.SongDifficultyId, x.PlayModeId)).ToHashSet();
+                            if (map.MapVersions.Concat(targetMap?.MapVersions ?? [])
+                                .Any(x => !proposed.Contains((x.SongDifficultyId, x.PlayModeId))))
+                                return new ReviewResponse.TargetChanged();
+                        }
+
                         if (map is null && rankedMapService.ValidateRankedMapCreationLimit(
                                 await rankedMapService.GetCurrentGuildRankedMapCount(guildId, token),
                                 await rankedMapService.GetBoostsCountsAsync(guildId, token),

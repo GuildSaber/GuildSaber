@@ -710,10 +710,11 @@ public class SongDifficultyResolutionTests
             new SongService(db, new BeatLeaderApi(beatLeaderClient), new ScoreSaberApi(scoreSaberClient)),
             TimeProvider.System, Options.Create(new MapRequestSettings()));
 
-        var result = await service.CreateImportedAsync(new ContextId(1), null, CreateDraftRequest(
-                new MapProposalRequests.MapVersionInput(new MapProposalRequests.SongReference.ByKey(beatMap.Id),
-                    "Standard", EDifficulty.Expert, "Standard", 0)),
-            new MapProposalDraftService.LegacyImport(beatMap.Id, []), CancellationToken.None);
+        var request = CreateDraftRequest(new MapProposalRequests.MapVersionInput(
+            new MapProposalRequests.SongReference.ByHash(_hash), "Standard", EDifficulty.Expert, "Standard", 0));
+        var import = new MapProposalDraftService.LegacyImport(beatMap.Id, request, []);
+
+        var result = await service.CreateImportedAsync(new ContextId(1), null, import, CancellationToken.None);
 
         result.Should().BeOfType<DraftResponse.ResolutionFailure>().Which.Message.Should()
             .Contain(provider).And.Contain("Connection timed out");

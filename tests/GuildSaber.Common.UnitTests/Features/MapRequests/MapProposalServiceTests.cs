@@ -972,12 +972,47 @@ public partial class MapProposalServiceTests : IDisposable
     }
 
     [Test]
+    public async Task ImportedAcceptance_ShouldPreserveVersionsAddedWhileDraftWasPending()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var db = database.Context;
+        var contextId = new ContextId(1);
+        var importId = new MapProposalId(1);
+        await MarkSeededDraftAsImportedAsync(db);
+
+        // A player ranks a second play mode for the same difficulty while the import is still a draft.
+        var alternate = new PlayMode { Id = new PlayMode.PlayModeId(2), Name = "Alternate" };
+        var revision = CreateDraft(2);
+        ((MapProposalChange.Rank)revision.Change).MapVersions.Add(new MapProposalVersion
+        {
+            SongDifficultyId = new SongDifficultyId(1), PlayModeId = alternate.Id,
+            PlayModeName = alternate.Name, Order = 1
+        });
+        db.AddRange(alternate, revision);
+        await db.SaveChangesAsync();
+
+        var transitions = CreateService(db);
+        var reviews = CreateReviewService(db, new RecordingQueue());
+        await transitions.SubmitAsync(contextId, revision.Id, new PlayerId(1));
+        (await reviews.AcceptAsync(contextId, revision.Id, new PlayerId(1), bypassVoteRequirements: true))
+            .Should().BeOfType<ReviewResponse.Accepted>();
+
+        (await transitions.SubmitImportedAsync(contextId, importId, CancellationToken.None))
+            .Should().BeOfType<Response.Success>();
+        (await reviews.AcceptImportedAsync(contextId, importId, CancellationToken.None))
+            .Should().BeOfType<ReviewResponse.TargetChanged>();
+
+        (await db.MapProposals.OfType<SubmittedProposal>().SingleAsync()).Id.Should().Be(importId);
+        (await db.MapVersions.Select(x => x.PlayModeId).ToArrayAsync())
+            .Should().BeEquivalentTo([new PlayMode.PlayModeId(1), alternate.Id]);
+    }
+
+    [Test]
     public async Task ImportedAcceptance_ShouldKeepSystemHistoryAndNeverImpersonateAPlayer()
     {
         await using var database = await TestDatabase.CreateAsync();
         var db = database.Context;
-        await db.MapRequestThreads.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsLegacyImport, true));
-        await db.MapProposals.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AuthorId, (PlayerId?)null));
+        await MarkSeededDraftAsImportedAsync(db);
         (await CreateService(db).SubmitImportedAsync(new ContextId(1), new MapProposalId(1), CancellationToken.None))
             .Should()
             .BeOfType<Response.Success>();
@@ -990,6 +1025,12 @@ public partial class MapProposalServiceTests : IDisposable
         accepted.Proposal.AcceptedById.Should().BeNull();
         queue.Count.Should().Be(0);
         (await db.RankedMaps.SingleAsync()).ThreadId.Should().Be(new MapRequestThreadId(1));
+    }
+
+    private static async Task MarkSeededDraftAsImportedAsync(ServerDbContext db)
+    {
+        await db.MapRequestThreads.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsLegacyImport, true));
+        await db.MapProposals.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AuthorId, (PlayerId?)null));
     }
 
     private MapProposalReviewService CreateReviewService(ServerDbContext db, RecordingQueue queue)

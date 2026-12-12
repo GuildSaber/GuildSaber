@@ -30,6 +30,10 @@ using GuildSaber.Database.Models.Server.MapRequests.Proposals;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals.Snapshots;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals.Types;
 using GuildSaber.Database.Models.Server.RankedMaps;
+using GuildSaber.Database.Models.Server.RankedMaps.MapVersions;
+using GuildSaber.Database.Models.Server.RankedMaps.MapVersions.PlayModes;
+using GuildSaber.Database.Models.Server.Songs;
+using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -200,6 +204,7 @@ public class LegacyGuildSaberMapImportTests
         await ImportAsync(services);
         (await db.RankedMaps.Select(x => x.ContextId).ToArrayAsync()).Should().BeEquivalentTo([_context, target]);
         (await db.MapVersions.Select(x => x.Song.Hash).ToArrayAsync()).Should().Equal(hash, hash);
+
         versions.Hash = SongHash.TryCreate(new string('b', SongHash.ExactLength)).Value;
         source.Map = LegacyMapDefinition.Replace(hash, versions.Hash, StringComparison.Ordinal);
         await ImportAsync(services);
@@ -212,21 +217,60 @@ public class LegacyGuildSaberMapImportTests
         versions.Lookups.Should().Be(3);
     }
 
-    [Test]
-    public async Task LegacyImport_ShouldPromoteTheNewHashAndKeepThePreviousVersion()
+    private static async Task<(Song Song, RankedMap Map)> PrepareLegacyRankingAsync(ServerDbContext db)
     {
-        await using var database = await PointCurveTestDatabase.CreateAsync();
-        var db = database.Context;
         var original = await db.Songs.AsTracking().SingleAsync();
         original.BeatSaverKey = BeatSaverKey.TryCreate("abc").Value;
         var map = await db.RankedMaps.AsTracking().SingleAsync();
         map.Requirements = new RankedMapRequirements(false, false, null, 0, 0, null);
         await db.SaveChangesAsync();
         await db.MapRequestThreads.ExecuteUpdateAsync(x => x.SetProperty(thread => thread.IsLegacyImport, true));
-        await db.Database.ExecuteSqlRawAsync("""
-                                             SELECT setval(pg_get_serial_sequence('"Songs"', 'Id'), 1);
-                                             SELECT setval(pg_get_serial_sequence('"SongDifficulties"', 'Id'), 1);
-                                             """);
+        return (original, map);
+    }
+
+    [Test]
+    public async Task LegacyImport_ShouldPromoteTheStandardPlayModeWhenVersionsShareAHash()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var (song, map) = await PrepareLegacyRankingAsync(db);
+        var standard = await db.MapVersions.AsTracking().SingleAsync();
+        standard.Order = 1;
+        var alternate = new PlayMode { Id = new PlayMode.PlayModeId(2), Name = "Alternate" };
+        db.AddRange(alternate, new MapVersion
+        {
+            RankedMapId = map.Id, SongId = song.Id, SongDifficultyId = standard.SongDifficultyId,
+            PlayModeId = alternate.Id, AddedAt = standard.AddedAt, Order = 0
+        });
+        await db.SaveChangesAsync();
+
+        var source = new LegacySource { LevelsJson = Levels(20), Map = LegacyMapDefinition };
+        var versions = new VersionSource(song.Hash);
+        using var legacy = new HttpClient(source);
+        using var upstream = new HttpClient(versions) { BaseAddress = new Uri("https://maps.test/") };
+        await using var services = ImportServices(database, legacy, upstream);
+
+        await ImportAsync(services);
+
+        (await db.MapVersions.OrderBy(x => x.Order).Select(x => x.PlayModeId).ToArrayAsync())
+            .Should().Equal(standard.PlayModeId, alternate.Id);
+        versions.Lookups.Should().Be(0);
+    }
+
+    [Test]
+    public async Task LegacyImport_ShouldPromoteTheNewHashAndKeepThePreviousVersion()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var (original, map) = await PrepareLegacyRankingAsync(db);
+        var songs = $"\"{nameof(db.Songs)}\"";
+        var difficulties = $"\"{nameof(db.SongDifficulties)}\"";
+        await db.Database.ExecuteSqlAsync(
+            $"""
+             SELECT setval(pg_get_serial_sequence({songs}, {nameof(Song.Id)}), 1);
+             SELECT setval(pg_get_serial_sequence({difficulties}, {nameof(SongDifficulty.Id)}), 1);
+             """);
+
         var oldVersion = await db.MapVersions.SingleAsync();
         var score = await database.AddScoreAsync(1, 900);
         var updated = SongHash.TryCreate(new string('b', SongHash.ExactLength)).Value;
@@ -309,6 +353,29 @@ public class LegacyGuildSaberMapImportTests
         source.MapRequests.Should().Be(1);
         (await db.RankedMaps.SelectMany(x => x.Categories.Select(tag => tag.Id)).SingleAsync()).Should()
             .Be(category.Id);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task LegacyImport_ShouldKeepUnseenRankingsWhenDefinitionsAreMissing(bool missingLevel)
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        await db.MapRequestThreads.ExecuteUpdateAsync(x => x.SetProperty(thread => thread.IsLegacyImport, true));
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        using var http = new HttpClient(new LegacySource
+        {
+            LevelsJson = missingLevel ? "[]" : Levels(20),
+            Map = LegacyMapDefinition.Replace("\"guildCategoryId\":null", "\"guildCategoryId\":42",
+                StringComparison.Ordinal)
+        });
+        var (pipeline, _) = CreatePipeline(db, http, services.GetRequiredService<IServiceScopeFactory>());
+
+        await pipeline.ExecuteAsync(_guild, _context, default);
+
+        (await db.RankedMaps.CountAsync()).Should().Be(1);
+        (await db.MapProposals.AnyAsync()).Should().BeFalse();
     }
 
     [Test]
