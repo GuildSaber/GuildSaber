@@ -9,12 +9,11 @@ import { useDebounceCallback } from "usehooks-ts"
 
 interface Props {
   contextPoints: PointLite[]
+  activePoint: PointLite
 }
 
-const MapLeaderboardFilters = ({ contextPoints }: Props) => {
+const MapLeaderboardFilters = ({ contextPoints, activePoint }: Props) => {
   const [filters, setFilters] = useMapLeaderboardFilters()
-
-  const effectivePointId = filters.point || String(contextPoints[0]?.id ?? "")
 
   const handlePointChange = (v: string) => setFilters({ point: v, page: 1 })
   const handleSortChange = (v: ERankedMapLeaderboardSorter) => setFilters({ sortBy: v, page: 1 })
@@ -35,7 +34,7 @@ const MapLeaderboardFilters = ({ contextPoints }: Props) => {
       </div>
 
       {contextPoints.length > 1 && (
-        <Select value={effectivePointId} onValueChange={handlePointChange}>
+        <Select value={String(activePoint.id)} onValueChange={handlePointChange}>
           <SelectTrigger size="sm" className="flex-1 md:w-auto">
             <SelectValue placeholder="Point" />
           </SelectTrigger>

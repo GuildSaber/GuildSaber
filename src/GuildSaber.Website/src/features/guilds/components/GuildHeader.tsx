@@ -1,73 +1,18 @@
-import type { GuildExtended } from "@/client"
 import Image from "@/components/Image"
 import { Button } from "@/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { GuildMembership } from "@/features/guilds/components/GuildMembership"
-import { useGuildContext } from "@/features/guilds/contexts/guildContext"
+import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
 import { isJoined } from "@/features/guilds/membership"
 import { decimalToHex, getTextColor } from "@/utils/color"
 import { getCdnUrl } from "@/utils/url"
-import { ChevronDown, Medal } from "lucide-react"
+import { Medal } from "lucide-react"
 import { Link } from "react-router"
-
-const AchievementEditorLink = ({ guild }: { guild: GuildExtended }) => {
-  const contexts = guild.contexts.flatMap(({ id, info }) =>
-    id === undefined
-      ? []
-      : [
-          {
-            id,
-            name: info?.name ?? `Context #${id}`,
-            path: `/guilds/${guild.guild.id}/contexts/${id}/achievement-graph`,
-          },
-        ],
-  )
-
-  if (!contexts.length) {
-    return null
-  }
-
-  if (contexts.length === 1) {
-    return (
-      <Button asChild variant="outline" size="sm" className="max-lg:h-11">
-        <Link to={contexts[0].path}>
-          <Medal /> Edit achievements
-        </Link>
-      </Button>
-    )
-  }
-
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="max-lg:h-11">
-          <Medal /> Edit achievements <ChevronDown />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        collisionPadding={12}
-        aria-label="Choose a context to edit achievements"
-        className="w-60 p-1"
-      >
-        <p className="text-muted-foreground px-3 py-2 text-xs">Choose a context</p>
-        {contexts.map(({ id, name, path }) => (
-          <Button asChild variant="ghost" key={id} className="w-full justify-start max-lg:h-11">
-            <Link to={path}>
-              <span className="truncate">{name}</span>
-            </Link>
-          </Button>
-        ))}
-      </PopoverContent>
-    </Popover>
-  )
-}
 
 const GuildHeader = () => {
   const { data: session } = useSession()
-  const guild = useGuildContext()
+  const { guild, context } = useGuildRoute()
 
   const member = session?.members.find((candidate) => candidate.guildId === guild?.guild.id)
   const canEditAchievements =
@@ -113,7 +58,13 @@ const GuildHeader = () => {
 
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 max-md:px-8 md:flex-col md:items-end md:justify-start md:max-lg:pr-9">
           <GuildMembership key={`${session?.player.id}-${guild.guild.id}`} guild={guild.guild} />
-          {canEditAchievements && <AchievementEditorLink guild={guild} />}
+          {canEditAchievements && context?.id !== undefined && (
+            <Button asChild variant="outline" size="sm" className="max-lg:h-11">
+              <Link to={`/guilds/${guild.guild.id}/contexts/${context.id}/achievement-graph`}>
+                <Medal /> Edit achievements
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
     </div>

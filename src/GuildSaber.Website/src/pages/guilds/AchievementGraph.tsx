@@ -16,6 +16,7 @@ import { skipToken, useQuery } from "@tanstack/react-query"
 import { ArrowLeft, ChevronRight, Layers, LoaderCircle, LockKeyhole, RefreshCw, SearchX } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
+import { contextPath, defaultContextId } from "@/features/guilds/hooks/useGuildRoute"
 
 const positiveId = (value: string | undefined) => {
   if (!value || !/^\d+$/.test(value)) {
@@ -75,6 +76,8 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
   const playerId = sessionReady ? sessionQuery.data?.player.id : undefined
   const guild = guildQuery.data?.guild.id === guildId ? guildQuery.data : undefined
   const context = guild?.contexts.find((candidate) => candidate.id === contextId)
+  const guildListPath =
+    guildId === undefined ? undefined : contextPath(guildId, contextId, defaultContextId(guild?.contexts))
   const viewId = useId()
   const [access, setAccess] = useState<{ version: number; error?: AccessError }>({ version: 0 })
   const accessKey = `${viewId}-${access.version}`
@@ -234,9 +237,9 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
         aria-label="Achievement editor location"
         className="achievement-editor-location bg-background flex shrink-0 items-center gap-2 text-xs max-lg:order-last max-lg:border-t sm:gap-3 lg:min-h-11 lg:border-b lg:pb-3"
       >
-        {guildId !== undefined ? (
+        {guildListPath ? (
           <Link
-            to={`/guilds/${guildId}`}
+            to={guildListPath}
             title={guildName}
             className="text-muted-foreground hover:text-foreground flex min-w-0 items-center gap-2 rounded-md focus-visible:ring-2 max-lg:min-h-11 max-lg:max-w-[42vw]"
           >
@@ -262,9 +265,9 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
             </span>
           </>
         )}
-        {guildId !== undefined && (
+        {guildListPath && (
           <Button asChild variant="ghost" size="sm" className="ml-auto max-lg:hidden">
-            <Link to={`/guilds/${guildId}`}>
+            <Link to={guildListPath}>
               <ArrowLeft className="size-4" /> Back to guild
             </Link>
           </Button>

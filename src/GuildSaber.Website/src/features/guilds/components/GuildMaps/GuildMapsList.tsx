@@ -5,8 +5,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useSession } from "@/features/auth/hooks/useSession"
 import GuildMapRow from "@/features/guilds/components/GuildMaps/GuildMapRow"
 import { GuildMapRowSkeleton } from "@/features/guilds/components/GuildMaps/GuildMapRow/GuildMapRowSkeleton"
-import { useGuildContext } from "@/features/guilds/contexts/guildContext"
 import { useGuildMapFilters } from "@/features/guilds/hooks/useGuildMapFilters"
+import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
 import { useResponsivePageSize } from "@/hooks/useResponsivePageSize"
 import { MAP_SCORE_STATUS } from "@/utils/constants"
 import { useQuery } from "@tanstack/react-query"
@@ -14,7 +14,7 @@ import { useMediaQuery } from "usehooks-ts"
 
 const GuildMapsList = () => {
   const { data: session } = useSession()
-  const guild = useGuildContext()
+  const { guildId, context } = useGuildRoute()
   const [filters, setFilters] = useGuildMapFilters()
   const hasTwoColumns = useMediaQuery("(min-width: 80rem)")
   const hasCompactRows = useMediaQuery("(max-width: 47.999rem)")
@@ -27,7 +27,7 @@ const GuildMapsList = () => {
 
   const rankedMapsParams = {
     path: {
-      contextId: guild?.contexts[0].id ?? 0,
+      contextId: context?.id ?? 0,
     },
     query: {
       search: filters.search,
@@ -46,7 +46,9 @@ const GuildMapsList = () => {
 
   const rankedMapsQuery = useQuery({
     ...getRankedMapsOptions(rankedMapsParams),
-    enabled: Boolean(guild) && !session,
+    enabled: Boolean(context) && !session,
+    placeholderData: (maps, previous) =>
+      previous?.queryKey[0].path?.contextId === rankedMapsParams.path.contextId ? maps : undefined,
   })
 
   const { rankedScoreTypes, includeMapsWithoutScore } = MAP_SCORE_STATUS[filters.scoreStatus]
@@ -56,12 +58,12 @@ const GuildMapsList = () => {
     query: { ...rankedMapsParams.query, rankedScoreTypes, includeMapsWithoutScore },
   }
   const playerId = session?.player.id
-  const membership = session?.members.find((member) => member.guildId === guild?.guild.id)
+  const membership = session?.members.find((member) => member.guildId === guildId)
   const rankedMapsWithScoresQuery = useQuery({
     queryKey: [...getRankedMapsWithScoresAtMeQueryKey(scoreParams), playerId, membership?.editedAt] as const,
     queryFn: async ({ signal }) =>
       (await getRankedMapsWithScoresAtMe({ ...scoreParams, signal, throwOnError: true })).data,
-    // Keep the previous page while filtering, but never after switching accounts, guilds or membership.
+    // Keep the previous page while filtering, but never after switching accounts, contexts or membership.
     placeholderData: (scores, previous) => {
       if (!previous) {
         return
@@ -77,7 +79,7 @@ const GuildMapsList = () => {
         return scores
       }
     },
-    enabled: Boolean(guild) && Boolean(session),
+    enabled: Boolean(context) && Boolean(session),
   })
 
   const activeQuery = session ? rankedMapsWithScoresQuery : rankedMapsQuery
@@ -86,7 +88,7 @@ const GuildMapsList = () => {
     ? rankedMapsWithScoresQuery.data?.data
     : rankedMapsQuery.data?.data?.map((rankedMap) => ({ rankedMap, rankedScores: [] }))
 
-  if (activeQuery.isLoading || !guild) {
+  if (activeQuery.isLoading || !context) {
     return <LoadingSkeleton pageSize={pageSize} />
   }
 

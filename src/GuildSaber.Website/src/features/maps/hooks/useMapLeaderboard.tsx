@@ -1,30 +1,27 @@
-import { getContextPointRankedMapLeaderboardOptions, getGuildExtendedOptions } from "@/client/@tanstack/react-query.gen"
+import type { GuildExtended } from "@/client"
+import { getContextPointRankedMapLeaderboardOptions } from "@/client/@tanstack/react-query.gen"
 import { useMapContext } from "@/features/maps/contexts/mapContext"
 import { useMapLeaderboardFilters } from "@/features/maps/hooks/useMapLeaderboardFilters"
+import { leaderboardPoints } from "@/features/maps/leaderboardPoints"
 import { useQuery } from "@tanstack/react-query"
 
-export const useMapLeaderboard = () => {
+export const useMapLeaderboard = (guild?: GuildExtended) => {
   const map = useMapContext()
   const [filters] = useMapLeaderboardFilters()
-
-  const { data: guild, isLoading: isGuildLoading } = useQuery({
-    ...getGuildExtendedOptions({ path: { guildId: String(map?.guildId ?? "") } }),
-    enabled: Boolean(map?.guildId),
-  })
-
-  const contextPoints = guild?.pointsLite ?? []
-  const effectivePointId = filters.point || String(contextPoints[0]?.id ?? "")
-  const effectivePointName = contextPoints.find((p) => String(p.id) === effectivePointId)?.name ?? "pts"
-
-  const canFetch = Boolean(map?.contextId && map?.id && effectivePointId)
-
+  const { contextPoints, activePoint } = leaderboardPoints(guild, map?.contextId, filters.point)
+  const path = {
+    contextId: String(map?.contextId),
+    pointId: String(activePoint?.id ?? ""),
+    rankedMapId: String(map?.id),
+  }
   const {
     data: leaderboard,
-    isPending,
+    isLoading,
     isFetching,
+    isError,
   } = useQuery({
     ...getContextPointRankedMapLeaderboardOptions({
-      path: { contextId: String(map?.contextId), pointId: effectivePointId, rankedMapId: String(map?.id) },
+      path,
       query: {
         page: filters.page,
         sortBy: filters.sortBy,
@@ -32,14 +29,22 @@ export const useMapLeaderboard = () => {
         search: filters.search,
       },
     }),
-    enabled: canFetch,
+    enabled: Boolean(map && activePoint),
+    placeholderData: (scores, previous) => {
+      const previousPath = previous?.queryKey[0].path
+
+      if (previousPath?.rankedMapId === path.rankedMapId && previousPath.pointId === path.pointId) {
+        return scores
+      }
+    },
   })
 
   return {
     contextPoints,
-    effectivePointName,
+    activePoint,
     leaderboard,
-    isLoading: isGuildLoading || (canFetch && isPending),
+    isLoading: !guild || !map || isLoading,
     isFetching,
+    isError,
   }
 }

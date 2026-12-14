@@ -1,18 +1,19 @@
 import type { Member, NotificationSummary } from "@/client"
 import { Button } from "@/components/ui/button"
 import { GuildAvatar } from "@/features/guilds/components/GuildAvatar"
+import { contextPath } from "@/features/guilds/hooks/useGuildRoute"
 import { setupGuilds } from "@/features/guilds/membership"
-import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
+import { selectLastContext, useGuildsStore } from "@/features/guilds/stores/guildsStore"
 import { unreadInGuild } from "@/features/notifications/notifications"
 import { UnreadBadge } from "@/features/notifications/UnreadBadge"
 import { cn } from "@/lib/utils"
 import { Compass } from "lucide-react"
-import { Link, NavLink, useMatch } from "react-router"
+import { Link, NavLink, useParams } from "react-router"
 
 export function useGuildShortcuts(members: Member[]) {
-  const route = useMatch("/guilds/:guildId/*")
+  const { guildId: routeGuildId } = useParams()
   const savedGuild = useGuildsStore((state) => state.selectedGuild)
-  const guildId = route ? Number(route.params.guildId) : savedGuild
+  const guildId = routeGuildId === undefined ? savedGuild : Number(routeGuildId)
   const selected = members.find((member) => member.guildId === guildId)
 
   return {
@@ -30,6 +31,9 @@ interface Props {
 
 export function GuildShortcut({ member, summary, showName = false, onSelect }: Props) {
   const { guildId } = member
+  const params = useParams()
+  const lastContextId = useGuildsStore(selectLastContext(guildId))
+  const contextId = params.guildId === String(guildId) ? params.contextId : lastContextId
   const setSelectedGuild = useGuildsStore((state) => state.setSelectedGuild)
   const name = member.guildName ?? summary?.guilds.find((guild) => guild.guildId === guildId)?.guildName
   const label = name ?? `Guild #${guildId}`
@@ -45,7 +49,7 @@ export function GuildShortcut({ member, summary, showName = false, onSelect }: P
       )}
     >
       <NavLink
-        to={`/guilds/${guildId}`}
+        to={contextPath(guildId, contextId)}
         title={label}
         onClick={() => {
           setSelectedGuild(guildId)

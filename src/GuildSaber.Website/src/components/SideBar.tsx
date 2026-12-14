@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useSession } from "@/features/auth/hooks/useSession"
+import ContextSelector from "@/features/guilds/components/ContextSelector"
+import ContextSelectorMobile from "@/features/guilds/components/ContextSelector/ContextSelectorMobile"
 import { GuildAvatar } from "@/features/guilds/components/GuildAvatar"
 import GuildsSelector from "@/features/guilds/components/GuildSelector"
 import GuildsSelectorMobile from "@/features/guilds/components/GuildSelector/GuildsSelectorMobile"
@@ -363,6 +365,7 @@ function MobileMenu({ playerId, members, summary, onRefresh }: MobileMenuProps) 
                   <SidebarLink to="/auth" title="Join a guild" icon={Compass} onClick={closeMenu} />
                 )
               )}
+              <ContextSelectorMobile onSelect={closeMenu} />
             </div>
           )}
           {playerId !== undefined && (
@@ -413,6 +416,8 @@ const SideBar = () => {
           ) : (
             playerId !== undefined && <SidebarLink to="/auth" title="Join a guild" icon={Compass} />
           )}
+
+          {isDesktop && <ContextSelector />}
 
           {isDesktop && playerId !== undefined && (
             <DesktopNotifications key={playerId} playerId={playerId} summary={summary} onRefresh={refetch} />

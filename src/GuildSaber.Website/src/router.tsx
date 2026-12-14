@@ -4,6 +4,9 @@ import Auth from "@/pages/Auth"
 import NotFound from "@/pages/NotFound"
 import { createBrowserRouter, Outlet, RouterProvider } from "react-router"
 
+const loadGuildPage = async () => (await import("@/pages/guilds/Index")).default
+const loadMapPage = async () => (await import("@/pages/maps/Index")).default
+
 const router = createBrowserRouter([
   {
     path: "/",
@@ -27,10 +30,10 @@ const router = createBrowserRouter([
           {
             path: "guilds",
             children: [
-              {
-                path: ":guildId",
-                lazy: { Component: async () => (await import("@/pages/guilds/Index")).default },
-              },
+              { path: ":guildId", lazy: { Component: loadGuildPage } },
+              { path: ":guildId/contexts/:contextId", lazy: { Component: loadGuildPage } },
+              { path: ":guildId/maps/:mapId", lazy: { Component: loadMapPage } },
+              { path: ":guildId/contexts/:contextId/maps/:mapId", lazy: { Component: loadMapPage } },
               {
                 path: ":guildId/contexts/:contextId/achievement-graph",
                 lazy: { Component: async () => (await import("@/pages/guilds/AchievementGraph")).default },
@@ -42,10 +45,7 @@ const router = createBrowserRouter([
               },
             ],
           },
-          {
-            path: "maps/:mapId",
-            lazy: { Component: async () => (await import("@/pages/maps/Index")).default },
-          },
+          { path: "maps/:mapId", lazy: { Component: loadMapPage } },
           { path: "*", element: <NotFound /> },
         ],
       },

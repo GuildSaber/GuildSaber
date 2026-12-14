@@ -1,20 +1,22 @@
 import { getRankedMap } from "@/client"
-import { getRankedMapQueryKey } from "@/client/@tanstack/react-query.gen"
+import { getGuildExtendedOptions, getRankedMapQueryKey } from "@/client/@tanstack/react-query.gen"
 import ErrorState from "@/components/ErrorState"
 import { Separator } from "@/components/ui/separator"
 import { useSession } from "@/features/auth/hooks/useSession"
+import { contextPath, defaultContextId } from "@/features/guilds/hooks/useGuildRoute"
 import MapAchievements from "@/features/maps/components/MapAchievements"
 import MapHeader from "@/features/maps/components/MapHeader"
 import MapLeaderboard from "@/features/maps/components/MapLeaderboard"
 import { MapContextProvider } from "@/features/maps/contexts/mapContext"
 import { useQuery } from "@tanstack/react-query"
 import { SearchX } from "lucide-react"
-import { useParams } from "react-router"
+import { Navigate, useLocation, useParams } from "react-router"
 
 const MapsPage = () => {
   const { mapId } = useParams()
   const { data: session, isPending: loadingSession } = useSession()
   const path = { rankedMapId: mapId ?? "" }
+  const { pathname, search } = useLocation()
 
   // The map includes hidden achievements earned by this viewer. Its guild is unknown until it loads.
   const { data: map, isLoading } = useQuery({
@@ -29,6 +31,15 @@ const MapsPage = () => {
     gcTime: 0,
   })
 
+  const { data: guild, isError: guildError } = useQuery({
+    ...getGuildExtendedOptions({ path: { guildId: String(map?.guildId ?? "") } }),
+    enabled: Boolean(map),
+    placeholderData: undefined,
+  })
+
+  const listPath = map && guild && contextPath(map.guildId, map.contextId, defaultContextId(guild.contexts))
+  const canonicalPath = listPath && `${listPath}/maps/${map.id}`
+
   if (!map && !isLoading && !loadingSession) {
     return (
       <ErrorState
@@ -40,13 +51,24 @@ const MapsPage = () => {
     )
   }
 
+  if (canonicalPath && pathname !== canonicalPath) {
+    return <Navigate replace to={`${canonicalPath}${search}`} />
+  }
+
   return (
     <MapContextProvider map={map}>
       <main className="space-y-3">
         <MapHeader />
         <MapAchievements />
         <Separator className="my-6 h-0.5!" />
-        <MapLeaderboard />
+        {guildError ? (
+          <ErrorState
+            title="Could not load leaderboard"
+            description="The guild’s ranking settings could not be loaded."
+          />
+        ) : (
+          <MapLeaderboard guild={guild} />
+        )}
       </main>
     </MapContextProvider>
   )
