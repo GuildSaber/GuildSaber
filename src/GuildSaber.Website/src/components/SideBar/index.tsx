@@ -62,7 +62,7 @@ const SideBar = () => {
         </Link>
 
         {members.length ? (
-          <GuildsSelector members={members} summary={summary} />
+          <GuildsSelector members={members} />
         ) : (
           playerId !== undefined && <SidebarLink to="/auth" title="Join a guild" icon={Compass} />
         )}

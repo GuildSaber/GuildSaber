@@ -1,31 +1,25 @@
-import type { Member, NotificationSummary } from "@/client"
+import type { Member } from "@/client"
 import { contextPath, useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
-import { setupGuilds } from "@/features/guilds/membership"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
-import { unreadInGuild } from "@/features/notifications/utils"
 
-export const useGuildShortcuts = (members: Member[], summary?: NotificationSummary) => {
+export const useGuildShortcuts = (members: Member[]) => {
   const { guildId: routeGuildId, contextId, defaultId } = useGuildRoute()
   const savedGuildId = useGuildsStore((state) => state.selectedGuild)
   const lastContexts = useGuildsStore((state) => state.lastContexts)
 
-  const activeGuildId = routeGuildId ?? savedGuildId
-  const selected = members.find((member) => member.guildId === activeGuildId)
-  const orderedMembers = selected ? [selected, ...members.filter((member) => member !== selected)] : members
-
-  const shortcuts = orderedMembers.map(({ guildId, guildName }) => ({
+  const shortcuts = members.map(({ guildId, guildName }) => ({
     guildId,
-    name: guildName ?? summary?.guilds.find((guild) => guild.guildId === guildId)?.guildName,
+    name: guildName ?? `Guild #${guildId}`,
     to:
       guildId === routeGuildId
         ? contextPath(guildId, contextId, defaultId)
         : contextPath(guildId, lastContexts?.[guildId]),
-    unreadCount: unreadInGuild(summary, guildId),
   }))
 
-  const showSetup = setupGuilds.some(({ id }) => !members.some((member) => member.guildId === id))
+  const activeGuildId = routeGuildId ?? savedGuildId
+  const selected = shortcuts.find((guild) => guild.guildId === activeGuildId)
 
-  return { shortcuts, showSetup }
+  return { shortcuts, selected }
 }
 
 export type GuildShortcutInfo = ReturnType<typeof useGuildShortcuts>["shortcuts"][number]

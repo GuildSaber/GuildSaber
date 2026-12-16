@@ -116,7 +116,7 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
               <SidebarUserLink className="mr-11" onClick={closeMenu} />
 
               {members.length > 0 ? (
-                <GuildsSelectorMobile members={members} summary={summary} onSelect={closeMenu} />
+                <GuildsSelectorMobile members={members} onSelect={closeMenu} />
               ) : (
                 playerId !== undefined && (
                   <SidebarLink to="/auth" title="Join a guild" icon={Compass} onClick={closeMenu} />

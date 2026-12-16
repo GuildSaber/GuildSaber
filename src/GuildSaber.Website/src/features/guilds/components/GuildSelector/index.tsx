@@ -1,6 +1,7 @@
-import type { Member, NotificationSummary } from "@/client"
-import { Button } from "@/components/ui/button"
+import type { Member } from "@/client"
 import { Popover, PopoverTrigger } from "@/components/ui/popover"
+import { Separator } from "@/components/ui/separator"
+import { GuildAvatar } from "@/features/guilds/components/GuildAvatar"
 import GuildShortcut from "@/features/guilds/components/GuildSelector/GuildShortcut"
 import MenuGuildsSelector from "@/features/guilds/components/GuildSelector/MenuGuildsSelector"
 import { useGuildShortcuts } from "@/features/guilds/hooks/useGuildShortcuts"
@@ -14,40 +15,55 @@ const SLOT_GAP = 8
 
 interface Props {
   members: Member[]
-  summary?: NotificationSummary
 }
 
-const GuildsSelector = ({ members, summary }: Props) => {
-  const { shortcuts, showSetup } = useGuildShortcuts(members, summary)
+const GuildsSelector = ({ members }: Props) => {
+  const { shortcuts, selected } = useGuildShortcuts(members)
   const [open, setOpen] = useState(false)
 
   const shortcutsRef = useRef<HTMLDivElement>(null)
   const { width } = useResizeObserver({ ref: shortcutsRef as RefObject<HTMLDivElement>, box: "content-box" })
 
-  const maxSlots = width === undefined ? 2 : Math.max(1, Math.floor((width + SLOT_GAP) / (SLOT_SIZE + SLOT_GAP)))
+  const maxSlots = width === undefined ? 2 : Math.max(0, Math.floor((width + SLOT_GAP) / (SLOT_SIZE + SLOT_GAP)))
   const visibleShortcuts = shortcuts.slice(0, maxSlots)
+  const emptySlots = maxSlots - visibleShortcuts.length
 
   const close = () => setOpen(false)
 
   return (
     <nav
       aria-label="Your guilds"
-      className="bg-background dark:bg-input/30 flex h-13 w-full shrink-0 items-center rounded-lg border shadow-xs"
+      className="bg-background dark:bg-input/30 flex h-12 w-full shrink-0 items-center rounded-lg border shadow-xs"
     >
-      <div ref={shortcutsRef} className="flex h-full min-w-0 flex-1 items-center gap-2 overflow-hidden px-1.5">
-        {visibleShortcuts.map((shortcut, index) => (
-          <GuildShortcut key={shortcut.guildId} shortcut={shortcut} showName={index === 0 && shortcuts.length <= 2} />
+      {shortcuts.length > 2 && selected && (
+        <div className="flex h-full shrink-0 items-center gap-2 p-1">
+          <GuildAvatar guildId={selected.guildId} name={selected.name} className="size-9" />
+          <Separator orientation="vertical" className="bg-input" />
+        </div>
+      )}
+
+      <div ref={shortcutsRef} className="flex h-full min-w-0 flex-1 items-center gap-2 overflow-hidden p-1">
+        {Array.from({ length: emptySlots }, (_, index) => (
+          <div key={index} aria-hidden className="border-input bg-background/40 size-10 shrink-0 rounded-lg border" />
+        ))}
+
+        {visibleShortcuts.map((shortcut) => (
+          <GuildShortcut key={shortcut.guildId} shortcut={shortcut} />
         ))}
       </div>
 
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button type="button" className="group mr-1 ml-auto" variant="ghost" size="icon" aria-label="Your guilds">
-            <ChevronDown className="text-muted-foreground size-5 transition group-data-[state=open]:rotate-180" />
-          </Button>
+          <button
+            type="button"
+            className="group my-1 mr-1 ml-auto flex size-10 shrink-0 items-center justify-center"
+            aria-label="Your guilds"
+          >
+            <ChevronDown className="text-muted-foreground size-6 transition group-data-[state=open]:rotate-180" />
+          </button>
         </PopoverTrigger>
 
-        <MenuGuildsSelector shortcuts={shortcuts} showSetup={showSetup} onSelect={close} />
+        <MenuGuildsSelector shortcuts={shortcuts} onSelect={close} />
       </Popover>
     </nav>
   )
