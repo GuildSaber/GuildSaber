@@ -4,7 +4,7 @@ import { useSession } from "@/features/auth/hooks/useSession"
 import { generateAuthUrl } from "@/features/auth/utils"
 import { Link } from "lucide-react"
 
-export const DiscordLinkUser = () => {
+const DiscordLinkProvider = () => {
   const { data: session } = useSession()
   const discordId = session?.player.playerLinkedAccounts.discordId
 
@@ -17,10 +17,12 @@ export const DiscordLinkUser = () => {
       <div className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-[#5865F2]">
         <Discord className="size-8 fill-white" />
       </div>
+
       <div className="min-w-0 flex-1">
         <h2 className="font-semibold">{discordId ? "Discord linked" : "Discord"}</h2>
         {discordId && <p className="text-muted-foreground font-mono text-xs wrap-anywhere">{discordId}</p>}
       </div>
+
       <Button variant="outline" className="max-lg:h-11" onClick={handleLink}>
         <Link aria-hidden />
         {discordId ? "Relink" : "Link"}
@@ -29,4 +31,4 @@ export const DiscordLinkUser = () => {
   )
 }
 
-export default DiscordLinkUser
+export default DiscordLinkProvider

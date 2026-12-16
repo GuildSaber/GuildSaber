@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { pageAnchor } from "../src/hooks/pageAnchor.ts"
+import { pageAnchor } from "../src/utils/pageAnchor.ts"
 
 test("resizing from ten rows to eight and back keeps the original item on page three", () => {
   const original = pageAnchor(0, 3, 10)

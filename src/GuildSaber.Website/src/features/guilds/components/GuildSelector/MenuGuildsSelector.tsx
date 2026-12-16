@@ -1,19 +1,20 @@
-import type { Member, NotificationSummary } from "@/client"
 import { PopoverContent } from "@/components/ui/popover"
-import { GuildSetupShortcut, GuildShortcut } from "./GuildShortcut"
+import GuildSetupShortcut from "@/features/guilds/components/GuildSelector/GuildSetupShortcut"
+import GuildShortcut from "@/features/guilds/components/GuildSelector/GuildShortcut"
+import type { GuildShortcutInfo } from "@/features/guilds/hooks/useGuildShortcuts"
 
 interface Props {
-  members: Member[]
+  shortcuts: GuildShortcutInfo[]
   showSetup: boolean
-  summary?: NotificationSummary
   onSelect: () => void
 }
 
-const MenuGuildsSelector = ({ members, showSetup, summary, onSelect }: Props) => (
+const MenuGuildsSelector = ({ shortcuts, showSetup, onSelect }: Props) => (
   <PopoverContent sideOffset={10} align="end" className="max-h-80 w-64 overflow-y-auto p-1" aria-label="Your guilds">
-    {members.map((guild) => (
-      <GuildShortcut key={guild.guildId} member={guild} summary={summary} showName onSelect={onSelect} />
+    {shortcuts.map((shortcut) => (
+      <GuildShortcut key={shortcut.guildId} shortcut={shortcut} showName onSelect={onSelect} />
     ))}
+
     {showSetup && <GuildSetupShortcut onSelect={onSelect} />}
   </PopoverContent>
 )

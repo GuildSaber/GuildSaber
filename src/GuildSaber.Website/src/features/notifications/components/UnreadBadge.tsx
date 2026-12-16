@@ -1,7 +1,12 @@
+import { unreadLabel } from "@/features/notifications/utils"
 import { cn } from "@/lib/utils"
-import { unreadLabel } from "./notifications"
 
-export function UnreadBadge({ count, floating = false }: { count: number; floating?: boolean }) {
+interface Props {
+  count: number
+  floating?: boolean
+}
+
+export const UnreadBadge = ({ count, floating = false }: Props) => {
   if (count < 1) {
     return null
   }

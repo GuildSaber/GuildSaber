@@ -1,4 +1,4 @@
-import type { RankedScore } from "@/client"
+import type { Score } from "@/client"
 import { MapScoreStatsBadgeStats } from "@/features/maps/components/MapScoreStats/MapScoreStatsBadgeStats"
 import { MapScoreStatsGraphScore } from "@/features/maps/components/MapScoreStats/MapScoreStatsGraphScore"
 import { MapScoreStatsHandStats } from "@/features/maps/components/MapScoreStats/MapScoreStatsHandStats"
@@ -7,10 +7,10 @@ import { AlertCircle } from "lucide-react"
 
 interface Props {
   statistics: ReturnType<typeof useMapScoreStats>
-  maxCombo: RankedScore["score"]["maxCombo"]
+  maxCombo: Score["maxCombo"]
 }
 
-export default function MapScoreStats({ statistics, maxCombo }: Props) {
+const MapScoreStats = ({ statistics, maxCombo }: Props) => {
   const { data, isLoading, isError } = statistics
 
   if (isLoading) {
@@ -31,7 +31,7 @@ export default function MapScoreStats({ statistics, maxCombo }: Props) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="flex flex-col items-center gap-3">
           <MapScoreStatsHandStats accuracyTracker={data.accuracyTracker} />
-          <MapScoreStatsBadgeStats data={{ winTracker: data.winTracker, hitTracker: data.hitTracker, maxCombo }} />
+          <MapScoreStatsBadgeStats winTracker={data.winTracker} hitTracker={data.hitTracker} maxCombo={maxCombo} />
         </div>
 
         <div className="h-48 min-w-0">
@@ -41,3 +41,5 @@ export default function MapScoreStats({ statistics, maxCombo }: Props) {
     </div>
   )
 }
+
+export default MapScoreStats

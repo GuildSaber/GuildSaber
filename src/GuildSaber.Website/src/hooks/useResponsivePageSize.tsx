@@ -1,4 +1,4 @@
-import { pageAnchor } from "@/hooks/pageAnchor"
+import { pageAnchor } from "@/utils/pageAnchor"
 import { parseAsInteger, useQueryState } from "nuqs"
 import { useEffect, useState } from "react"
 import { useWindowSize } from "usehooks-ts"

@@ -1,0 +1,73 @@
+import type { PlayerNotification } from "@/client"
+import { Button } from "@/components/ui/button"
+import { contextPath } from "@/features/guilds/hooks/useGuildRoute"
+import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
+import NotificationContent from "@/features/notifications/components/NotificationInbox/NotificationContent"
+import { notificationGuidance, notificationTitle } from "@/features/notifications/utils"
+import { cn } from "@/lib/utils"
+import { Mail, MailOpen } from "lucide-react"
+import { Link } from "react-router"
+
+interface Props {
+  item: PlayerNotification
+  isPending: boolean
+  onToggle: () => void
+  onClose: () => void
+}
+
+const NotificationRow = ({ item, isPending, onToggle, onClose }: Props) => {
+  const setSelectedGuild = useGuildsStore((state) => state.setSelectedGuild)
+
+  const guidance = notificationGuidance(item.kind)
+  const action = item.read ? "Mark as unread" : "Mark as read"
+
+  const handleOpenGuild = () => {
+    if (!item.read && !isPending) {
+      onToggle()
+    }
+
+    setSelectedGuild(item.guildId)
+    onClose()
+  }
+
+  return (
+    <li
+      className={cn(
+        "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1 py-3 pr-1 pl-4",
+        !item.read && "bg-primary/5",
+      )}
+    >
+      <Link
+        to={contextPath(item.guildId)}
+        className="group flex min-h-11 items-start gap-1 rounded text-sm focus-visible:ring-2"
+        onClick={handleOpenGuild}
+      >
+        <span className="sr-only">View guild </span>
+        <NotificationContent item={item} />
+      </Link>
+
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="text-muted-foreground -mt-2 max-lg:size-11"
+        title={action}
+        disabled={isPending}
+        aria-label={`${action} · ${item.guildName} · ${notificationTitle(item.kind)}`}
+        onClick={onToggle}
+      >
+        {item.read ? <Mail aria-hidden /> : <MailOpen aria-hidden />}
+      </Button>
+
+      {item.reason && (
+        <p className="text-foreground/80 col-span-2 pr-3 pl-13 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
+          {item.reason}
+        </p>
+      )}
+
+      {guidance && <p className="text-muted-foreground col-span-2 pr-3 pl-13 text-xs leading-relaxed">{guidance}</p>}
+    </li>
+  )
+}
+
+export default NotificationRow

@@ -6,7 +6,7 @@ Use the [website README](README.md) for setup, client generation and checks. The
 
 - Start with the closest feature in [src/features](src/features/). Put route composition in [src/pages](src/pages/). Follow the [router](src/router.tsx) for lazy pages and load heavy views such as charts only when opened.
 - Use `@/` for imports from `src`. Reuse [shared components](src/components/) and [UI primitives](src/components/ui/) for buttons, fields, sheets and dialogs. Use the [theme tokens](src/index.css) for colors.
-- Put page controls in [SidebarPortal](src/components/SideBar.tsx). For a custom mobile bottom bar, use `MobileMenuSlot` to keep the guild menu reachable at the bottom right. See the [achievement editor](src/pages/guilds/AchievementGraph.tsx).
+- Put page controls in [SidebarPortal](src/components/SideBar/SidebarPortal.tsx). For a custom mobile bottom bar, use `MobileMenuSlot` to keep the guild menu reachable at the bottom right. See the [achievement editor](src/pages/guilds/AchievementGraph.tsx).
 - Check the changed flow on desktop and a narrow phone. Verify keyboard focus, touch targets, scrolling and access to the last action with the bottom bar visible.
 
 ## Guilds and contexts
@@ -18,5 +18,5 @@ Use the [website README](README.md) for setup, client generation and checks. The
 ## Requests and caching
 
 - Import generated types and requests from `@/client` and query helpers from `@/client/@tanstack/react-query.gen`. The [configured client](src/lib/client.ts) handles credentials and the required write header. Pass the query signal through custom requests.
-- The [query client](src/lib/queryClient.ts) keeps previous results by default. Include the viewer in keys for personal data. Set `placeholderData: undefined` when switching viewers, guilds or contexts could show the wrong data. For pagination, [GuildMapsList](src/features/guilds/components/GuildMaps/GuildMapsList.tsx) shows how to keep results within the same scope.
-- After writes, invalidate the affected queries. See [GuildMembership](src/features/guilds/components/GuildMembership.tsx) for handling validation errors and refreshing the session after a conflicting change.
+- The [query client](src/lib/queryClient.ts) keeps previous results by default. Include the viewer in keys for personal data. Set `placeholderData: undefined` when switching viewers, guilds or contexts could show the wrong data. For pagination, [useGuildMaps](src/features/guilds/hooks/useGuildMaps.ts) shows how to keep results within the same scope.
+- After writes, invalidate the affected queries. See [useJoinGuild](src/features/guilds/hooks/useJoinGuild.ts) for handling validation errors and refreshing the session after a conflicting change.

@@ -16,7 +16,6 @@ const HomeGuild = () => {
   const hasContextInUrl = guild && contextIdParam !== undefined
   const isDefaultInUrl = hasContextInUrl && contextIdParam === defaultId
   const isStalePreference = hasContextInUrl && !context && contextIdParam === lastContextId
-  const openDefaultContext = () => navigate(`/guilds/${guildId}`)
 
   if (!guild && !isLoading) {
     return (
@@ -34,6 +33,8 @@ const HomeGuild = () => {
   }
 
   if (guild && !context && defaultId !== undefined) {
+    const openDefaultContext = () => navigate(contextPath(guild.guild.id))
+
     return (
       <ErrorState
         icon={SearchX}
@@ -50,7 +51,8 @@ const HomeGuild = () => {
     <main className="space-y-3">
       <GuildHeader />
       <Separator className="my-6 h-0.5!" />
-      {guild && !guild.contexts.length ? (
+
+      {guild?.contexts.length === 0 ? (
         <p className="text-muted-foreground text-sm" role="status">
           No ranking contexts yet.
         </p>

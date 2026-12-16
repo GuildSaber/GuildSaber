@@ -42,16 +42,19 @@ const MapAchievements = () => {
   const map = useMapContext()
   const { data: session } = useSession()
 
+  const membership = session?.members.find((member) => member.guildId === map?.guildId)
+
   const { data: categories } = useQuery({
     ...getCategoriesOptions({ path: { guildId: String(map?.guildId) } }),
     enabled: Boolean(map),
+    placeholderData: undefined,
   })
 
   const { data: progress } = useQuery({
     ...getMemberAchievementsProgressOptions({
       path: { contextId: String(map?.contextId), playerId: String(session?.player.id) },
     }),
-    enabled: Boolean(map?.achievements.length) && isJoined(session?.members.find((m) => m.guildId === map?.guildId)),
+    enabled: Boolean(map?.achievements.length) && isJoined(membership),
     placeholderData: undefined,
     gcTime: 0,
   })

@@ -7,13 +7,15 @@ import { useQuery } from "@tanstack/react-query"
 
 export const useMapLeaderboard = (guild?: GuildExtended) => {
   const map = useMapContext()
-  const [filters] = useMapLeaderboardFilters()
-  const { contextPoints, activePoint } = leaderboardPoints(guild, map?.contextId, filters.point)
+  const [{ point, page, sortBy, order, search }] = useMapLeaderboardFilters()
+  const { contextPoints, activePoint } = leaderboardPoints(guild, map?.contextId, point)
+
   const path = {
-    contextId: String(map?.contextId),
+    contextId: String(map?.contextId ?? ""),
     pointId: String(activePoint?.id ?? ""),
-    rankedMapId: String(map?.id),
+    rankedMapId: map?.id ?? "",
   }
+
   const {
     data: leaderboard,
     isLoading,
@@ -22,18 +24,17 @@ export const useMapLeaderboard = (guild?: GuildExtended) => {
   } = useQuery({
     ...getContextPointRankedMapLeaderboardOptions({
       path,
-      query: {
-        page: filters.page,
-        sortBy: filters.sortBy,
-        order: filters.order,
-        search: filters.search,
-      },
+      query: { page, sortBy, order, search },
     }),
     enabled: Boolean(map && activePoint),
     placeholderData: (scores, previous) => {
       const previousPath = previous?.queryKey[0].path
 
-      if (previousPath?.rankedMapId === path.rankedMapId && previousPath.pointId === path.pointId) {
+      if (
+        previousPath?.contextId === path.contextId &&
+        previousPath.rankedMapId === path.rankedMapId &&
+        previousPath.pointId === path.pointId
+      ) {
         return scores
       }
     },

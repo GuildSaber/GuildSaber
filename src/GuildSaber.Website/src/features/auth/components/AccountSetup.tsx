@@ -1,13 +1,13 @@
 import { Separator } from "@/components/ui/separator"
 import SetupGuilds from "@/features/auth/components/SetupGuilds"
-import DiscordLinkUser from "@/features/auth/components/providers/DiscordLinkProvider"
+import DiscordLinkProvider from "@/features/auth/components/providers/DiscordLinkProvider"
 
-const AuthSetupStepper = () => (
+const AccountSetup = () => (
   <div className="flex flex-col gap-4 sm:gap-6">
     <SetupGuilds />
     <Separator />
-    <DiscordLinkUser />
+    <DiscordLinkProvider />
   </div>
 )
 
-export default AuthSetupStepper
+export default AccountSetup

@@ -7,7 +7,11 @@ import { MapLeaderboardSkeleton } from "@/features/maps/components/MapLeaderboar
 import { useMapLeaderboard } from "@/features/maps/hooks/useMapLeaderboard"
 import { AlertCircle, Logs } from "lucide-react"
 
-const MapLeaderboard = ({ guild }: { guild?: GuildExtended }) => {
+interface Props {
+  guild?: GuildExtended
+}
+
+const MapLeaderboard = ({ guild }: Props) => {
   const { contextPoints, activePoint, leaderboard, isLoading, isFetching, isError } = useMapLeaderboard(guild)
 
   const hasScores = Boolean(leaderboard?.data?.length)

@@ -1,4 +1,4 @@
-import type { HitTracker, WinTracker } from "@/client"
+import type { HitTracker, Score, WinTracker } from "@/client"
 import { Badge } from "@/components/Badge"
 import { cn } from "@/lib/utils"
 import { formatTime } from "@/utils/time"
@@ -8,15 +8,12 @@ const RED = "text-red-600 dark:text-red-400"
 const BLUE = "text-blue-600 dark:text-blue-400"
 
 interface Props {
-  data: {
-    winTracker: WinTracker
-    hitTracker: HitTracker
-    maxCombo: number | string | null
-  }
+  winTracker: WinTracker
+  hitTracker: HitTracker
+  maxCombo: Score["maxCombo"]
 }
 
-export const MapScoreStatsBadgeStats = ({ data }: Props) => {
-  const { winTracker, hitTracker, maxCombo } = data
+export const MapScoreStatsBadgeStats = ({ winTracker, hitTracker, maxCombo }: Props) => {
   const { pauseStatistics = null, jumpDistance = null } = winTracker
   const { max115Streak = null } = hitTracker
 
@@ -57,12 +54,17 @@ export const MapScoreStatsBadgeStats = ({ data }: Props) => {
 
       <StatPill stat={{ label: "Bomb hit", value: totals.bombs }} />
       <StatPill stat={{ label: "Max combo", value: maxCombo ?? "–" }} />
+
       {max115Streak !== null && <StatPill stat={{ label: "115 streak", value: max115Streak }} />}
+
       {pauseStatistics !== null && <StatPill stat={{ label: "Pauses", value: pauseStatistics.pauseCount }} />}
+
       {pauseStatistics !== null && Number(pauseStatistics.pauseCount) > 0 && (
         <StatPill stat={{ label: "Pause time", value: formatTime(Number(pauseStatistics.totalPauseDuration)) }} />
       )}
+
       <StatPill stat={{ label: "Accuracy", value: `${totals.accuracy.toFixed(2)}%` }} />
+
       {jumpDistance !== null && <StatPill stat={{ label: "JD", value: Number(jumpDistance).toFixed(2) }} />}
     </div>
   )
