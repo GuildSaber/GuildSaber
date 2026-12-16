@@ -38,7 +38,7 @@ const MobileMenuTrigger = ({ members, count }: TriggerProps) => {
         size="icon-lg"
         aria-label={count ? `Open menu, ${unreadLabel(count)}` : "Open menu"}
         className={cn(
-          "bg-background dark:bg-background size-11 rounded-lg p-1",
+          "bg-background hover:bg-background dark:bg-background dark:hover:bg-background size-11 rounded-lg p-1",
           slot ? "relative" : "fixed right-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-40 md:bottom-3",
         )}
       >
