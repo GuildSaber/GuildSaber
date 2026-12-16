@@ -16,7 +16,11 @@ const AccountHeader = ({ player }: Props) => {
   return (
     <CardHeader className="flex items-center justify-between border-b max-sm:px-4">
       <div className="flex items-center gap-3">
-        <img src={playerInfo.avatarUrl} alt={playerInfo.username} className="size-12 rounded-full" />
+        <img
+          src={playerInfo.avatarUrl}
+          alt={playerInfo.username}
+          className="size-12 shrink-0 rounded-lg object-cover"
+        />
 
         <div>
           <div className="flex items-center gap-2">
