@@ -1,5 +1,5 @@
 import MobileMenu from "@/components/SideBar/MobileMenu"
-import { SidebarFooter, SidebarLink, SidebarUserLink } from "@/components/SideBar/SidebarLinks"
+import { SidebarFooter, SidebarJoinLink, SidebarModLink, SidebarUserLink } from "@/components/SideBar/SidebarLinks"
 import {
   SidebarPortalContext,
   MobileMenuSlot,
@@ -16,7 +16,6 @@ import { isJoined } from "@/features/guilds/membership"
 import DesktopNotifications from "@/features/notifications/components/DesktopNotifications"
 import { useNotificationSummary } from "@/features/notifications/hooks/useNotificationSummary"
 import { cn } from "@/lib/utils"
-import { Compass } from "lucide-react"
 import { useContext } from "react"
 import { Link, useLocation } from "react-router"
 import { useMediaQuery } from "usehooks-ts"
@@ -53,27 +52,29 @@ const SideBar = () => {
 
   return (
     <div className="sticky top-0 hidden h-svh w-84 shrink-0 flex-col gap-3 p-3 lg:flex">
-      <div className={cn("flex flex-col gap-1 overflow-y-auto p-3", hasContent ? "max-h-2/5 shrink-0" : "flex-1")}>
-        <Link to="/" className="mb-2">
+      <div className={cn("flex flex-col gap-4 overflow-y-auto p-3", hasContent ? "max-h-[55%] shrink-0" : "flex-1")}>
+        <Link to="/">
           <div className="flex items-center gap-3">
             <img src="/gsLogo.svg" alt="GuildSaber" className="h-8 w-8" />
             <h1 className="text-foreground hidden text-xl font-bold md:block">GuildSaber</h1>
           </div>
         </Link>
 
-        {members.length ? (
-          <GuildsSelector members={members} />
-        ) : (
-          playerId !== undefined && <SidebarLink to="/auth" title="Join a guild" icon={Compass} />
-        )}
+        <div className="flex shrink-0 flex-col gap-1 empty:hidden">
+          {members.length ? <GuildsSelector members={members} /> : playerId !== undefined && <SidebarJoinLink />}
 
-        <ContextSelector />
+          <ContextSelector />
+        </div>
 
-        {playerId !== undefined && (
-          <DesktopNotifications key={playerId} playerId={playerId} summary={summary} onRefresh={refetch} />
-        )}
+        <div className="flex shrink-0 flex-col gap-1">
+          <SidebarModLink />
 
-        <SidebarUserLink className="mt-auto" />
+          {playerId !== undefined && (
+            <DesktopNotifications key={playerId} playerId={playerId} summary={summary} onRefresh={refetch} />
+          )}
+        </div>
+
+        <SidebarUserLink />
 
         <SidebarFooter />
       </div>

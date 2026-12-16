@@ -1,5 +1,5 @@
 import type { GuildId, Member, NotificationSummary, PlayerId } from "@/client"
-import { SidebarFooter, SidebarLink, SidebarUserLink } from "@/components/SideBar/SidebarLinks"
+import { SidebarFooter, SidebarJoinLink, SidebarModLink, SidebarUserLink } from "@/components/SideBar/SidebarLinks"
 import { SidebarPortalContext } from "@/components/SideBar/SidebarPortal"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -13,7 +13,6 @@ import NotificationPreview from "@/features/notifications/components/Notificatio
 import { UnreadBadge } from "@/features/notifications/components/UnreadBadge"
 import { unreadInGuild, unreadLabel } from "@/features/notifications/utils"
 import { cn } from "@/lib/utils"
-import { Compass } from "lucide-react"
 import { useContext, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useMatch } from "react-router"
@@ -112,18 +111,20 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
           />
         ) : (
           <div className="min-h-0 overflow-y-auto overscroll-contain">
-            <div className="flex flex-col gap-1 p-3">
-              <SidebarUserLink className="mr-11" onClick={closeMenu} />
+            <div className="flex flex-col gap-4 p-3">
+              <SidebarUserLink onClick={closeMenu} />
 
-              {members.length > 0 ? (
-                <GuildsSelectorMobile members={members} onSelect={closeMenu} />
-              ) : (
-                playerId !== undefined && (
-                  <SidebarLink to="/auth" title="Join a guild" icon={Compass} onClick={closeMenu} />
-                )
-              )}
+              <div className="flex flex-col gap-1 empty:hidden">
+                {members.length > 0 ? (
+                  <GuildsSelectorMobile members={members} onSelect={closeMenu} />
+                ) : (
+                  playerId !== undefined && <SidebarJoinLink onClick={closeMenu} />
+                )}
 
-              <ContextSelectorMobile onSelect={closeMenu} />
+                <ContextSelectorMobile onSelect={closeMenu} />
+              </div>
+
+              <SidebarModLink onClick={closeMenu} />
             </div>
 
             {playerId !== undefined && (

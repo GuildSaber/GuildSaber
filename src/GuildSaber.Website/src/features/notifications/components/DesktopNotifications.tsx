@@ -1,10 +1,8 @@
 import type { NotificationSummary, PlayerId } from "@/client"
-import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import NotificationButton from "@/features/notifications/components/NotificationButton"
 import NotificationInbox from "@/features/notifications/components/NotificationInbox"
-import { UnreadBadge } from "@/features/notifications/components/UnreadBadge"
 import { unreadInGuild } from "@/features/notifications/utils"
-import { Bell } from "lucide-react"
 import { useState } from "react"
 
 interface Props {
@@ -27,15 +25,7 @@ const DesktopNotifications = ({ playerId, summary, onRefresh }: Props) => {
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-10 w-full justify-start gap-3 px-1 text-base font-normal has-[>svg]:px-1"
-        >
-          <Bell className="size-5" aria-hidden />
-          <span className="mr-auto">Notifications</span>
-          <UnreadBadge count={unreadInGuild(summary)} />
-        </Button>
+        <NotificationButton count={unreadInGuild(summary)} />
       </PopoverTrigger>
 
       <PopoverContent
