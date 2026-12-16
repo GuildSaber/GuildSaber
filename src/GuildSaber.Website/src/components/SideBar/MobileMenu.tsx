@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 import { useContext, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useMatch } from "react-router"
+import "./mobileMenu.css"
 
 interface TriggerProps {
   members: Member[]
@@ -38,7 +39,7 @@ const MobileMenuTrigger = ({ members, count }: TriggerProps) => {
         size="icon-lg"
         aria-label={count ? `Open menu, ${unreadLabel(count)}` : "Open menu"}
         className={cn(
-          "bg-background hover:bg-background dark:bg-background dark:hover:bg-background size-11 rounded-lg p-1",
+          "bg-background hover:bg-background dark:bg-background dark:hover:bg-background size-11 rounded-lg p-1 aria-expanded:opacity-0 motion-reduce:transition-none",
           slot ? "relative" : "fixed right-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-40 md:bottom-3",
         )}
       >
@@ -97,7 +98,11 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
       <SheetContent
         side="bottom"
         aria-describedby={undefined}
-        className="inset-x-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-2.5rem)] gap-0 overflow-hidden rounded-2xl rounded-br-md border outline-hidden motion-reduce:animate-none md:bottom-[max(0.75rem,env(safe-area-inset-bottom))] [&>button:last-child]:top-2 [&>button:last-child]:right-2 [&>button:last-child]:grid [&>button:last-child]:size-11 [&>button:last-child]:place-items-center"
+        className={cn(
+          "mobile-menu inset-x-auto right-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] md:bottom-[max(0.75rem,env(safe-area-inset-bottom))]",
+          "grid grid-rows-[1fr] items-start gap-0 overflow-clip rounded-2xl rounded-br-md border outline-hidden",
+          "[&>button:last-child]:top-2 [&>button:last-child]:right-2 [&>button:last-child]:col-span-full [&>button:last-child]:grid [&>button:last-child]:size-11 [&>button:last-child]:place-items-center",
+        )}
       >
         <SheetTitle ref={heading} tabIndex={-1} className="sr-only">
           {view === "notifications" ? "Notifications" : "GuildSaber menu"}
@@ -111,30 +116,34 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
             onBack={() => changeView("menu")}
           />
         ) : (
-          <div className="min-h-0 overflow-y-auto overscroll-contain">
-            <div className="flex flex-col gap-4 p-3">
+          <div className="flex max-h-[calc(100dvh-2.5rem)] min-h-0 flex-col">
+            <div className="flex shrink-0 flex-col px-3 pt-3 pb-4">
               <SidebarUserLink onClick={closeMenu} />
-
-              <div className="flex flex-col gap-1 empty:hidden">
-                {members.length > 0 ? (
-                  <GuildsSelectorMobile members={members} onSelect={closeMenu} />
-                ) : (
-                  playerId !== undefined && <SidebarJoinLink onClick={closeMenu} />
-                )}
-
-                <ContextSelectorMobile onSelect={closeMenu} />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <SidebarModLink onClick={closeMenu} />
-
-                {playerId !== undefined && (
-                  <NotificationButton count={count} onClick={() => changeView("notifications")} />
-                )}
-              </div>
             </div>
 
-            <SidebarFooter onClick={closeMenu} />
+            <div className="min-h-0 overflow-y-auto overscroll-contain">
+              <div className="flex flex-col gap-4 px-3 pb-3">
+                <div className="flex flex-col gap-1 empty:hidden">
+                  {members.length > 0 ? (
+                    <GuildsSelectorMobile members={members} onSelect={closeMenu} />
+                  ) : (
+                    playerId !== undefined && <SidebarJoinLink onClick={closeMenu} />
+                  )}
+
+                  <ContextSelectorMobile onSelect={closeMenu} />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <SidebarModLink onClick={closeMenu} />
+
+                  {playerId !== undefined && (
+                    <NotificationButton count={count} onClick={() => changeView("notifications")} />
+                  )}
+                </div>
+              </div>
+
+              <SidebarFooter onClick={closeMenu} />
+            </div>
           </div>
         )}
       </SheetContent>

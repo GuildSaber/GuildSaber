@@ -1,0 +1,37 @@
+.mobile-menu {
+  --menu-width: calc(100vw - 2rem);
+
+  /* Keep the content at its final width inside the two 1px borders as the panel expands. */
+  width: var(--menu-width);
+  grid-template-columns: calc(var(--menu-width) - 2px);
+  animation: mobile-menu-open 300ms ease-in-out both;
+}
+
+/* Radix waits for a distinct exit animation before unmounting the sheet. */
+.mobile-menu[data-state="closed"] {
+  animation-name: mobile-menu-close;
+}
+
+@keyframes mobile-menu-open {
+  from {
+    width: 2.75rem;
+    grid-template-rows: 0fr;
+    border-radius: var(--radius-lg);
+    opacity: 0;
+  }
+}
+
+@keyframes mobile-menu-close {
+  to {
+    width: 2.75rem;
+    grid-template-rows: 0fr;
+    border-radius: var(--radius-lg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-menu[data-state] {
+    animation: none;
+  }
+}
