@@ -25,10 +25,9 @@ const NotificationIcon = ({ kind }: { kind: NotificationKind }) => {
 
 interface Props {
   item: PlayerNotification
-  preview?: boolean
 }
 
-const NotificationContent = ({ item, preview = false }: Props) => {
+const NotificationContent = ({ item }: Props) => {
   const date = new Date(item.createdAt).toLocaleString()
 
   return (
@@ -41,13 +40,10 @@ const NotificationContent = ({ item, preview = false }: Props) => {
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2 text-xs">
           <span className="flex min-w-0 items-center gap-0.5">
-            <span
-              className={preview ? "truncate" : "wrap-anywhere underline-offset-2 group-hover:underline"}
-              title={item.guildName}
-            >
+            <span className="wrap-anywhere underline-offset-2 group-hover:underline" title={item.guildName}>
               {item.guildName}
             </span>
-            {!preview && <ArrowUpRight aria-hidden className="size-3.5 shrink-0" />}
+            <ArrowUpRight aria-hidden className="size-3.5 shrink-0" />
           </span>
 
           <time

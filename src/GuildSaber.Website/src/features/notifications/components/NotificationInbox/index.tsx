@@ -14,13 +14,12 @@ import { useState } from "react"
 interface Props {
   playerId: PlayerId
   summary?: NotificationSummary
-  initialGuildId?: GuildId
   onClose: () => void
   onBack?: () => void
 }
 
-const NotificationInbox = ({ playerId, summary, initialGuildId, onClose, onBack }: Props) => {
-  const [guildId, setGuildId] = useState(initialGuildId)
+const NotificationInbox = ({ playerId, summary, onClose, onBack }: Props) => {
+  const [guildId, setGuildId] = useState<GuildId>()
   const [unreadOnly, setUnreadOnly] = useState(false)
 
   const { feed, refresh } = useNotifications(playerId, { guildId, unreadOnly, pageSize: 20 })

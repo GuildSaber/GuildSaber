@@ -56,20 +56,20 @@ test("moderation notifications explain when players can return to the guild", ()
 
 test("refreshing the inbox covers every filter and the summary for the current player only", async () => {
   const client = new QueryClient()
-  const preview = [...notificationFeedKey(7), { pageSize: 2 }]
-  const unread = [...notificationFeedKey(7), { guildId: 1, unreadOnly: true }]
-  const otherPlayer = [...notificationFeedKey(8), { pageSize: 2 }]
+  const all = [...notificationFeedKey(7), { unreadOnly: false, pageSize: 20 }]
+  const unread = [...notificationFeedKey(7), { guildId: 1, unreadOnly: true, pageSize: 20 }]
+  const otherPlayer = [...notificationFeedKey(8), { unreadOnly: false, pageSize: 20 }]
 
   try {
     client.setQueryData(notificationSummaryKey(7), summary)
-    client.setQueryData(preview, [])
+    client.setQueryData(all, [])
     client.setQueryData(unread, [])
     client.setQueryData(otherPlayer, [])
 
     await client.invalidateQueries({ queryKey: notificationsKey(7) })
 
     assert.equal(client.getQueryState(notificationSummaryKey(7))?.isInvalidated, true)
-    assert.equal(client.getQueryState(preview)?.isInvalidated, true)
+    assert.equal(client.getQueryState(all)?.isInvalidated, true)
     assert.equal(client.getQueryState(unread)?.isInvalidated, true)
     assert.equal(client.getQueryState(otherPlayer)?.isInvalidated, false)
   } finally {

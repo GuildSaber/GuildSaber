@@ -1,15 +1,14 @@
-import type { GuildId, Member, NotificationSummary, PlayerId } from "@/client"
+import type { Member, NotificationSummary, PlayerId } from "@/client"
 import { SidebarFooter, SidebarJoinLink, SidebarModLink, SidebarUserLink } from "@/components/SideBar/SidebarLinks"
 import { SidebarPortalContext } from "@/components/SideBar/SidebarPortal"
 import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import ContextSelectorMobile from "@/features/guilds/components/ContextSelector/ContextSelectorMobile"
 import { GuildAvatar } from "@/features/guilds/components/GuildAvatar"
 import GuildsSelectorMobile from "@/features/guilds/components/GuildSelector/GuildsSelectorMobile"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
+import NotificationButton from "@/features/notifications/components/NotificationButton"
 import NotificationInbox from "@/features/notifications/components/NotificationInbox"
-import NotificationPreview from "@/features/notifications/components/NotificationInbox/NotificationPreview"
 import { UnreadBadge } from "@/features/notifications/components/UnreadBadge"
 import { unreadInGuild, unreadLabel } from "@/features/notifications/utils"
 import { cn } from "@/lib/utils"
@@ -57,6 +56,8 @@ const MobileMenuTrigger = ({ members, count }: TriggerProps) => {
   return slot ? createPortal(trigger, slot) : trigger
 }
 
+type MenuView = "menu" | "notifications"
+
 interface Props {
   playerId?: PlayerId
   members: Member[]
@@ -66,8 +67,9 @@ interface Props {
 
 const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
   const [open, setOpen] = useState(false)
-  const [inbox, setInbox] = useState<{ guildId?: GuildId } | null>(null)
+  const [view, setView] = useState<MenuView>("menu")
   const heading = useRef<HTMLHeadingElement>(null)
+  const count = unreadInGuild(summary)
 
   const closeMenu = () => setOpen(false)
 
@@ -75,7 +77,7 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
     setOpen(value)
 
     if (value) {
-      setInbox(null)
+      setView("menu")
 
       if (playerId !== undefined) {
         onRefresh()
@@ -83,14 +85,14 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
     }
   }
 
-  const viewInbox = (scope: { guildId?: GuildId } | null) => {
-    setInbox(scope)
+  const changeView = (next: MenuView) => {
+    setView(next)
     requestAnimationFrame(() => heading.current?.focus())
   }
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
-      <MobileMenuTrigger members={members} count={unreadInGuild(summary)} />
+      <MobileMenuTrigger members={members} count={count} />
 
       <SheetContent
         side="bottom"
@@ -98,16 +100,15 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
         className="inset-x-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-2.5rem)] gap-0 overflow-hidden rounded-2xl rounded-br-md border outline-hidden motion-reduce:animate-none md:bottom-[max(0.75rem,env(safe-area-inset-bottom))] [&>button:last-child]:top-2 [&>button:last-child]:right-2 [&>button:last-child]:grid [&>button:last-child]:size-11 [&>button:last-child]:place-items-center"
       >
         <SheetTitle ref={heading} tabIndex={-1} className="sr-only">
-          {inbox ? "Notifications" : "GuildSaber menu"}
+          {view === "notifications" ? "Notifications" : "GuildSaber menu"}
         </SheetTitle>
 
-        {inbox && playerId !== undefined ? (
+        {view === "notifications" && playerId !== undefined ? (
           <NotificationInbox
             playerId={playerId}
             summary={summary}
-            initialGuildId={inbox.guildId}
             onClose={closeMenu}
-            onBack={() => viewInbox(null)}
+            onBack={() => changeView("menu")}
           />
         ) : (
           <div className="min-h-0 overflow-y-auto overscroll-contain">
@@ -124,20 +125,14 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
                 <ContextSelectorMobile onSelect={closeMenu} />
               </div>
 
-              <SidebarModLink onClick={closeMenu} />
+              <div className="flex flex-col gap-1">
+                <SidebarModLink onClick={closeMenu} />
+
+                {playerId !== undefined && (
+                  <NotificationButton count={count} onClick={() => changeView("notifications")} />
+                )}
+              </div>
             </div>
-
-            {playerId !== undefined && (
-              <>
-                <Separator />
-
-                <NotificationPreview
-                  playerId={playerId}
-                  summary={summary}
-                  onExpand={(guildId) => viewInbox({ guildId })}
-                />
-              </>
-            )}
 
             <SidebarFooter onClick={closeMenu} />
           </div>
