@@ -25,7 +25,10 @@ const DesktopNotifications = ({ playerId, summary, onRefresh }: Props) => {
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
-        <NotificationButton count={unreadInGuild(summary)} />
+        <NotificationButton
+          count={unreadInGuild(summary)}
+          className="aria-expanded:bg-accent aria-expanded:text-accent-foreground dark:aria-expanded:hover:bg-accent"
+        />
       </PopoverTrigger>
 
       <PopoverContent
