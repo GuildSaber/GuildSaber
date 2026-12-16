@@ -84,7 +84,7 @@ const SetupGuild = ({ id, name }: SetupGuildProps) => {
       </Link>
 
       <div className="pl-12 @min-[15rem]:max-w-28 @min-[15rem]:pl-0 @min-[20rem]:max-w-36">
-        <GuildMembership guild={guild} />
+        <GuildMembership guild={guild} variant="profile" />
       </div>
     </div>
   )

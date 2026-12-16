@@ -1,4 +1,4 @@
-import type { Member } from "@/client"
+import type { DepartGuild, Guild } from "@/client"
 import { departGuildAtMeMutation, getPlayerExtendedAtMeQueryKey } from "@/client/@tanstack/react-query.gen"
 import {
   AlertDialog,
@@ -11,23 +11,25 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { departureRequest } from "@/features/guilds/membership"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { LoaderCircle } from "lucide-react"
+import { DoorOpen, LoaderCircle } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
 interface Props {
-  member: Member
-  guildName: string
+  guild: Guild
+  body: DepartGuild
+  destructive: boolean
 }
 
-const GuildDeparture = ({ member, guildName }: Props) => {
+const GuildDeparture = ({ guild, body, destructive }: Props) => {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
 
-  const body = departureRequest(member)
-  const withdraw = body?.type === "Withdraw"
+  const guildName = guild.info.name
+  const withdraw = body.type === "Withdraw"
+  const action = withdraw ? "Withdraw" : "Leave"
+  const label = withdraw ? `Withdraw application to ${guildName}` : `Leave ${guildName}`
   const title = withdraw ? `Withdraw your application to ${guildName}?` : `Leave ${guildName}?`
 
   const { mutate, isPending } = useMutation({
@@ -54,12 +56,8 @@ const GuildDeparture = ({ member, guildName }: Props) => {
     },
   })
 
-  if (!body) {
-    return null
-  }
-
   const handleConfirm = () => {
-    mutate({ path: { guildId: String(member.guildId) }, body })
+    mutate({ path: { guildId: String(guild.id) }, body })
   }
 
   const handleEscape = (event: KeyboardEvent) => {
@@ -73,12 +71,17 @@ const GuildDeparture = ({ member, guildName }: Props) => {
       <AlertDialogTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
-          className="text-muted-foreground hover:text-destructive min-w-11 px-2 max-lg:h-11 @max-[20rem]:px-1 @max-[20rem]:text-xs"
+          size={destructive ? "default" : "sm"}
+          className={
+            destructive
+              ? "hover:bg-destructive/10 focus-visible:ring-destructive/40 dark:hover:bg-destructive/15 min-w-20 gap-1.5 text-red-700 hover:text-red-700 max-lg:h-11 dark:text-red-400 dark:hover:text-red-400"
+              : "text-muted-foreground hover:text-destructive min-w-11 px-2 max-lg:h-11 @max-[20rem]:px-1 @max-[20rem]:text-xs"
+          }
           disabled={isPending}
-          aria-label={withdraw ? `Withdraw application to ${guildName}` : `Leave ${guildName}`}
+          aria-label={label}
         >
-          {withdraw ? "Withdraw" : "Leave"}
+          {destructive && <DoorOpen className="size-5" aria-hidden />}
+          {action}
         </Button>
       </AlertDialogTrigger>
 

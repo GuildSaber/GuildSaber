@@ -4,15 +4,16 @@ import { useSession } from "@/features/auth/hooks/useSession"
 import GuildApplication from "@/features/guilds/components/GuildMembership/GuildApplication"
 import GuildDeparture from "@/features/guilds/components/GuildMembership/GuildDeparture"
 import { useJoinGuild } from "@/features/guilds/hooks/useJoinGuild"
-import { isJoined } from "@/features/guilds/membership"
+import { departureRequest, isJoined } from "@/features/guilds/membership"
 import { Check, Clock3, LoaderCircle } from "lucide-react"
 import { Link } from "react-router"
 
 interface Props {
   guild: Guild
+  variant?: "guild" | "profile"
 }
 
-const GuildMembership = ({ guild }: Props) => {
+const GuildMembership = ({ guild, variant = "guild" }: Props) => {
   const { data: session, isPending } = useSession()
   const { requireSubmission } = guild.requirements
 
@@ -29,32 +30,40 @@ const GuildMembership = ({ guild }: Props) => {
   }
 
   const member = session.members.find((candidate) => candidate.guildId === guild.id)
+  const joined = isJoined(member)
 
-  if (member && (isJoined(member) || member.joinState === "Requested")) {
+  if (member && (joined || member.joinState === "Requested")) {
+    const departure = departureRequest(member)
+    const showJoined = joined && (variant === "guild" || !departure)
+
     return (
       <div className="flex flex-wrap items-center gap-x-1 @min-[15rem]:justify-end">
-        <span
-          className="flex items-center gap-1.5 text-sm @max-[20rem]:text-xs @max-[32rem]:[&_svg]:hidden"
-          role="status"
-        >
-          {member.joinState === "Requested" ? (
-            <>
-              <Clock3 className="size-4 shrink-0" aria-hidden />
-              <span className="@max-[32rem]:sr-only">Application pending</span>
-              <span className="hidden @max-[32rem]:inline" aria-hidden>
-                Pending
-              </span>
-            </>
-          ) : (
-            <>
-              <Check className="size-4 text-emerald-700 dark:text-emerald-400" aria-hidden />
-              Joined
-            </>
-          )}
-        </span>
+        {member.joinState === "Requested" && (
+          <span className="flex items-center gap-1.5 text-sm @max-[20rem]:text-xs" role="status">
+            <Clock3 className="size-4 shrink-0 @max-[32rem]:hidden" aria-hidden />
+            <span className="@max-[32rem]:sr-only">Application pending</span>
+            <span className="hidden @max-[32rem]:inline" aria-hidden>
+              Pending
+            </span>
+          </span>
+        )}
+
+        {showJoined && (
+          <span className="flex items-center gap-1.5 text-sm" role="status">
+            <Check className="size-4 text-emerald-700 dark:text-emerald-400" aria-hidden />
+            <span className={variant === "profile" ? "sr-only" : undefined}>Joined</span>
+          </span>
+        )}
 
         {/* A review in another tab must close the confirmation so a withdrawal cannot become a leave. */}
-        <GuildDeparture key={member.editedAt} member={member} guildName={guild.info.name} />
+        {departure && (
+          <GuildDeparture
+            key={member.editedAt}
+            guild={guild}
+            body={departure}
+            destructive={variant === "profile" && departure.type === "Leave"}
+          />
+        )}
       </div>
     )
   }
