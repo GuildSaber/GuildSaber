@@ -52,6 +52,8 @@ const SideBar = () => {
 
   return (
     <div className="sticky top-0 hidden h-svh w-84 shrink-0 flex-col gap-3 p-3 lg:flex">
+      <Separator orientation="vertical" className="absolute inset-y-3 right-0 data-[orientation=vertical]:h-auto" />
+
       <div className={cn("flex flex-col gap-4 overflow-y-auto p-3", hasContent ? "max-h-[55%] shrink-0" : "flex-1")}>
         <Link to="/">
           <div className="flex items-center gap-3">
