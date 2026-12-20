@@ -64,9 +64,6 @@ export default defineConfig(({ command, mode }) => {
       host: "0.0.0.0",
       proxy: {
         "^/api(?:/|$)": { target, rewrite: (url) => url.slice(4) },
-        "^/(signin-beatleader|signin-discord|auth/callback)(?:[/?]|$)": {
-          target,
-        },
       },
     },
     preview: {

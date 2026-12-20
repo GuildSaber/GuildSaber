@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 import type { Guild } from "@/client"
 import {
@@ -8,13 +9,14 @@ import {
 
 interface Options {
   onSuccess?: () => void
-  onConflict?: () => void
+  onDismiss?: () => void
 }
 
 export const useJoinGuild = (
   guild: Guild,
-  { onSuccess, onConflict }: Options = {},
+  { onSuccess, onDismiss }: Options = {},
 ) => {
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const refreshSession = () =>
     queryClient.invalidateQueries({ queryKey: getPlayerExtendedAtMeQueryKey() })
@@ -23,6 +25,7 @@ export const useJoinGuild = (
     // Let the generated client read validation and conflict bodies before Ky consumes them.
     ...joinGuildAtMeMutation({ kyOptions: { throwHttpErrors: false } }),
     onSuccess: (member) => {
+      onDismiss?.()
       onSuccess?.()
 
       const requested = member.joinState === "Requested"
@@ -44,19 +47,31 @@ export const useJoinGuild = (
       }
 
       if ("joinState" in error) {
-        onConflict?.()
+        onDismiss?.()
         void refreshSession()
         toast.info("Your membership status changed. Check the latest status.")
 
         return
       }
 
-      const validation =
-        "errors" in error
-          ? Object.values(error.errors ?? {})
-              .flat()
-              .join(" ")
-          : undefined
+      const errors = "errors" in error ? error.errors : undefined
+
+      if (errors?.beatLeaderId) {
+        onDismiss?.()
+        toast.error(errors.beatLeaderId.join(" "), {
+          action: {
+            label: "Accounts",
+            onClick: () =>
+              void navigate({ to: "/auth", hash: "linked-accounts" }),
+          },
+        })
+
+        return
+      }
+
+      const validation = Object.values(errors ?? {})
+        .flat()
+        .join(" ")
 
       toast.error(validation || error.detail || fallback)
     },

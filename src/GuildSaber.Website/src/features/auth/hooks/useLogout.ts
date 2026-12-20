@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { logout, type PlayerId } from "@/client"
 import { getPlayerExtendedAtMeQueryKey } from "@/client/@tanstack/react-query.gen"
@@ -7,6 +8,7 @@ import { notificationsKey } from "@/features/notifications/utils/queries"
 
 export const useLogout = (playerId: PlayerId) => {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const clearGuildsStore = useGuildsStore((state) => state.clear)
 
   return useMutation({
@@ -24,6 +26,7 @@ export const useLogout = (playerId: PlayerId) => {
       queryClient.setQueryData(queryKey, null)
       queryClient.removeQueries({ queryKey: notificationsKey(playerId) })
       clearGuildsStore()
+      await navigate({ to: "/auth", replace: true })
     },
     onError: () =>
       toast.error("You may still be signed in. Try logging out again."),

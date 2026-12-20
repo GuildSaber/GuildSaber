@@ -6,23 +6,19 @@ export const setupGuilds = [
   { id: 2, name: "BSCC" },
 ]
 
-type Membership = Pick<Member, "joinState" | "permissions">
-
 export const hasPermission = (
-  member: Membership | undefined,
+  member: Pick<Member, "permissions"> | undefined,
   ...permissions: string[]
 ) =>
   member?.permissions
     .split(",")
     .some((role) => permissions.includes(role.trim())) ?? false
 
-// Guild founders created before explicit enrollment have no join state.
-export const isJoined = (member?: Membership) =>
-  member?.joinState === "Joined" ||
-  (member?.joinState === "None" && hasPermission(member, "GuildLeader"))
+export const isJoined = (member?: Pick<Member, "joinState">) =>
+  member?.joinState === "Joined"
 
 export const departureRequest = (
-  member: Membership & Pick<Member, "editedAt">,
+  member: Pick<Member, "joinState" | "permissions" | "editedAt">,
 ): DepartGuild | undefined => {
   if (hasPermission(member, "GuildLeader")) {
     return

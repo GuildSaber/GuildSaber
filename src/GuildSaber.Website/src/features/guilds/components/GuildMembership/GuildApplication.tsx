@@ -23,11 +23,8 @@ const GuildApplication = ({ guild, refused }: Props) => {
   const fieldId = useId()
 
   const { join, isPending } = useJoinGuild(guild, {
-    onSuccess: () => {
-      setOpen(false)
-      setIntroduction("")
-    },
-    onConflict: () => setOpen(false),
+    onSuccess: () => setIntroduction(""),
+    onDismiss: () => setOpen(false),
   })
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {

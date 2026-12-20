@@ -6,26 +6,23 @@ import {
   isJoined,
 } from "../src/features/guilds/utils/membership.ts"
 
-test("setup and guild shortcuts include joined members and legacy founders only", () => {
+test("setup and guild shortcuts require a joined membership regardless of role", () => {
   assert.equal(isJoined(), false)
-  assert.equal(isJoined({ joinState: "Joined", permissions: "None" }), true)
-  assert.equal(
-    isJoined({ joinState: "None", permissions: "ScoringTeam, GuildLeader" }),
-    true,
-  )
-  assert.equal(isJoined({ joinState: "None", permissions: "None" }), false)
-  assert.equal(
-    isJoined({ joinState: "None", permissions: "MemberTeam" }),
-    false,
-  )
+  assert.equal(isJoined({ joinState: "Joined" }), true)
 
   for (const joinState of [
+    "None",
     "Requested",
     "Invited",
     "Refused",
     "Banned",
   ] as const) {
-    assert.equal(isJoined({ joinState, permissions: "GuildLeader" }), false)
+    const leader = {
+      joinState,
+      permissions: "ScoringTeam, GuildLeader",
+    } as const
+
+    assert.equal(isJoined(leader), false)
   }
 })
 
@@ -65,7 +62,7 @@ test("departures distinguish pending applications from memberships and preserve 
   }
 })
 
-test("leaders, legacy founders and inactive members have no departure action", () => {
+test("leaders and inactive members have no departure action", () => {
   const editedAt = "2026-12-12T03:12:34.123456Z"
 
   for (const joinState of ["Joined", "None"] as const) {
