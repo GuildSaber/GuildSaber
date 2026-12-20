@@ -83,7 +83,10 @@ public partial class UserModuleSlash
             .OrderByDescending(x => x.Timestamp)
             .FirstOrDefaultAsync();
 
-        var earnedIds = discordProgress.Achievements.Where(x => x.IsEarned).Select(x => x.AchievementId).ToArray();
+        var earnedIds = discordProgress.Achievements
+            .Where(x => x.IsEarned)
+            .Select(x => x.AchievementId)
+            .ToArray();
         var lines = lineCatalog?.Lines ?? [];
         var mainCheckpoints =
             lineCatalog?.Lines.FirstOrDefault(x => x.Id == lineCatalog.MainLineId)?.CheckpointIds ?? [];
@@ -95,11 +98,20 @@ public partial class UserModuleSlash
             contextStats.Value
         );
 
-        var publicAchievements = (definitions ?? []).Where(x => !x.HideUntilEarned).ToDictionary(x => x.Id);
-        var unlockedIds = previousFlexHistory?.EarnedAchievementIds is { } previousEarnedIds
-            ? earnedIds.Except(previousEarnedIds).Where(publicAchievements.ContainsKey).ToHashSet()
-            : [];
-        var coverIds = lines.SelectMany(line => line.CheckpointIds ?? []).Where(unlockedIds.Contains).ToHashSet();
+        var publicAchievements = (definitions ?? [])
+            .Where(x => !x.HideUntilEarned)
+            .ToDictionary(x => x.Id);
+        var unlockedIds = previousFlexHistory is null
+            ? []
+            : earnedIds
+                .Except(previousFlexHistory.EarnedAchievementIds)
+                .Where(publicAchievements.ContainsKey)
+                .ToHashSet();
+        var coverIds = lines
+            .SelectMany(line => line.CheckpointIds ?? [])
+            .Where(unlockedIds.Contains)
+            .ToHashSet();
+
         if (flexHistory.GlobalAchievementId is { } current && current != previousFlexHistory?.GlobalAchievementId
                                                            && publicAchievements.ContainsKey(current))
             coverIds.Add(current);
@@ -125,11 +137,14 @@ public partial class UserModuleSlash
                 break;
 
             var rankedMap = rankedMapWithScore.RankedMap;
+
             rankedMapsWithScores.Add(rankedMapWithScore with
             {
                 RankedMap = rankedMap with
                 {
-                    Achievements = rankedMap.Achievements.Where(x => publicAchievements.ContainsKey(x.Id)).ToArray()
+                    Achievements = rankedMap.Achievements
+                        .Where(x => publicAchievements.ContainsKey(x.Id))
+                        .ToArray()
                 }
             });
         }
@@ -166,12 +181,18 @@ public partial class UserModuleSlash
             .Skip(20)
             .ExecuteDeleteAsync();
 
-        var roleAchievements = discordProgress.Achievements.Where(x => x.DiscordRoleId is not null).ToArray();
-        var achievementRoleIdsToAssign = roleAchievements.Where(x => x.IsEarned)
-            .Select(x => (ulong)x.DiscordRoleId!.Value).Distinct().ToArray();
+        var roleAchievements = discordProgress.Achievements
+            .Where(x => x.DiscordRoleId is not null)
+            .ToArray();
+        var achievementRoleIdsToAssign = roleAchievements
+            .Where(x => x.IsEarned)
+            .Select(x => (ulong)x.DiscordRoleId!.Value)
+            .Distinct()
+            .ToArray();
         var achievementRoleIdsToRemove = roleAchievements
             .Select(x => (ulong)x.DiscordRoleId!.Value)
-            .Except(achievementRoleIdsToAssign).ToArray();
+            .Except(achievementRoleIdsToAssign)
+            .ToArray();
 
         var user = await ((IGuild)Context.Guild).GetUserAsync(Context.User.Id);
         var currentRoleIds = user.RoleIds.ToHashSet();
@@ -297,10 +318,9 @@ file static class FlexCommand
 
         var levelSummary = (oldAchievement, newAchievement) switch
         {
-            (_, { } achievement) when previousFlexHistory?.EarnedAchievementIds is null =>
+            (null, { } achievement) when previousFlexHistory is null =>
                 $"## Current achievement\n**{Format.Sanitize(achievement.Info.Name)}**",
-            ({ } previousAchievement, null) when previousFlexHistory?.EarnedAchievementIds is not null
-                                                 && mainCheckpoints.Contains(previousAchievement.Id) =>
+            ({ } previousAchievement, null) when mainCheckpoints.Contains(previousAchievement.Id) =>
                 $"## Main line checkpoint lost\n**{Format.Sanitize(previousAchievement.Info.Name)}** is no longer earned.",
             ({ } previousAchievement, { } achievement) when
                 Array.IndexOf(mainCheckpoints, achievement.Id) is >= 0 and var newPosition

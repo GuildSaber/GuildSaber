@@ -7,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GuildSaber.Database.Contexts.DiscordBot.Migrations;
 
 /// <inheritdoc />
-public partial class _20261203024007_Initial : Migration
+public partial class _20261220231455_Initial : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -23,7 +23,7 @@ public partial class _20261203024007_Initial : Migration
                 ContextId = table.Column<int>(type: "integer", nullable: false),
                 Timestamp = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 GlobalAchievementId = table.Column<int>(type: "integer", nullable: true),
-                EarnedAchievementIds = table.Column<int[]>(type: "integer[]", nullable: true)
+                EarnedAchievementIds = table.Column<int[]>(type: "integer[]", nullable: false)
             },
             constraints: table =>
             {
