@@ -1,6 +1,5 @@
 import { useRef } from "react"
 import { useEventListener } from "usehooks-ts"
-import type { Score } from "@/client"
 import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog"
 import {
   Select,
@@ -16,21 +15,7 @@ import {
   useReplayStore,
   type ReplayViewer,
 } from "@/features/maps/stores/replayStore"
-import { LEADERBOARD } from "@/features/maps/utils/constants"
-
-const getReplayUrl = (score: Score, viewer: ReplayViewer) => {
-  if (score.type === LEADERBOARD.BeatLeader && score.beatLeaderScoreId) {
-    return viewer === "ChroViewer"
-      ? `https://chroviewer.com/?scoreIdBL=${score.beatLeaderScoreId}`
-      : `https://replay.beatleader.com/?scoreId=${score.beatLeaderScoreId}`
-  }
-
-  if (score.type === LEADERBOARD.ScoreSaber && viewer === "ChroViewer") {
-    return `https://chroviewer.com/?scoreId=${score.scoreSaberScoreId}`
-  }
-
-  return null
-}
+import { getReplayUrl } from "@/features/maps/utils/replay"
 
 const DialogReplay = () => {
   const { open, score, viewer, setViewer, closeReplay } = useReplayStore()

@@ -1,4 +1,4 @@
-import { ChevronDown, Loader2, Pause, Play } from "lucide-react"
+import { ChevronDown, Loader2, Pause } from "lucide-react"
 import { lazy, Suspense, useState } from "react"
 import { useMediaQuery } from "usehooks-ts"
 import type { RankedScoreWithPlayer } from "@/client"
@@ -12,10 +12,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { MapLeaderboardScore } from "@/features/maps/components/MapLeaderboard/MapLeaderboardScore"
+import ReplayButton from "@/features/maps/components/ReplayButton"
 import { useMapContext } from "@/features/maps/contexts/mapContext"
 import { useMapScoreStats } from "@/features/maps/hooks/useMapScoreStats"
-import { useReplayStore } from "@/features/maps/stores/replayStore"
-import { LEADERBOARD } from "@/features/maps/utils/constants"
 import { formatAccuracy } from "@/features/maps/utils/score"
 import { cn } from "@/lib/utils"
 import { formatDate, formatTime } from "@/utils/time"
@@ -40,14 +39,11 @@ export const MapLeaderboardRow = ({
   pointName,
 }: Props) => {
   const rankedMap = useMapContext()
-  const { openReplay } = useReplayStore()
   const isMobile = useMediaQuery("(max-width: 639px)")
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
 
   const { score } = rankedScore
   const rank = "rank" in rankedScore ? Number(rankedScore.rank) : 0
-  const hasReplay =
-    score.type === LEADERBOARD.BeatLeader && Boolean(score.beatLeaderScoreId)
   const showStatistics = score.hasStatistics && isDetailsOpen
 
   const statistics = useMapScoreStats({
@@ -55,7 +51,6 @@ export const MapLeaderboardRow = ({
     enabled: showStatistics,
   })
 
-  const handleReplay = () => openReplay(score)
   const toggleDetails = () => setIsDetailsOpen((prev) => !prev)
 
   if (!rankedMap) {
@@ -140,16 +135,7 @@ export const MapLeaderboardRow = ({
               </Button>
             )}
 
-            {hasReplay && (
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={handleReplay}
-                aria-label="Watch replay"
-              >
-                <Play className="size-3" />
-              </Button>
-            )}
+            <ReplayButton score={score} />
           </div>
         </div>
 

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { DownloadCloud, Play, Sparkles, SquarePlay, Star } from "lucide-react"
+import { DownloadCloud, Play, Sparkles, Star } from "lucide-react"
 import { useCopyToClipboard } from "usehooks-ts"
 import type { PointLite, RankedMapSimple, RankedScore } from "@/client"
 import { Badge } from "@/components/Badge"
@@ -10,10 +10,10 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import GuildMapRowCategories from "@/features/guilds/components/GuildMaps/GuildMapRow/GuildMapRowCategories"
 import { mapLink } from "@/features/guilds/utils/navigation"
+import ReplayButton from "@/features/maps/components/ReplayButton"
 import { useArcViewerStore } from "@/features/maps/stores/arcViewerStore"
-import { useReplayStore } from "@/features/maps/stores/replayStore"
 import { getMapCover } from "@/features/maps/utils/beatsaver"
-import { LEADERBOARD, MAP_DIFFICULTY } from "@/features/maps/utils/constants"
+import { MAP_DIFFICULTY } from "@/features/maps/utils/constants"
 import { formatAccuracy } from "@/features/maps/utils/score"
 import { cn } from "@/lib/utils"
 import { formatDate } from "@/utils/time"
@@ -46,7 +46,6 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
   }
 
   const { openArcViewer } = useArcViewerStore()
-  const { openReplay } = useReplayStore()
   const [, copy] = useCopyToClipboard()
 
   if (!version) {
@@ -71,9 +70,6 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
 
   const { song, difficulty: diffKey } = version
   const difficulty = MAP_DIFFICULTY[diffKey.difficulty]
-  const hasReplay =
-    rankedScore?.score.type === LEADERBOARD.BeatLeader &&
-    Boolean(rankedScore.score.beatLeaderScoreId)
 
   const handleBeatSaverLink = () => {
     window.open(
@@ -201,16 +197,7 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
           )}
           <span className="flex items-center gap-1 text-xs opacity-80">
             {rankedScore.type}
-            {hasReplay && (
-              <button
-                type="button"
-                title="Watch replay"
-                onClick={() => openReplay(rankedScore.score)}
-                className="flex size-8 cursor-pointer items-center justify-center transition-opacity hover:opacity-70 md:size-6"
-              >
-                <SquarePlay className="size-4 md:size-5" />
-              </button>
-            )}
+            <ReplayButton score={rankedScore.score} inline />
           </span>
           <span className="text-xs font-semibold md:text-base">
             {formatAccuracy(rankedMap, rankedScore)}
