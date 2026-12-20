@@ -58,11 +58,7 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
           <span className="text-sm text-muted-foreground">
             Map version unavailable.
           </span>
-          {rankedScore && (
-            <Badge>
-              {point?.name} {rankedScore.type}
-            </Badge>
-          )}
+          {rankedScore && <Badge>{rankedScore.type}</Badge>}
         </CardContent>
       </Card>
     )
@@ -190,11 +186,6 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
             STATUS_COLORS[rankedScore.type],
           )}
         >
-          {point && (
-            <span className="max-w-full truncate text-xs font-medium">
-              {point.name ?? `#${point.id}`}
-            </span>
-          )}
           <span className="flex items-center gap-1 text-xs opacity-80">
             {rankedScore.type}
             <ReplayButton score={rankedScore.score} inline />
