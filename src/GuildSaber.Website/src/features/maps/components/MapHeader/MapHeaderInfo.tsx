@@ -1,7 +1,7 @@
 import type { RankedMap } from "@/client"
 import { Badge } from "@/components/Badge"
 import { CategoryBadge, useMapCategories } from "@/features/maps/components/MapHeader/MapHeaderCategories"
-import { MAP_DIFFICULTY, MAP_GAME_MODE } from "@/utils/constants"
+import { MAP_DIFFICULTY, MAP_GAME_MODE } from "@/features/maps/utils/constants"
 import { Sparkles, Star } from "lucide-react"
 
 interface Props {

@@ -9,8 +9,16 @@ import { Slider } from "@/components/ui/slider"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { useGuildMapFilters } from "@/features/guilds/hooks/useGuildMapFilters"
 import { useSliderCommit } from "@/features/guilds/hooks/useSliderCommit"
+import {
+  MAP_SCORE_STATUS,
+  MAP_SORT_BY,
+  MAX_BPM,
+  MAX_STARS,
+  MIN_BPM,
+  MIN_STARS,
+  ORDER_BY,
+} from "@/features/maps/utils/constants"
 import { cn } from "@/lib/utils"
-import { MAP_SCORE_STATUS, MAP_SORT_BY, MAX_BPM, MAX_STARS, MIN_BPM, MIN_STARS, ORDER_BY } from "@/utils/constants"
 import { type ChangeEvent } from "react"
 import { useDebounceCallback } from "usehooks-ts"
 

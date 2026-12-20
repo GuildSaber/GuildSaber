@@ -8,9 +8,10 @@ import { AlertCircle } from "lucide-react"
 interface Props {
   statistics: ReturnType<typeof useMapScoreStats>
   maxCombo: Score["maxCombo"]
+  accuracy: string
 }
 
-const MapScoreStats = ({ statistics, maxCombo }: Props) => {
+const MapScoreStats = ({ statistics, maxCombo, accuracy }: Props) => {
   const { data, isLoading, isError } = statistics
 
   if (isLoading) {
@@ -31,12 +32,15 @@ const MapScoreStats = ({ statistics, maxCombo }: Props) => {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="flex flex-col items-center gap-3">
           <MapScoreStatsHandStats accuracyTracker={data.accuracyTracker} />
-          <MapScoreStatsBadgeStats winTracker={data.winTracker} hitTracker={data.hitTracker} maxCombo={maxCombo} />
+          <MapScoreStatsBadgeStats
+            winTracker={data.winTracker}
+            hitTracker={data.hitTracker}
+            maxCombo={maxCombo}
+            accuracy={accuracy}
+          />
         </div>
 
-        <div className="h-48 min-w-0">
-          <MapScoreStatsGraphScore data={data} />
-        </div>
+        <MapScoreStatsGraphScore data={data} />
       </div>
     </div>
   )

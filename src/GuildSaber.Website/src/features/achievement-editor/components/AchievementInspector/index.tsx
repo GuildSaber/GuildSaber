@@ -4,16 +4,6 @@ import { ButtonGroup } from "@/components/ui/button-group"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
-import {
-  ACHIEVEMENT_NAME_MAX_LENGTH,
-  achievementDraft,
-  buildAchievementRequest,
-  changeRequirement,
-  hasPassRequirement,
-  opaqueColor,
-  type AchievementDraft,
-  type GroupDraft,
-} from "@/features/achievement-editor/achievementDraft"
 import { AchievementCover } from "@/features/achievement-editor/components/AchievementCover"
 import { PrerequisiteGroups } from "@/features/achievement-editor/components/AchievementInspector/PrerequisiteGroups"
 import {
@@ -32,7 +22,17 @@ import {
   type AchievementSection,
   type InspectorDraft,
 } from "@/features/achievement-editor/hooks/useInspectorDraft"
-import { colorHex } from "@/features/achievement-editor/utils"
+import { colorHex } from "@/features/achievement-editor/utils/achievementDisplay"
+import {
+  ACHIEVEMENT_NAME_MAX_LENGTH,
+  achievementDraft,
+  buildAchievementRequest,
+  changeRequirement,
+  hasPassRequirement,
+  opaqueColor,
+  type AchievementDraft,
+  type GroupDraft,
+} from "@/features/achievement-editor/utils/achievementDraft"
 import { EyeOff, GitBranch, MapPinOff, Medal, Settings2 } from "lucide-react"
 import { useId, useMemo, useRef, useState, type SubmitEvent } from "react"
 

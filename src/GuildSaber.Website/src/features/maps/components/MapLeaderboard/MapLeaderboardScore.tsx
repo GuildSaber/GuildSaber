@@ -1,63 +1,103 @@
-import type { RankedMap, RankedScore } from "@/client"
+import type { RankedScore } from "@/client"
 import { Badge } from "@/components/Badge"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { formatPoints, formatScore } from "@/features/maps/utils"
+import { getModifierByLong } from "@/features/maps/utils/modifiers"
+import { awardedPoints, formatPoints, formatScore } from "@/features/maps/utils/score"
 import { cn } from "@/lib/utils"
-import { getModifierByLong } from "@/utils/modifiers"
-import { getAccuracy } from "@/utils/score"
 import { formatTime } from "@/utils/time"
-import { Pause, X } from "lucide-react"
+import { Info, Pause, X } from "lucide-react"
 
 interface Props {
-  rankedMap: RankedMap
+  accuracy: string
   rankedScore: RankedScore
   pointName: string
 }
 
-export const MapLeaderboardScore = ({ rankedMap, rankedScore, pointName }: Props) => {
+const invalidReasons: Record<string, string> = {
+  MinAccuracyRequirements: "Below the required accuracy",
+  ProhibitedModifiers: "Prohibited modifiers used",
+  MissingModifiers: "Required modifiers missing",
+  PausedTooMuch: "Pause limit exceeded",
+  NoFullCombo: "Full combo required",
+  MissingPauseStatistics: "Pause statistics missing",
+  Unspecified: "No reason provided",
+}
+
+const ScoreResult = ({ rankedScore, pointName }: Pick<Props, "rankedScore" | "pointName">) => {
+  const points = awardedPoints(rankedScore)
+
+  if (points !== undefined) {
+    return (
+      <Badge className="justify-center border-amber-800 bg-amber-800/10 text-amber-900 tabular-nums dark:border-amber-400 dark:bg-amber-400/20 dark:text-amber-400">
+        {formatPoints(points)} {pointName}
+      </Badge>
+    )
+  }
+
+  if (rankedScore.type === "Invalid") {
+    const reasons = rankedScore.invalidReason.split(",").map((reason) => reason.trim())
+
+    return (
+      <Popover>
+        <PopoverTrigger className="text-destructive hover:bg-muted flex items-center justify-center gap-1 rounded border text-xs">
+          Invalid <Info aria-hidden className="size-3.5" />
+        </PopoverTrigger>
+        <PopoverContent className="w-fit max-w-64 text-sm">
+          <ul className="list-disc pl-4">
+            {reasons.map((reason) => (
+              <li key={reason}>{invalidReasons[reason] ?? reason}</li>
+            ))}
+          </ul>
+        </PopoverContent>
+      </Popover>
+    )
+  }
+
+  return <Badge className="text-muted-foreground justify-center text-xs">{rankedScore.type}</Badge>
+}
+
+export const MapLeaderboardScore = ({ accuracy, rankedScore, pointName }: Props) => {
   const { baseScore, modifiers, isFullCombo, missedNotes, badCuts, pauseStatistics } = rankedScore.score
 
-  const rawPoints = "rawPoints" in rankedScore ? rankedScore.rawPoints : undefined
-  const accuracy = getAccuracy(rankedMap, rankedScore)
   const missCount = Number(missedNotes) + Number(badCuts)
 
   return (
     <div className="col-span-full mt-1 grid grid-cols-2 gap-2 md:col-span-2 md:mt-0">
-      {rawPoints ? (
-        <Badge className="justify-center border-amber-800 bg-amber-800/10 text-amber-900 tabular-nums dark:border-amber-400 dark:bg-amber-400/20 dark:text-amber-400">
-          {formatPoints(rawPoints)} {pointName}
-        </Badge>
-      ) : (
-        <span className="text-muted-foreground text-center text-xs italic">{rankedScore.type.toLowerCase()}</span>
-      )}
+      <ScoreResult rankedScore={rankedScore} pointName={pointName} />
 
       <Badge className="justify-center border-blue-800 bg-blue-800/10 text-blue-900 tabular-nums dark:border-blue-400 dark:bg-blue-400/20 dark:text-blue-400">
-        {accuracy.toFixed(2)}%
+        <span className="sr-only">Accuracy</span>
+        {accuracy}
       </Badge>
 
-      <Badge className="justify-center gap-1 tabular-nums">
-        {formatScore(baseScore)}
+      <Badge className="flex-wrap justify-center gap-x-1 gap-y-0 tabular-nums">
+        <span className="sr-only">Effective score</span>
+        {formatScore(rankedScore.effectiveScore)}
 
         {modifiers && modifiers.toLowerCase() !== "none" && (
-          <span className="text-muted-foreground self-end text-xs">
+          <span className="text-muted-foreground text-xs">
             {modifiers
               .split(",")
               .map((modifier) => getModifierByLong(modifier.trim()))
               .join(", ")}
           </span>
         )}
+        {Number(rankedScore.effectiveScore) !== Number(baseScore) && (
+          <span className="text-muted-foreground basis-full text-center text-xs">Base {formatScore(baseScore)}</span>
+        )}
       </Badge>
 
-      <div className="flex gap-2 sm:gap-3">
-        {Boolean(pauseStatistics?.pauseCount) && (
+      <div className="flex flex-wrap gap-2 sm:gap-3">
+        {Number(pauseStatistics?.pauseCount ?? 0) > 0 && (
           <Tooltip>
             <TooltipTrigger asChild>
               <Badge className="flex-1 justify-center border-red-800 bg-red-800/10 text-red-900 tabular-nums sm:hidden dark:border-red-400 dark:bg-red-400/20 dark:text-red-400">
-                {formatTime(Number(pauseStatistics?.totalPauseDuration))}
+                {formatTime(Number(pauseStatistics?.totalPauseDuration), "milliseconds")}
                 <Pause className="ml-1 size-3" />
               </Badge>
             </TooltipTrigger>
-            <TooltipContent>{pauseStatistics?.pauseCount} pause</TooltipContent>
+            <TooltipContent>{pauseStatistics?.pauseCount} pauses</TooltipContent>
           </Tooltip>
         )}
 

@@ -1,6 +1,6 @@
 import type { NotificationKind, PlayerNotification } from "@/client"
 import { GuildAvatar } from "@/features/guilds/components/GuildAvatar"
-import { notificationTitle } from "@/features/notifications/utils"
+import { notificationTitle } from "@/features/notifications/utils/display"
 import { cn } from "@/lib/utils"
 import { formatDate } from "@/utils/time"
 import { ArrowUpRight, Ban, CircleCheck, CircleMinus } from "lucide-react"

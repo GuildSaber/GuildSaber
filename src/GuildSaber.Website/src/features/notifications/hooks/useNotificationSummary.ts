@@ -1,11 +1,7 @@
 import { getNotificationSummary, type PlayerId } from "@/client"
 import { getPlayerExtendedAtMeQueryKey } from "@/client/@tanstack/react-query.gen"
-import {
-  notificationFeedKey,
-  notificationSummaryKey,
-  requireInboxOwner,
-  resetStaleSession,
-} from "@/features/notifications/queries"
+import { resetStaleSession } from "@/features/auth/utils/sessionCache"
+import { notificationFeedKey, notificationSummaryKey, requireInboxOwner } from "@/features/notifications/utils/queries"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef } from "react"
 

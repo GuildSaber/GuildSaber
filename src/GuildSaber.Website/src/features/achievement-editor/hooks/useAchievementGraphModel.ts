@@ -7,7 +7,7 @@ import {
   byName,
   colorHex,
   describeRequirement,
-} from "@/features/achievement-editor/utils"
+} from "@/features/achievement-editor/utils/achievementDisplay"
 import { useMemo } from "react"
 
 interface GraphPreview {

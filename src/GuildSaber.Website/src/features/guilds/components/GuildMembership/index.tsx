@@ -4,7 +4,7 @@ import { useSession } from "@/features/auth/hooks/useSession"
 import GuildApplication from "@/features/guilds/components/GuildMembership/GuildApplication"
 import GuildDeparture from "@/features/guilds/components/GuildMembership/GuildDeparture"
 import { useJoinGuild } from "@/features/guilds/hooks/useJoinGuild"
-import { departureRequest, isJoined } from "@/features/guilds/membership"
+import { departureRequest, isJoined } from "@/features/guilds/utils/membership"
 import { Check, Clock3, LoaderCircle } from "lucide-react"
 import { Link } from "react-router"
 

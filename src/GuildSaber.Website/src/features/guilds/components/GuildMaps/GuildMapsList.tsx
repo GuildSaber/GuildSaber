@@ -1,4 +1,5 @@
 import Pagination from "@/components/Pagination"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import GuildMapRow from "@/features/guilds/components/GuildMaps/GuildMapRow"
 import { GuildMapRowSkeleton } from "@/features/guilds/components/GuildMaps/GuildMapRow/GuildMapRowSkeleton"
@@ -14,15 +15,30 @@ const GuildMapsList = () => {
 
   const { page, pageSize } = useResponsivePageSize({
     page: filters.page,
-    setPage: (nextPage) => setFilters({ page: nextPage }),
+    setPage: (nextPage) => void setFilters({ page: nextPage }),
     isCompact: hasCompactRows,
     columns: hasTwoColumns ? 2 : 1,
   })
 
-  const { scores, totalCount, totalPages, isLoading, isFetching } = useGuildMaps({ ...filters, page, pageSize })
+  const { scores, totalCount, totalPages, isLoading, isFetching, isError, retry } = useGuildMaps({
+    ...filters,
+    page,
+    pageSize,
+  })
 
   if (isLoading) {
     return <LoadingSkeleton pageSize={pageSize} />
+  }
+
+  if (isError) {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <p role="status">Could not load ranked maps and scores.</p>
+        <Button variant="outline" onClick={retry} disabled={isFetching}>
+          Try again
+        </Button>
+      </div>
+    )
   }
 
   return (
@@ -33,8 +49,8 @@ const GuildMapsList = () => {
       </div>
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-        {scores?.map((score) => (
-          <GuildMapRow key={score.rankedMap.id} score={score} />
+        {scores?.map((row) => (
+          <GuildMapRow key={row.rankedMap.id} {...row} />
         ))}
       </div>
 

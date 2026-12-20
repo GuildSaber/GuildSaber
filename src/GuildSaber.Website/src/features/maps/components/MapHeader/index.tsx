@@ -5,7 +5,7 @@ import { MapHeaderRequirements } from "@/features/maps/components/MapHeader/MapH
 import { MapHeaderSkeleton } from "@/features/maps/components/MapHeader/MapHeaderSkeleton"
 import { MapStats } from "@/features/maps/components/MapHeader/MapHeaderStats"
 import { useMapContext } from "@/features/maps/contexts/mapContext"
-import { getMapCover } from "@/utils/beatsaver"
+import { getMapCover } from "@/features/maps/utils/beatsaver"
 import { formatTime } from "@/utils/time"
 
 const MapHeader = () => {
@@ -15,7 +15,19 @@ const MapHeader = () => {
     return <MapHeaderSkeleton />
   }
 
-  const [{ song, difficulty: diffKey }] = map.versions
+  const version = map.versions.at(0)
+
+  if (!version) {
+    return (
+      <div className="flex flex-col gap-3">
+        <h1 className="font-bold">Map #{map.id}</h1>
+        <p className="text-muted-foreground text-sm">Map version unavailable.</p>
+        <MapHeaderRequirements map={map} />
+      </div>
+    )
+  }
+
+  const { song, difficulty: diffKey } = version
   const cover = getMapCover(song.hash)
   const stats = {
     bpm: song.stats.bpm,

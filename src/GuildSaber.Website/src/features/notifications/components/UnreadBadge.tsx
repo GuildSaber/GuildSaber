@@ -1,4 +1,4 @@
-import { unreadLabel } from "@/features/notifications/utils"
+import { unreadLabel } from "@/features/notifications/utils/display"
 import { cn } from "@/lib/utils"
 
 interface Props {

@@ -3,7 +3,7 @@ import { getCategoriesOptions, getMemberAchievementsProgressOptions } from "@/cl
 import { SidebarPortal } from "@/components/SideBar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useSession } from "@/features/auth/hooks/useSession"
-import { isJoined } from "@/features/guilds/membership"
+import { isJoined } from "@/features/guilds/utils/membership"
 import { MapAchievementsItem } from "@/features/maps/components/MapAchievements/MapAchievementsItem"
 import { useMapContext } from "@/features/maps/contexts/mapContext"
 import { useQuery } from "@tanstack/react-query"

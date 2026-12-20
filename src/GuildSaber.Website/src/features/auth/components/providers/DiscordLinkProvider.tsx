@@ -1,7 +1,7 @@
 import Discord from "@/components/icons/Discord"
 import { Button } from "@/components/ui/button"
 import { useSession } from "@/features/auth/hooks/useSession"
-import { generateAuthUrl } from "@/features/auth/utils"
+import { generateAuthUrl } from "@/features/auth/utils/authUrl"
 import { Link } from "lucide-react"
 
 const DiscordLinkProvider = () => {

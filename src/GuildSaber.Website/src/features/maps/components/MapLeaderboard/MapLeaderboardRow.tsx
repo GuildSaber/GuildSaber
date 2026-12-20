@@ -8,10 +8,10 @@ import { MapLeaderboardScore } from "@/features/maps/components/MapLeaderboard/M
 import { useMapContext } from "@/features/maps/contexts/mapContext"
 import { useMapScoreStats } from "@/features/maps/hooks/useMapScoreStats"
 import { useReplayStore } from "@/features/maps/stores/replayStore"
-import { formatDate } from "@/features/maps/utils"
+import { LEADERBOARD } from "@/features/maps/utils/constants"
+import { formatAccuracy } from "@/features/maps/utils/score"
 import { cn } from "@/lib/utils"
-import { LEADERBOARD } from "@/utils/constants"
-import { formatTime } from "@/utils/time"
+import { formatDate, formatTime } from "@/utils/time"
 import { ChevronDown, Loader2, Pause, Play } from "lucide-react"
 import { lazy, Suspense, useState } from "react"
 import { useMediaQuery } from "usehooks-ts"
@@ -36,7 +36,7 @@ export const MapLeaderboardRow = ({ score: { rankedScore, player }, pointName }:
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
 
   const { score } = rankedScore
-  const rank = "rank" in rankedScore ? rankedScore.rank : undefined
+  const rank = "rank" in rankedScore ? Number(rankedScore.rank) : 0
   const hasReplay = score.type === LEADERBOARD.BeatLeader && Boolean(score.beatLeaderScoreId)
   const showStatistics = score.hasStatistics && isDetailsOpen
 
@@ -52,16 +52,18 @@ export const MapLeaderboardRow = ({ score: { rankedScore, player }, pointName }:
     return null
   }
 
+  const accuracy = formatAccuracy(rankedMap, rankedScore)
+
   return (
     <Card className="py-3 md:col-span-full md:grid md:grid-cols-subgrid md:gap-x-3">
       <CardContent className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-3 md:col-span-full md:grid-cols-subgrid">
         <span
           className={cn(
             "text-center text-sm font-semibold tabular-nums",
-            rank ? RANK_COLORS[Number(rank)] : "text-muted-foreground",
+            rank > 0 ? RANK_COLORS[rank] : "text-muted-foreground",
           )}
         >
-          {rank ? `#${rank}` : "–"}
+          {rank > 0 ? `#${rank}` : "–"}
         </span>
 
         <div className="flex min-w-0 items-center gap-2 md:contents">
@@ -72,11 +74,11 @@ export const MapLeaderboardRow = ({ score: { rankedScore, player }, pointName }:
           </div>
 
           <div className="flex items-center justify-end gap-3 text-right md:flex-col-reverse md:items-end md:gap-1">
-            {Boolean(score.pauseStatistics?.pauseCount) && (
+            {Number(score.pauseStatistics?.pauseCount ?? 0) > 0 && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="hidden items-center justify-center text-right text-sm text-red-900 tabular-nums sm:flex dark:text-red-400">
-                    {formatTime(Number(score.pauseStatistics?.totalPauseDuration))}
+                    {formatTime(Number(score.pauseStatistics?.totalPauseDuration), "milliseconds")}
                     <Pause className="ml-1 size-3" />
                   </span>
                 </TooltipTrigger>
@@ -114,7 +116,7 @@ export const MapLeaderboardRow = ({ score: { rankedScore, player }, pointName }:
           </div>
         </div>
 
-        <MapLeaderboardScore rankedMap={rankedMap} rankedScore={rankedScore} pointName={pointName} />
+        <MapLeaderboardScore accuracy={accuracy} rankedScore={rankedScore} pointName={pointName} />
 
         {showStatistics && (
           <Suspense
@@ -124,7 +126,7 @@ export const MapLeaderboardRow = ({ score: { rankedScore, player }, pointName }:
               </div>
             }
           >
-            <MapScoreStats statistics={statistics} maxCombo={score.maxCombo} />
+            <MapScoreStats statistics={statistics} maxCombo={score.maxCombo} accuracy={accuracy} />
           </Suspense>
         )}
       </CardContent>

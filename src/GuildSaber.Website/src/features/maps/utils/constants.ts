@@ -69,7 +69,7 @@ export const MAP_SCORE_STATUS = {
 
 export const LEADERBOARD_SORT_BY = {
   Points: "Points",
-  EffectiveScore: "Score",
+  EffectiveScore: "Effective score",
 }
 
 export const LEADERBOARD = {

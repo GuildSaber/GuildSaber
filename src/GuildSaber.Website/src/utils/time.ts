@@ -24,14 +24,18 @@ export const formatDate = (dateStr: string, mode: "short" | "long" = "short") =>
   return `${value} ${unit.long}${value > 1 ? "s" : ""} ago`
 }
 
-export const formatTime = (seconds: number) => {
-  const hours = Math.floor(seconds / 3600)
-  const mins = Math.floor((seconds % 3600) / 60)
-  const secs = seconds % 60
-
-  if (hours > 0) {
-    return `${hours}:${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`
+export const formatTime = (seconds: number, precision: "seconds" | "milliseconds" = "seconds") => {
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    return "–"
   }
 
-  return `${mins}:${secs.toString().padStart(2, "0")}`
+  const totalMs = precision === "milliseconds" ? Math.round(seconds * 1000) : Math.round(seconds) * 1000
+  const hours = Math.floor(totalMs / 3_600_000)
+  const minutes = Math.floor(totalMs / 60_000) % 60
+  const secs = Math.floor(totalMs / 1000) % 60
+  const fraction = (totalMs % 1000).toString().padStart(3, "0").replace(/0+$/, "")
+  const clock = `${minutes}:${secs.toString().padStart(2, "0")}`
+  const time = hours > 0 ? `${hours}:${clock.padStart(5, "0")}` : clock
+
+  return fraction ? `${time}.${fraction}` : time
 }

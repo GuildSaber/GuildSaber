@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { departureRequest, hasPermission, isJoined } from "../src/features/guilds/membership.ts"
+import { departureRequest, hasPermission, isJoined } from "../src/features/guilds/utils/membership.ts"
 
 test("setup and guild shortcuts include joined members and legacy founders only", () => {
   assert.equal(isJoined(), false)

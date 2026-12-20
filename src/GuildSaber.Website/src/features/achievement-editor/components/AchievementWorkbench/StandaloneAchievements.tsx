@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select"
 import { AchievementEmblem } from "@/features/achievement-editor/components/AchievementEmblem"
 import type { GraphAchievement, GraphAchievementLine } from "@/features/achievement-editor/graph/graphLayout"
-import { byName, requirementNames } from "@/features/achievement-editor/utils"
+import { byName, requirementNames } from "@/features/achievement-editor/utils/achievementDisplay"
 import { cn } from "@/lib/utils"
 import { GitBranch, ListPlus, Plus } from "lucide-react"
 

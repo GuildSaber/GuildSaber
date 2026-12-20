@@ -7,7 +7,7 @@ import {
   type Choice,
 } from "@/features/achievement-editor/components/InspectorControls"
 import { useInspectorDraft, type InspectorDraft } from "@/features/achievement-editor/hooks/useInspectorDraft"
-import { byName } from "@/features/achievement-editor/utils"
+import { byName } from "@/features/achievement-editor/utils/achievementDisplay"
 import { ArrowDown, ArrowUp, Contact, Flag, Medal, Route, X } from "lucide-react"
 import { useState, type SubmitEvent } from "react"
 

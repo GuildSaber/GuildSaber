@@ -11,4 +11,5 @@ export const useMapScoreStats = ({ scoreId, enabled }: Params) =>
   useQuery({
     ...getScoreStatisticsOptions({ path: { scoreId } }),
     enabled,
+    placeholderData: undefined,
   })

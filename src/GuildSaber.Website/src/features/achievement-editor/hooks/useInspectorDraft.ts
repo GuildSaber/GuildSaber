@@ -1,5 +1,5 @@
 import type { AchievementLineDefinition, Item } from "@/client"
-import type { AchievementDraft } from "@/features/achievement-editor/achievementDraft"
+import type { AchievementDraft } from "@/features/achievement-editor/utils/achievementDraft"
 import { useLayoutEffect, useState } from "react"
 
 export type AchievementSection = "details" | "prerequisites"

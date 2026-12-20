@@ -1,5 +1,5 @@
 import type { EOrder, ERankedMapLeaderboardSorter } from "@/client"
-import { LEADERBOARD_SORT_BY, ORDER_BY } from "@/utils/constants"
+import { LEADERBOARD_SORT_BY, ORDER_BY } from "@/features/maps/utils/constants"
 import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs"
 
 const sortKeys = Object.keys(LEADERBOARD_SORT_BY) as ERankedMapLeaderboardSorter[]

@@ -1,4 +1,4 @@
-import type { RankedMapSimple, RankedScore } from "@/client"
+import type { PointLite, RankedMapSimple, RankedScore } from "@/client"
 import { Badge } from "@/components/Badge"
 import BeatSaver from "@/components/icons/BeatSaver"
 import Twitch from "@/components/icons/Twitch"
@@ -8,11 +8,11 @@ import { Card, CardContent } from "@/components/ui/card"
 import GuildMapRowCategories from "@/features/guilds/components/GuildMaps/GuildMapRow/GuildMapRowCategories"
 import { useArcViewerStore } from "@/features/maps/stores/arcViewerStore"
 import { useReplayStore } from "@/features/maps/stores/replayStore"
-import { formatDate } from "@/features/maps/utils"
+import { getMapCover } from "@/features/maps/utils/beatsaver"
+import { LEADERBOARD, MAP_DIFFICULTY } from "@/features/maps/utils/constants"
+import { formatAccuracy } from "@/features/maps/utils/score"
 import { cn } from "@/lib/utils"
-import { getMapCover } from "@/utils/beatsaver"
-import { LEADERBOARD, MAP_DIFFICULTY } from "@/utils/constants"
-import { getAccuracy } from "@/utils/score"
+import { formatDate } from "@/utils/time"
 import { DownloadCloud, Play, Sparkles, SquarePlay, Star } from "lucide-react"
 import { Link } from "react-router"
 import { useCopyToClipboard } from "usehooks-ts"
@@ -29,22 +29,39 @@ const STATUS_COLORS: Record<RankedScore["type"], string> = {
 }
 
 interface Props {
-  score: {
-    rankedMap: RankedMapSimple
-    rankedScores: RankedScore[]
-  }
+  rankedMap: RankedMapSimple
+  rankedScore?: RankedScore
+  point?: PointLite
 }
 
-const GuildMapRow = ({ score: { rankedMap, rankedScores } }: Props) => {
-  const [{ song, difficulty: diffKey }] = rankedMap.versions
-  const difficulty = MAP_DIFFICULTY[diffKey.difficulty]
-
-  const [rankedScore] = rankedScores
+const GuildMapRow = ({ rankedMap, rankedScore, point }: Props) => {
+  const version = rankedMap.versions.at(0)
+  const mapLink = `maps/${rankedMap.id}${point?.id === undefined ? "" : `?point=${point.id}`}`
 
   const { openArcViewer } = useArcViewerStore()
   const { openReplay } = useReplayStore()
   const [, copy] = useCopyToClipboard()
 
+  if (!version) {
+    return (
+      <Card className="justify-center py-3">
+        <CardContent className="flex flex-wrap items-center gap-2 px-3">
+          <Link to={mapLink} className="text-blue-400 hover:underline">
+            Map #{rankedMap.id}
+          </Link>
+          <span className="text-muted-foreground text-sm">Map version unavailable.</span>
+          {rankedScore && (
+            <Badge>
+              {point?.name} {rankedScore.type}
+            </Badge>
+          )}
+        </CardContent>
+      </Card>
+    )
+  }
+
+  const { song, difficulty: diffKey } = version
+  const difficulty = MAP_DIFFICULTY[diffKey.difficulty]
   const hasReplay = rankedScore?.score.type === LEADERBOARD.BeatLeader && Boolean(rankedScore.score.beatLeaderScoreId)
 
   const handleBeatSaverLink = () => {
@@ -61,10 +78,6 @@ const GuildMapRow = ({ score: { rankedMap, rankedScores } }: Props) => {
 
   const handleArcViewer = () => {
     openArcViewer(song.key, diffKey.difficulty, diffKey.gameMode)
-  }
-
-  const handleReplay = () => {
-    openReplay(rankedScore.score)
   }
 
   return (
@@ -88,7 +101,7 @@ const GuildMapRow = ({ score: { rankedMap, rankedScores } }: Props) => {
             </div>
 
             <div>
-              <Link to={`maps/${rankedMap.id}`} className="group">
+              <Link to={mapLink} className="group">
                 <p className="line-clamp-2 min-w-0 overflow-hidden break-all text-blue-400 group-hover:underline">
                   {song.info.name}
                 </p>
@@ -154,26 +167,25 @@ const GuildMapRow = ({ score: { rankedMap, rankedScores } }: Props) => {
       {rankedScore && (
         <div
           className={cn(
-            "flex shrink-0 flex-row items-center justify-between gap-1 rounded-b-xl border px-4 py-2 md:w-24 md:flex-col md:justify-center md:rounded-r-xl md:rounded-bl-none md:px-0",
+            "flex shrink-0 flex-wrap items-center justify-between gap-1 rounded-b-xl border px-3 py-2 md:w-24 md:flex-col md:justify-center md:rounded-r-xl md:rounded-bl-none md:px-1",
             STATUS_COLORS[rankedScore.type],
           )}
         >
+          {point && <span className="max-w-full truncate text-xs font-medium">{point.name ?? `#${point.id}`}</span>}
           <span className="flex items-center gap-1 text-xs opacity-80">
             {rankedScore.type}
             {hasReplay && (
               <button
                 type="button"
                 title="Watch replay"
-                onClick={handleReplay}
-                className="cursor-pointer transition-opacity hover:opacity-70"
+                onClick={() => openReplay(rankedScore.score)}
+                className="flex size-8 cursor-pointer items-center justify-center transition-opacity hover:opacity-70 md:size-6"
               >
                 <SquarePlay className="size-4 md:size-5" />
               </button>
             )}
           </span>
-          <span className="text-xs font-semibold md:text-base">
-            {`${getAccuracy(rankedMap, rankedScore).toFixed(2)}%`}
-          </span>
+          <span className="text-xs font-semibold md:text-base">{formatAccuracy(rankedMap, rankedScore)}</span>
 
           <span className="text-xs opacity-80">{formatDate(rankedScore.score.setAt, "long")}</span>
         </div>

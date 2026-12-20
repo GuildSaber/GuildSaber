@@ -1,7 +1,7 @@
 import type { AchievementLineDefinition, ContextId, Item, PlayerId, SaveAchievement } from "@/client"
 import { SidebarPortal, useCloseSidebarPortal } from "@/components/SideBar"
 import { Button } from "@/components/ui/button"
-import type { AchievementDraft } from "@/features/achievement-editor/achievementDraft"
+import type { AchievementDraft } from "@/features/achievement-editor/utils/achievementDraft"
 import { AchievementInspector } from "@/features/achievement-editor/components/AchievementInspector"
 import { AchievementLines } from "@/features/achievement-editor/components/AchievementWorkbench/AchievementLines"
 import { DiscardEditorChangesDialog } from "@/features/achievement-editor/components/AchievementWorkbench/DiscardEditorChangesDialog"

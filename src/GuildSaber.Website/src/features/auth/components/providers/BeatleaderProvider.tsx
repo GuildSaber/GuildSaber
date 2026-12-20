@@ -1,6 +1,6 @@
 import BeatLeader from "@/components/icons/Beatleader"
 import { Button } from "@/components/ui/button"
-import { generateAuthUrl } from "@/features/auth/utils"
+import { generateAuthUrl } from "@/features/auth/utils/authUrl"
 
 const BeatleaderProvider = () => {
   const handleSignin = () => {

@@ -4,7 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import ReplayViewerIcon from "@/features/maps/components/ReplayViewerIcon"
 import ReplayViewerPicker from "@/features/maps/components/ReplayViewerPicker"
 import { REPLAY_VIEWERS, useReplayStore, type ReplayViewer } from "@/features/maps/stores/replayStore"
-import { LEADERBOARD } from "@/utils/constants"
+import { LEADERBOARD } from "@/features/maps/utils/constants"
 import { useRef } from "react"
 import { useEventListener } from "usehooks-ts"
 

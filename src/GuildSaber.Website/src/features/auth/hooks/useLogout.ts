@@ -1,7 +1,7 @@
 import { logout, type PlayerId } from "@/client"
 import { getPlayerExtendedAtMeQueryKey } from "@/client/@tanstack/react-query.gen"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
-import { notificationsKey } from "@/features/notifications/queries"
+import { notificationsKey } from "@/features/notifications/utils/queries"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 

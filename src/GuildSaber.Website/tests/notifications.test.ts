@@ -2,19 +2,19 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { QueryClient, QueryObserver } from "@tanstack/react-query"
 import type { NotificationSummary } from "../src/client/types.gen.ts"
+import { resetStaleSession } from "../src/features/auth/utils/sessionCache.ts"
 import {
   notificationFeedKey,
   notificationsKey,
   notificationSummaryKey,
   requireInboxOwner,
-  resetStaleSession,
-} from "../src/features/notifications/queries.ts"
+} from "../src/features/notifications/utils/queries.ts"
 import {
   notificationGuidance,
   notificationTitle,
   unreadInGuild,
   unreadLabel,
-} from "../src/features/notifications/utils.ts"
+} from "../src/features/notifications/utils/display.ts"
 
 const summary: NotificationSummary = {
   playerId: 7,

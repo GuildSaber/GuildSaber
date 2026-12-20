@@ -1,11 +1,7 @@
 import { getNotifications, type GetNotificationsData, type NotificationId, type PlayerId } from "@/client"
 import { getPlayerExtendedAtMeQueryKey } from "@/client/@tanstack/react-query.gen"
-import {
-  notificationFeedKey,
-  notificationsKey,
-  requireInboxOwner,
-  resetStaleSession,
-} from "@/features/notifications/queries"
+import { resetStaleSession } from "@/features/auth/utils/sessionCache"
+import { notificationFeedKey, notificationsKey, requireInboxOwner } from "@/features/notifications/utils/queries"
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
 
 export const useNotifications = (playerId: PlayerId, filters: GetNotificationsData["query"]) => {

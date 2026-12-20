@@ -2,7 +2,7 @@ import type { GuildExtended } from "@/client"
 import { getContextPointRankedMapLeaderboardOptions } from "@/client/@tanstack/react-query.gen"
 import { useMapContext } from "@/features/maps/contexts/mapContext"
 import { useMapLeaderboardFilters } from "@/features/maps/hooks/useMapLeaderboardFilters"
-import { leaderboardPoints } from "@/features/maps/leaderboardPoints"
+import { leaderboardPoints } from "@/features/maps/utils/leaderboardPoints"
 import { useQuery } from "@tanstack/react-query"
 
 export const useMapLeaderboard = (guild?: GuildExtended) => {

@@ -1,6 +1,6 @@
 import Discord from "@/components/icons/Discord"
 import { Button } from "@/components/ui/button"
-import { generateAuthUrl } from "@/features/auth/utils"
+import { generateAuthUrl } from "@/features/auth/utils/authUrl"
 
 const DiscordProvider = () => {
   const handleSignin = () => {

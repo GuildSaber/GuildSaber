@@ -6,7 +6,7 @@ import NotificationRow from "@/features/notifications/components/NotificationInb
 import { UnreadBadge } from "@/features/notifications/components/UnreadBadge"
 import { useNotificationRead } from "@/features/notifications/hooks/useNotificationRead"
 import { useNotifications } from "@/features/notifications/hooks/useNotifications"
-import { unreadInGuild } from "@/features/notifications/utils"
+import { unreadInGuild } from "@/features/notifications/utils/display"
 import { cn } from "@/lib/utils"
 import { ArrowLeft, Bell, CheckCheck, RefreshCw } from "lucide-react"
 import { useState } from "react"

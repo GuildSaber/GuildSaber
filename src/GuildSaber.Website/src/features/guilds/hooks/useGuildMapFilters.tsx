@@ -1,5 +1,13 @@
 import type { EOrder, ERankedMapSorter } from "@/client"
-import { MAP_SCORE_STATUS, MAP_SORT_BY, MAX_BPM, MAX_STARS, MIN_BPM, MIN_STARS, ORDER_BY } from "@/utils/constants"
+import {
+  MAP_SCORE_STATUS,
+  MAP_SORT_BY,
+  MAX_BPM,
+  MAX_STARS,
+  MIN_BPM,
+  MIN_STARS,
+  ORDER_BY,
+} from "@/features/maps/utils/constants"
 import {
   parseAsArrayOf,
   parseAsBoolean,

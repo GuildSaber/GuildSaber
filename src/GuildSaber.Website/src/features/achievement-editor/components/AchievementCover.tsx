@@ -5,7 +5,7 @@ import {
   uploadGraphCover,
   type AchievementCoverTarget,
 } from "@/features/achievement-editor/api"
-import { getEditorCoverUrl } from "@/features/achievement-editor/utils"
+import { getEditorCoverUrl } from "@/features/achievement-editor/utils/achievementDisplay"
 import { cn } from "@/lib/utils"
 import { useMutation } from "@tanstack/react-query"
 import { ImageIcon, Upload, X } from "lucide-react"

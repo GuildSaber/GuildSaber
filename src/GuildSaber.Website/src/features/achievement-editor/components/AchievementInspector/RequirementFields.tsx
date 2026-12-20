@@ -1,5 +1,4 @@
 import { Input } from "@/components/ui/input"
-import { hasPassRequirement, type AchievementDraft } from "@/features/achievement-editor/achievementDraft"
 import {
   ChoicePicker,
   InspectorField,
@@ -7,7 +6,8 @@ import {
   SelectedChoices,
   type Choice,
 } from "@/features/achievement-editor/components/InspectorControls"
-import { categoryFilterNames, requirementNames } from "@/features/achievement-editor/utils"
+import { categoryFilterNames, requirementNames } from "@/features/achievement-editor/utils/achievementDisplay"
+import { hasPassRequirement, type AchievementDraft } from "@/features/achievement-editor/utils/achievementDraft"
 import { LockKeyhole } from "lucide-react"
 
 export const RequirementFields = ({

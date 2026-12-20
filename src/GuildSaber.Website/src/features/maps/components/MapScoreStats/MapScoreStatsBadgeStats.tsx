@@ -1,5 +1,6 @@
 import type { HitTracker, Score, WinTracker } from "@/client"
 import { Badge } from "@/components/Badge"
+import { statNumber } from "@/features/maps/utils/scoreStatistics"
 import { cn } from "@/lib/utils"
 import { formatTime } from "@/utils/time"
 import type { ReactNode } from "react"
@@ -11,11 +12,13 @@ interface Props {
   winTracker: WinTracker
   hitTracker: HitTracker
   maxCombo: Score["maxCombo"]
+  accuracy: string
 }
 
-export const MapScoreStatsBadgeStats = ({ winTracker, hitTracker, maxCombo }: Props) => {
-  const { pauseStatistics = null, jumpDistance = null } = winTracker
-  const { max115Streak = null } = hitTracker
+export const MapScoreStatsBadgeStats = ({ winTracker, hitTracker, maxCombo, accuracy }: Props) => {
+  const { pauseStatistics } = winTracker
+  const jumpDistance = statNumber(winTracker.jumpDistance)
+  const max115Streak = statNumber(hitTracker.max115Streak)
 
   const totals = {
     leftMistakes: Number(hitTracker.leftMiss) + Number(hitTracker.leftBadCuts),
@@ -23,7 +26,6 @@ export const MapScoreStatsBadgeStats = ({ winTracker, hitTracker, maxCombo }: Pr
     missedNotes: Number(hitTracker.leftMiss) + Number(hitTracker.rightMiss),
     badCuts: Number(hitTracker.leftBadCuts) + Number(hitTracker.rightBadCuts),
     bombs: Number(hitTracker.leftBombs) + Number(hitTracker.rightBombs),
-    accuracy: (Number(winTracker.totalScore) / Number(winTracker.maxScore)) * 100,
   }
 
   return (
@@ -55,17 +57,19 @@ export const MapScoreStatsBadgeStats = ({ winTracker, hitTracker, maxCombo }: Pr
       <StatPill stat={{ label: "Bomb hit", value: totals.bombs }} />
       <StatPill stat={{ label: "Max combo", value: maxCombo ?? "–" }} />
 
-      {max115Streak !== null && <StatPill stat={{ label: "115 streak", value: max115Streak }} />}
+      {Number.isFinite(max115Streak) && <StatPill stat={{ label: "115 streak", value: max115Streak }} />}
 
-      {pauseStatistics !== null && <StatPill stat={{ label: "Pauses", value: pauseStatistics.pauseCount }} />}
+      {pauseStatistics && <StatPill stat={{ label: "Pauses", value: pauseStatistics.pauseCount }} />}
 
-      {pauseStatistics !== null && Number(pauseStatistics.pauseCount) > 0 && (
-        <StatPill stat={{ label: "Pause time", value: formatTime(Number(pauseStatistics.totalPauseDuration)) }} />
+      {pauseStatistics && Number(pauseStatistics.pauseCount) > 0 && (
+        <StatPill
+          stat={{ label: "Pause time", value: formatTime(Number(pauseStatistics.totalPauseDuration), "milliseconds") }}
+        />
       )}
 
-      <StatPill stat={{ label: "Accuracy", value: `${totals.accuracy.toFixed(2)}%` }} />
+      <StatPill stat={{ label: "Accuracy", value: accuracy }} />
 
-      {jumpDistance !== null && <StatPill stat={{ label: "JD", value: Number(jumpDistance).toFixed(2) }} />}
+      {Number.isFinite(jumpDistance) && <StatPill stat={{ label: "JD", value: jumpDistance.toFixed(2) }} />}
     </div>
   )
 }

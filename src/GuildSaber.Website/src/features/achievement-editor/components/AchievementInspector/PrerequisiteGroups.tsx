@@ -1,6 +1,5 @@
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import type { GroupDraft } from "@/features/achievement-editor/achievementDraft"
 import {
   AchievementPicker,
   InspectorField,
@@ -8,6 +7,7 @@ import {
   type Choice,
   type GraphPick,
 } from "@/features/achievement-editor/components/InspectorControls"
+import type { GroupDraft } from "@/features/achievement-editor/utils/achievementDraft"
 import { Plus, Trash2 } from "lucide-react"
 
 function describeGroup({ count, ids }: GroupDraft) {

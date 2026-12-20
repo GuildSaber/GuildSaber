@@ -1,6 +1,6 @@
 import type { RankedMap, RankedMapRequirements } from "@/client"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { PROHIBITED_DEFAULT_KEYS } from "@/utils/modifiers"
+import { PROHIBITED_DEFAULT_KEYS } from "@/features/maps/utils/modifiers"
 import { Info } from "lucide-react"
 import { useState } from "react"
 
@@ -72,7 +72,7 @@ const getBadges = (req: RankedMapRequirements) =>
     {
       show: isDefined(req.maxPauseDurationSec),
       label: "Total Pause",
-      value: `<${req.maxPauseDurationSec}s`,
+      value: `≤ ${req.maxPauseDurationSec}s`,
     },
     {
       show: req.mandatoryModifiers && req.mandatoryModifiers !== MODIFIER_NONE,

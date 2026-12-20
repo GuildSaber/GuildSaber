@@ -5,7 +5,7 @@ import {
   achievementDraft,
   buildAchievementRequest,
   changeRequirement,
-} from "../src/features/achievement-editor/achievementDraft.ts"
+} from "../src/features/achievement-editor/utils/achievementDraft.ts"
 
 const pass = { requiredPassCount: 0, perPassXp: 0, categoryFilter: null }
 

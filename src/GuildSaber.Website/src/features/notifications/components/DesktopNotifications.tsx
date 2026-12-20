@@ -2,7 +2,7 @@ import type { NotificationSummary, PlayerId } from "@/client"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import NotificationButton from "@/features/notifications/components/NotificationButton"
 import NotificationInbox from "@/features/notifications/components/NotificationInbox"
-import { unreadInGuild } from "@/features/notifications/utils"
+import { unreadInGuild } from "@/features/notifications/utils/display"
 import { useState } from "react"
 
 interface Props {
