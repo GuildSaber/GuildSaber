@@ -170,6 +170,7 @@ const GuildMapsFilters = ({ categories }: Props) => {
           <span className="font-semibold text-amber-400">{stars[1]}</span>
         </FieldDescription>
         <Slider
+          data-vaul-no-drag
           className="**:data-[slot=slider-range]:bg-amber-400 **:data-[slot=slider-thumb]:border-amber-400 **:data-[slot=slider-thumb]:ring-amber-400/50"
           value={stars}
           min={MIN_STARS}
@@ -189,6 +190,7 @@ const GuildMapsFilters = ({ categories }: Props) => {
           <span className="font-semibold text-primary">{bpm[1]}</span>
         </FieldDescription>
         <Slider
+          data-vaul-no-drag
           value={bpm}
           min={MIN_BPM}
           max={MAX_BPM}

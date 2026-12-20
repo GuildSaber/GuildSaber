@@ -80,7 +80,7 @@ export function MobileMenuSlot() {
   )
 }
 
-/** Close the mobile sheet when open and optionally move focus after it dismisses. */
+/** Close the mobile drawer when open and optionally move focus after it dismisses. */
 export const useCloseSidebarPortal = () => {
   const closeRef = useContext(SidebarPortalContext)?.closeRef
 

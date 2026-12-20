@@ -15,7 +15,7 @@ import {
   SidebarPortalProvider,
   useCloseSidebarPortal,
 } from "@/components/SideBar/SidebarPortal"
-import SidebarPortalSheet from "@/components/SideBar/SidebarPortalSheet"
+import SidebarPortalDrawer from "@/components/SideBar/SidebarPortalDrawer"
 import { Separator } from "@/components/ui/separator"
 import { useSession } from "@/features/auth/hooks/useSession"
 import GuildsSelector from "@/features/guilds/components/GuildSelector"
@@ -54,7 +54,7 @@ const SideBar = () => {
         />
 
         {hasContent && meta && setContainer && closeRef && (
-          <SidebarPortalSheet
+          <SidebarPortalDrawer
             key={pathname}
             meta={meta}
             setContainer={setContainer}
