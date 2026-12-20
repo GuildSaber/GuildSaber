@@ -1,3 +1,4 @@
+import { createFileRoute } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 
 const CONTROLLER_NAME = "Kuurama, operator of GuildSaber"
@@ -571,4 +572,4 @@ const PrivacyPolicy = () => (
   </main>
 )
 
-export default PrivacyPolicy
+export const Route = createFileRoute("/privacy-policy")({ component: PrivacyPolicy })

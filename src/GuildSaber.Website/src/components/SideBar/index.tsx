@@ -16,8 +16,8 @@ import { isJoined } from "@/features/guilds/utils/membership"
 import DesktopNotifications from "@/features/notifications/components/DesktopNotifications"
 import { useNotificationSummary } from "@/features/notifications/hooks/useNotificationSummary"
 import { cn } from "@/lib/utils"
+import { Link, useLocation } from "@tanstack/react-router"
 import { useContext } from "react"
-import { Link, useLocation } from "react-router"
 import { useMediaQuery } from "usehooks-ts"
 
 export { MobileMenuSlot, SidebarPortal, SidebarPortalProvider, useCloseSidebarPortal }
@@ -25,7 +25,7 @@ export { MobileMenuSlot, SidebarPortal, SidebarPortalProvider, useCloseSidebarPo
 const SideBar = () => {
   const { data: session } = useSession()
   const { hasContent, meta, setContainer, closeRef } = useContext(SidebarPortalContext) ?? {}
-  const { pathname } = useLocation()
+  const pathname = useLocation({ select: (location) => location.pathname })
   const isDesktop = useMediaQuery("(min-width: 64rem)")
 
   const playerId = session?.player.id

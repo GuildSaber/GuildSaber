@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { useNavigate } from "@tanstack/react-router"
 import { Home, RefreshCw, ServerCrash, type LucideIcon } from "lucide-react"
-import { useNavigate } from "react-router"
 
 const variants = {
   error: { container: "bg-destructive/10", icon: "text-destructive" },
@@ -49,7 +49,7 @@ const ErrorState = ({
     {
       label: "Go home",
       icon: Home,
-      onClick: () => void navigate("/"),
+      onClick: () => void navigate({ to: "/" }),
       variant: "default",
     },
   ]

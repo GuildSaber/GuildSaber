@@ -8,7 +8,7 @@ export default defineConfig({
   },
   jsPlugins: ["@stylistic/eslint-plugin"],
   plugins: ["typescript", "react"],
-  ignorePatterns: ["src/client/**", "src/components/ui/**"],
+  ignorePatterns: ["src/client/**", "src/components/ui/**", "src/routeTree.gen.ts"],
   rules: {
     "@stylistic/line-comment-position": ["error", { position: "above" }],
     "@stylistic/linebreak-style": ["error", "unix"],

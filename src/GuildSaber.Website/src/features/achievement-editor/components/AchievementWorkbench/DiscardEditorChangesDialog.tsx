@@ -8,13 +8,15 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { useBlocker } from "@tanstack/react-router"
 import { useCallback, useEffect } from "react"
-import { useBeforeUnload, useBlocker, type Blocker } from "react-router"
+
+export type EditorNavigationBlocker = ReturnType<typeof useEditorNavigationGuard>
 
 interface Props {
   busy: boolean
   dirty: boolean
-  blocker: Blocker
+  blocker: EditorNavigationBlocker
   pending?: boolean
   onCancel?: () => void
   onDiscard?: () => void
@@ -22,20 +24,14 @@ interface Props {
 
 export const useEditorNavigationGuard = (busy: boolean, dirty: boolean) => {
   const shouldBlock = dirty || busy
-  const blocker = useBlocker(shouldBlock)
-  useBeforeUnload(
-    useCallback(
-      (event: BeforeUnloadEvent) => {
-        if (shouldBlock) {
-          event.preventDefault()
-        }
-      },
-      [shouldBlock],
-    ),
-  )
+  const blocker = useBlocker({
+    shouldBlockFn: useCallback(() => shouldBlock, [shouldBlock]),
+    enableBeforeUnload: shouldBlock,
+    withResolver: true,
+  })
 
   useEffect(() => {
-    if (blocker.state === "blocked" && !shouldBlock) {
+    if (blocker.status === "blocked" && !shouldBlock) {
       blocker.proceed()
     }
   }, [blocker, shouldBlock])
@@ -48,7 +44,7 @@ export const DiscardEditorChangesDialog = ({ busy, dirty, blocker, pending, onCa
 
   return (
     <AlertDialog
-      open={Boolean(pending && dirty) || (shouldBlock && blocker.state === "blocked")}
+      open={Boolean(pending && dirty) || (shouldBlock && blocker.status === "blocked")}
       onOpenChange={(open) => {
         if (open) {
           return
@@ -56,7 +52,7 @@ export const DiscardEditorChangesDialog = ({ busy, dirty, blocker, pending, onCa
 
         onCancel?.()
 
-        if (blocker.state === "blocked") {
+        if (blocker.status === "blocked") {
           blocker.reset()
         }
       }}
@@ -77,7 +73,7 @@ export const DiscardEditorChangesDialog = ({ busy, dirty, blocker, pending, onCa
               type="button"
               variant="destructive"
               onClick={() => {
-                if (blocker.state === "blocked") {
+                if (blocker.status === "blocked") {
                   blocker.proceed()
                 } else {
                   onDiscard?.()

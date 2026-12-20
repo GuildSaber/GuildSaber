@@ -3,12 +3,12 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useSession } from "@/features/auth/hooks/useSession"
 import GuildMembership from "@/features/guilds/components/GuildMembership"
-import { contextPath, useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
+import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
 import { hasPermission, isJoined } from "@/features/guilds/utils/membership"
 import { decimalToHex, getTextColor } from "@/utils/color"
 import { getCdnUrl } from "@/utils/url"
+import { Link } from "@tanstack/react-router"
 import { Medal } from "lucide-react"
-import { Link } from "react-router"
 
 const GuildHeader = () => {
   const { data: session } = useSession()
@@ -64,7 +64,10 @@ const GuildHeader = () => {
 
           {canEditAchievements && context?.id !== undefined && (
             <Button asChild variant="outline" size="sm" className="max-lg:h-11">
-              <Link to={`${contextPath(id, context.id)}/achievement-graph`}>
+              <Link
+                to="/guilds/$guildId/contexts/$contextId/achievement-graph"
+                params={{ guildId: String(id), contextId: String(context.id) }}
+              >
                 <Medal />
                 Edit achievements
               </Link>

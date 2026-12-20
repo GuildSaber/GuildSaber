@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button"
 import { GuildAvatar } from "@/features/guilds/components/GuildAvatar"
 import type { GuildShortcutInfo } from "@/features/guilds/hooks/useGuildShortcuts"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
-import { Link } from "react-router"
+import { Link } from "@tanstack/react-router"
 
 interface Props {
   shortcut: GuildShortcutInfo
@@ -13,7 +13,7 @@ interface Props {
 const GuildShortcut = ({ shortcut, showName = false, onSelect }: Props) => {
   const setSelectedGuild = useGuildsStore((state) => state.setSelectedGuild)
 
-  const { guildId, name, to } = shortcut
+  const { guildId, name, link } = shortcut
 
   const handleSelect = () => {
     setSelectedGuild(guildId)
@@ -23,7 +23,7 @@ const GuildShortcut = ({ shortcut, showName = false, onSelect }: Props) => {
   if (showName) {
     return (
       <Button asChild variant="ghost" className="w-full justify-start gap-2 px-2 py-5">
-        <Link to={to} title={name} onClick={handleSelect}>
+        <Link {...link} title={name} onClick={handleSelect}>
           <GuildAvatar guildId={guildId} name={name} className="size-8" />
           <span className="truncate">{name}</span>
         </Link>
@@ -33,7 +33,7 @@ const GuildShortcut = ({ shortcut, showName = false, onSelect }: Props) => {
 
   return (
     <Link
-      to={to}
+      {...link}
       title={name}
       aria-label={name}
       className="focus-visible:outline-ring shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-1"

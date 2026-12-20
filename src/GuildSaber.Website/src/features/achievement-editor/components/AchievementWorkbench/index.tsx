@@ -4,7 +4,10 @@ import { Button } from "@/components/ui/button"
 import type { AchievementDraft } from "@/features/achievement-editor/utils/achievementDraft"
 import { AchievementInspector } from "@/features/achievement-editor/components/AchievementInspector"
 import { AchievementLines } from "@/features/achievement-editor/components/AchievementWorkbench/AchievementLines"
-import { DiscardEditorChangesDialog } from "@/features/achievement-editor/components/AchievementWorkbench/DiscardEditorChangesDialog"
+import {
+  DiscardEditorChangesDialog,
+  type EditorNavigationBlocker,
+} from "@/features/achievement-editor/components/AchievementWorkbench/DiscardEditorChangesDialog"
 import { EditorHeader } from "@/features/achievement-editor/components/AchievementWorkbench/EditorHeader"
 import { GraphCatalog } from "@/features/achievement-editor/components/AchievementWorkbench/GraphCatalog"
 import { StandaloneAchievements } from "@/features/achievement-editor/components/AchievementWorkbench/StandaloneAchievements"
@@ -28,7 +31,6 @@ import { cn } from "@/lib/utils"
 import { useIsMutating } from "@tanstack/react-query"
 import { CircleAlert, Library } from "lucide-react"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import type { Blocker } from "react-router"
 import { toast } from "sonner"
 import { useMediaQuery } from "usehooks-ts"
 import "./achievementWorkbench.css"
@@ -87,7 +89,7 @@ export const AchievementWorkbench = ({
   graph: AchievementGraphConfiguration
   refreshError: Error | null
   draft: EditorDraft | null
-  blocker: Blocker
+  blocker: EditorNavigationBlocker
   onRetry: () => void
   onDraftChange: (draft: EditorDraft | null) => void
   onBusyChange: (busy: boolean) => void

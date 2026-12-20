@@ -1,4 +1,5 @@
 import tailwindcss from "@tailwindcss/vite"
+import { tanstackRouter } from "@tanstack/router-plugin/vite"
 import react from "@vitejs/plugin-react"
 import { isIPv4 } from "node:net"
 import path from "node:path"
@@ -26,13 +27,17 @@ export default defineConfig(({ command, mode }) => {
   const target = apiUrl && URL.canParse(apiUrl) ? apiUrl : "http://localhost:5042"
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      tanstackRouter({ routesDirectory: "./src/pages", autoCodeSplitting: true, quoteStyle: "double" }),
+      react(),
+      tailwindcss(),
+    ],
     build: {
       rolldownOptions: {
         output: {
           codeSplitting: {
             // Keep the shared React runtime cacheable across page updates.
-            groups: [{ name: "react", test: /node_modules[\\/](?:react|react-dom|react-router)[\\/]/ }],
+            groups: [{ name: "react", test: /node_modules[\\/](?:react|react-dom)[\\/]/ }],
           },
         },
       },

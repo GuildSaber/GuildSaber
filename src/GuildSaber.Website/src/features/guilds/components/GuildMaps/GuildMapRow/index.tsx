@@ -6,6 +6,7 @@ import Image from "@/components/Image"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import GuildMapRowCategories from "@/features/guilds/components/GuildMaps/GuildMapRow/GuildMapRowCategories"
+import { mapLink } from "@/features/guilds/utils/navigation"
 import { useArcViewerStore } from "@/features/maps/stores/arcViewerStore"
 import { useReplayStore } from "@/features/maps/stores/replayStore"
 import { getMapCover } from "@/features/maps/utils/beatsaver"
@@ -13,8 +14,8 @@ import { LEADERBOARD, MAP_DIFFICULTY } from "@/features/maps/utils/constants"
 import { formatAccuracy } from "@/features/maps/utils/score"
 import { cn } from "@/lib/utils"
 import { formatDate } from "@/utils/time"
+import { Link } from "@tanstack/react-router"
 import { DownloadCloud, Play, Sparkles, SquarePlay, Star } from "lucide-react"
-import { Link } from "react-router"
 import { useCopyToClipboard } from "usehooks-ts"
 
 const STATUS_COLORS: Record<RankedScore["type"], string> = {
@@ -30,13 +31,17 @@ const STATUS_COLORS: Record<RankedScore["type"], string> = {
 
 interface Props {
   rankedMap: RankedMapSimple
+  defaultId?: number
   rankedScore?: RankedScore
   point?: PointLite
 }
 
-const GuildMapRow = ({ rankedMap, rankedScore, point }: Props) => {
+const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
   const version = rankedMap.versions.at(0)
-  const mapLink = `maps/${rankedMap.id}${point?.id === undefined ? "" : `?point=${point.id}`}`
+  const link = {
+    ...mapLink(rankedMap, defaultId),
+    search: point?.id === undefined ? {} : { point: String(point.id) },
+  }
 
   const { openArcViewer } = useArcViewerStore()
   const { openReplay } = useReplayStore()
@@ -46,7 +51,7 @@ const GuildMapRow = ({ rankedMap, rankedScore, point }: Props) => {
     return (
       <Card className="justify-center py-3">
         <CardContent className="flex flex-wrap items-center gap-2 px-3">
-          <Link to={mapLink} className="text-blue-400 hover:underline">
+          <Link {...link} className="text-blue-400 hover:underline">
             Map #{rankedMap.id}
           </Link>
           <span className="text-muted-foreground text-sm">Map version unavailable.</span>
@@ -101,7 +106,7 @@ const GuildMapRow = ({ rankedMap, rankedScore, point }: Props) => {
             </div>
 
             <div>
-              <Link to={mapLink} className="group">
+              <Link {...link} className="group">
                 <p className="line-clamp-2 min-w-0 overflow-hidden break-all text-blue-400 group-hover:underline">
                   {song.info.name}
                 </p>

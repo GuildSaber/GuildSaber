@@ -13,6 +13,12 @@ pnpm run dev:ext
 
 Open [localhost:5044](http://localhost:5044). This uses the shared development API at `https://api-dev.guildsaber.com`. Writes affect shared data. For a local API at `http://localhost:5042`, use `pnpm run dev` instead.
 
+## Routing
+
+TanStack Router uses [src/pages](src/pages/) as its routes directory. Add a page there and export `Route` with `createFileRoute`. For example, [`maps/$mapId.tsx`](src/pages/maps/$mapId.tsx) matches `/maps/42`. The shared layout lives in [`__root.tsx`](src/pages/__root.tsx).
+
+Running `pnpm run dev` or `pnpm run build` regenerates [src/routeTree.gen.ts](src/routeTree.gen.ts). Include the generated changes with your pages and leave the file unedited.
+
 ## Generated client
 
 The dev and build scripts generate `src/client/` from the checked-in [OpenAPI document](openapi/GuildSaber.Api.json). A frontend-only change needs no local .NET build. Regenerate the client with `pnpm run api` after pulling contract changes or before running checks in a fresh checkout. Git ignores the generated files.

@@ -1,12 +1,12 @@
 import type { PlayerNotification } from "@/client"
 import { Button } from "@/components/ui/button"
-import { contextPath } from "@/features/guilds/hooks/useGuildRoute"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
+import { guildLink } from "@/features/guilds/utils/navigation"
 import NotificationContent from "@/features/notifications/components/NotificationInbox/NotificationContent"
 import { notificationGuidance, notificationTitle } from "@/features/notifications/utils/display"
 import { cn } from "@/lib/utils"
+import { Link } from "@tanstack/react-router"
 import { Mail, MailOpen } from "lucide-react"
-import { Link } from "react-router"
 
 interface Props {
   item: PlayerNotification
@@ -38,7 +38,7 @@ const NotificationRow = ({ item, isPending, onToggle, onClose }: Props) => {
       )}
     >
       <Link
-        to={contextPath(item.guildId)}
+        {...guildLink(item.guildId)}
         className="group flex min-h-11 items-start gap-1 rounded text-sm focus-visible:ring-2"
         onClick={handleOpenGuild}
       >

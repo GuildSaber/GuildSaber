@@ -5,8 +5,8 @@ import GuildApplication from "@/features/guilds/components/GuildMembership/Guild
 import GuildDeparture from "@/features/guilds/components/GuildMembership/GuildDeparture"
 import { useJoinGuild } from "@/features/guilds/hooks/useJoinGuild"
 import { departureRequest, isJoined } from "@/features/guilds/utils/membership"
+import { Link } from "@tanstack/react-router"
 import { Check, Clock3, LoaderCircle } from "lucide-react"
-import { Link } from "react-router"
 
 interface Props {
   guild: Guild

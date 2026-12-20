@@ -3,13 +3,23 @@ import AccountHeader from "@/features/auth/components/AccountHeader"
 import AccountSetup from "@/features/auth/components/AccountSetup"
 import SigninOptions from "@/features/auth/components/SigninOptions"
 import { useSession } from "@/features/auth/hooks/useSession"
+import { Link } from "@tanstack/react-router"
 import { CircleX } from "lucide-react"
-import { useQueryState } from "nuqs"
-import { Link } from "react-router"
+import { parseAsString, useQueryStates } from "nuqs"
 
-const Auth = () => {
-  const [error] = useQueryState("error")
+// The API encodes callback errors before serializing the query string.
+const decodeCallbackError = (error: string) => {
+  try {
+    return decodeURIComponent(error.replace(/\+/g, " "))
+  } catch {
+    return error
+  }
+}
+
+const AccountPanel = () => {
+  const [{ error, type, status }] = useQueryStates({ error: parseAsString, type: parseAsString, status: parseAsString })
   const { data: session } = useSession()
+  const isCallback = status && (type === "auth" || type === "discordLink")
 
   return (
     <main className="flex flex-1 flex-col items-center justify-center max-lg:pb-16">
@@ -33,7 +43,7 @@ const Auth = () => {
               {error && (
                 <p className="mt-4 mb-2 flex items-center gap-2 break-all text-red-700">
                   <CircleX className="mr-1 inline h-5 w-5 shrink-0" />
-                  {decodeURIComponent(error.replace(/\+/g, " "))}
+                  {isCallback ? decodeCallbackError(error) : error}
                 </p>
               )}
             </>
@@ -52,4 +62,4 @@ const Auth = () => {
   )
 }
 
-export default Auth
+export default AccountPanel

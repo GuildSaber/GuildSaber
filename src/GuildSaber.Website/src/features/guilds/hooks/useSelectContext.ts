@@ -1,13 +1,11 @@
-import { contextPath, useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
+import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
-import { useLocation, useNavigate } from "react-router"
-
-const RESET_ON_SWITCH = ["page", "categories", "matchAnyCategory"]
+import { contextSearch, guildLink } from "@/features/guilds/utils/navigation"
+import { useNavigate } from "@tanstack/react-router"
 
 export const useSelectContext = () => {
   const { guildId, contextId, defaultId } = useGuildRoute()
   const navigate = useNavigate()
-  const { search } = useLocation()
   const setLastContext = useGuildsStore((state) => state.setLastContext)
 
   return (id?: number) => {
@@ -15,12 +13,7 @@ export const useSelectContext = () => {
       return
     }
 
-    const params = new URLSearchParams(search)
-    for (const key of RESET_ON_SWITCH) {
-      params.delete(key)
-    }
-
     setLastContext(guildId, id)
-    navigate({ pathname: contextPath(guildId, id, defaultId), search: params.toString() })
+    void navigate({ ...guildLink(guildId, id, defaultId), search: contextSearch })
   }
 }

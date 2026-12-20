@@ -15,6 +15,9 @@ dist-ssr
 # Generated client output
 src/client/
 
+# TanStack Router generator cache
+.tanstack/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

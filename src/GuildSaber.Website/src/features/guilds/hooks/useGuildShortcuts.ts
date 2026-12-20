@@ -1,6 +1,7 @@
 import type { Member } from "@/client"
-import { contextPath, useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
+import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
+import { guildLink } from "@/features/guilds/utils/navigation"
 
 export const useGuildShortcuts = (members: Member[]) => {
   const { guildId: routeGuildId, contextId, defaultId } = useGuildRoute()
@@ -10,10 +11,8 @@ export const useGuildShortcuts = (members: Member[]) => {
   const shortcuts = members.map(({ guildId, guildName }) => ({
     guildId,
     name: guildName ?? `Guild #${guildId}`,
-    to:
-      guildId === routeGuildId
-        ? contextPath(guildId, contextId, defaultId)
-        : contextPath(guildId, lastContexts?.[guildId]),
+    link:
+      guildId === routeGuildId ? guildLink(guildId, contextId, defaultId) : guildLink(guildId, lastContexts?.[guildId]),
   }))
 
   const activeGuildId = routeGuildId ?? savedGuildId

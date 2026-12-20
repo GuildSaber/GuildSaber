@@ -1,8 +1,8 @@
 import SidebarButton from "@/components/SideBar/SidebarButton"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { cn } from "@/lib/utils"
+import { Link } from "@tanstack/react-router"
 import { Compass, LogIn, Package } from "lucide-react"
-import { Link } from "react-router"
 
 interface LinkProps {
   onClick?: () => void
@@ -19,15 +19,15 @@ export const SidebarJoinLink = ({ onClick }: LinkProps) => (
 
 export const SidebarModLink = ({ onClick }: LinkProps) => (
   <SidebarButton asChild>
-    <Link
-      to="https://github.com/GuildSaber/GuildSaber/releases/latest"
+    <a
+      href="https://github.com/GuildSaber/GuildSaber/releases/latest"
       target="_blank"
       rel="noopener noreferrer"
       onClick={onClick}
     >
       <Package aria-hidden className="size-6" />
       <span>Get PC Mod</span>
-    </Link>
+    </a>
   </SidebarButton>
 )
 
@@ -56,13 +56,13 @@ export const SidebarUserLink = ({ onClick }: LinkProps) => {
 
 export const SidebarFooter = ({ onClick }: LinkProps) => (
   <footer className="text-muted-foreground flex flex-wrap items-center justify-start gap-x-4 text-xs max-lg:border-t max-lg:px-4 max-lg:py-1 lg:mt-auto">
-    <Link
-      to="https://github.com/GuildSaber/GuildSaber"
+    <a
+      href="https://github.com/GuildSaber/GuildSaber"
       className="flex min-h-11 items-center hover:underline lg:min-h-7"
       onClick={onClick}
     >
       Source Code
-    </Link>
+    </a>
 
     <Link to="/privacy-policy" className="flex min-h-11 items-center hover:underline lg:min-h-7" onClick={onClick}>
       Privacy Policy

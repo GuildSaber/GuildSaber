@@ -6,11 +6,11 @@ import DialogReplay from "@/features/maps/components/DialogReplay"
 import "@/index.css"
 import "@/lib/client"
 import queryClient from "@/lib/queryClient"
-import Router from "@/router"
+import { router } from "@/router"
 import "@fontsource-variable/jetbrains-mono"
 import "@fontsource-variable/lexend"
 import { QueryClientProvider } from "@tanstack/react-query"
-import { NuqsAdapter } from "nuqs/adapters/react-router/v7"
+import { RouterProvider } from "@tanstack/react-router"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 
@@ -21,14 +21,12 @@ if (rootElement) {
     <StrictMode>
       <ThemeProvider defaultTheme="dark">
         <TooltipProvider>
-          <NuqsAdapter>
-            <QueryClientProvider client={queryClient}>
-              <Router />
-              <DialogArcViewer />
-              <DialogReplay />
-              <Toaster />
-            </QueryClientProvider>
-          </NuqsAdapter>
+          <QueryClientProvider client={queryClient}>
+            <RouterProvider router={router} />
+            <DialogArcViewer />
+            <DialogReplay />
+            <Toaster />
+          </QueryClientProvider>
         </TooltipProvider>
       </ThemeProvider>
     </StrictMode>,

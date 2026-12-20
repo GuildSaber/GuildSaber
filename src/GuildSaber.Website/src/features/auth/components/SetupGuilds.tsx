@@ -4,13 +4,13 @@ import Image from "@/components/Image"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import GuildMembership from "@/features/guilds/components/GuildMembership"
-import { contextPath } from "@/features/guilds/hooks/useGuildRoute"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
 import { setupGuilds } from "@/features/guilds/utils/membership"
+import { guildLink } from "@/features/guilds/utils/navigation"
 import { getCdnUrl } from "@/utils/url"
 import { useQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
 import { ArrowUpRight } from "lucide-react"
-import { Link } from "react-router"
 
 const SetupGuilds = () => (
   <section className="@container space-y-3" aria-label="Guilds">
@@ -62,7 +62,7 @@ const SetupGuild = ({ id, name }: SetupGuildProps) => {
     >
       <Link
         className="group flex min-h-11 min-w-0 items-center gap-2 rounded-lg focus-visible:ring-2 @min-[20rem]:gap-3"
-        to={contextPath(id)}
+        {...guildLink(id)}
         onClick={() => setSelectedGuild(id)}
       >
         <Image

@@ -21,7 +21,7 @@ interface Params extends GuildMapFilters {
 export const useGuildMaps = (filters: Params) => {
   const sessionQuery = useSession()
   const { data: session } = sessionQuery
-  const { guildId, guild, context } = useGuildRoute()
+  const { guildId, guild, context, defaultId } = useGuildRoute()
 
   const path = { contextId: context?.id ?? 0 }
   const query = {
@@ -104,6 +104,7 @@ export const useGuildMaps = (filters: Params) => {
 
       return {
         rankedMap,
+        defaultId,
         rankedScore: selected?.rankedScore,
         point: contextPoints.length > 1 ? selected?.point : undefined,
       }

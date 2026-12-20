@@ -12,9 +12,9 @@ import NotificationInbox from "@/features/notifications/components/NotificationI
 import { UnreadBadge } from "@/features/notifications/components/UnreadBadge"
 import { unreadInGuild, unreadLabel } from "@/features/notifications/utils/display"
 import { cn } from "@/lib/utils"
+import { useParams } from "@tanstack/react-router"
 import { useContext, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { useMatch } from "react-router"
 import "./mobileMenu.css"
 
 interface TriggerProps {
@@ -24,11 +24,11 @@ interface TriggerProps {
 
 const MobileMenuTrigger = ({ members, count }: TriggerProps) => {
   const slot = useContext(SidebarPortalContext)?.menuSlot
-  const route = useMatch("/guilds/:guildId/*")
+  const routeGuildId = useParams({ strict: false, select: (params) => params.guildId })
   const selectedGuild = useGuildsStore((state) => state.selectedGuild)
 
   const selected = members.find((guild) => guild.guildId === selectedGuild) ?? members[0]
-  const activeGuildId = Number(route?.params.guildId) || selected?.guildId
+  const activeGuildId = Number(routeGuildId) || selected?.guildId
   const activeGuild = members.find((guild) => guild.guildId === activeGuildId)
 
   const trigger = (

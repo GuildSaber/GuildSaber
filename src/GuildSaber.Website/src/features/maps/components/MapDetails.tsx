@@ -1,21 +1,22 @@
 import ErrorState from "@/components/ErrorState"
 import { Separator } from "@/components/ui/separator"
-import { contextPath, defaultContextId } from "@/features/guilds/hooks/useGuildRoute"
+import { defaultContextId, mapLink } from "@/features/guilds/utils/navigation"
 import MapAchievements from "@/features/maps/components/MapAchievements"
 import MapHeader from "@/features/maps/components/MapHeader"
 import MapLeaderboard from "@/features/maps/components/MapLeaderboard"
 import { MapContextProvider } from "@/features/maps/contexts/mapContext"
 import { useRankedMap } from "@/features/maps/hooks/useRankedMap"
+import { Navigate, useMatch, useRouter } from "@tanstack/react-router"
 import { SearchX } from "lucide-react"
-import { Navigate, useLocation, useParams } from "react-router"
 
-const MapsPage = () => {
-  const { mapId } = useParams()
-  const { pathname, search } = useLocation()
+const MapDetails = () => {
+  // During a navigation the global location already points to the next page.
+  const { pathname, mapId } = useMatch({
+    strict: false,
+    select: (match) => ({ pathname: match.pathname, mapId: match.params.mapId }),
+  })
+  const router = useRouter()
   const { map, guild, isLoading, isGuildError } = useRankedMap(mapId)
-
-  const listPath = map && guild && contextPath(map.guildId, map.contextId, defaultContextId(guild.contexts))
-  const canonicalPath = listPath && `${listPath}/maps/${map.id}`
 
   if (!map && !isLoading) {
     return (
@@ -28,8 +29,12 @@ const MapsPage = () => {
     )
   }
 
-  if (canonicalPath && pathname !== canonicalPath) {
-    return <Navigate replace to={`${canonicalPath}${search}`} />
+  if (map && guild) {
+    const canonical = mapLink(map, defaultContextId(guild.contexts))
+
+    if (pathname !== router.buildLocation(canonical).pathname) {
+      return <Navigate {...canonical} replace search hash />
+    }
   }
 
   return (
@@ -53,4 +58,4 @@ const MapsPage = () => {
   )
 }
 
-export default MapsPage
+export default MapDetails

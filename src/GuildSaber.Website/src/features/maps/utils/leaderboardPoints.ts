@@ -1,5 +1,8 @@
 import type { GuildExtended, RankedMap } from "@/client"
 
+export const validateMapSearch = (search: Record<string, unknown>): { point?: string } =>
+  typeof search.point === "string" ? { point: search.point } : {}
+
 export const leaderboardPoints = (
   guild: Pick<GuildExtended, "contexts" | "pointsLite"> | undefined,
   contextId: RankedMap["contextId"] | undefined,

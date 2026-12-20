@@ -12,11 +12,11 @@ import {
 import { useAchievementGraph } from "@/features/achievement-editor/hooks/useAchievementGraph"
 import type { EditorDraft } from "@/features/achievement-editor/hooks/useInspectorDraft"
 import { useSession } from "@/features/auth/hooks/useSession"
+import { defaultContextId, guildLink } from "@/features/guilds/utils/navigation"
 import { skipToken, useQuery } from "@tanstack/react-query"
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { ArrowLeft, ChevronRight, Layers, LoaderCircle, LockKeyhole, RefreshCw, SearchX } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
-import { Link, useNavigate, useParams } from "react-router"
-import { contextPath, defaultContextId } from "@/features/guilds/hooks/useGuildRoute"
 
 const positiveId = (value: string | undefined) => {
   if (!value || !/^\d+$/.test(value)) {
@@ -76,8 +76,8 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
   const playerId = sessionReady ? sessionQuery.data?.player.id : undefined
   const guild = guildQuery.data?.guild.id === guildId ? guildQuery.data : undefined
   const context = guild?.contexts.find((candidate) => candidate.id === contextId)
-  const guildListPath =
-    guildId === undefined ? undefined : contextPath(guildId, contextId, defaultContextId(guild?.contexts))
+  const guildListLink =
+    guildId === undefined ? undefined : guildLink(guildId, contextId, defaultContextId(guild?.contexts))
   const viewId = useId()
   const [access, setAccess] = useState<{ version: number; error?: AccessError }>({ version: 0 })
   const accessKey = `${viewId}-${access.version}`
@@ -194,7 +194,7 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
             ? [
                 hasDraft
                   ? { label: "Sign in in a new tab", onClick: () => window.open("/auth", "_blank", "noopener") }
-                  : { label: "Sign in", onClick: () => void navigate("/auth") },
+                  : { label: "Sign in", onClick: () => void navigate({ to: "/auth" }) },
                 { label: "Try again", icon: RefreshCw, onClick: retry, variant: "outline" },
               ]
             : [{ label: "Try again", icon: RefreshCw, onClick: retry, variant: "outline" }]
@@ -237,9 +237,9 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
         aria-label="Achievement editor location"
         className="achievement-editor-location bg-background flex shrink-0 items-center gap-2 text-xs max-lg:order-last max-lg:border-t sm:gap-3 lg:min-h-11 lg:border-b lg:pb-3"
       >
-        {guildListPath ? (
+        {guildListLink ? (
           <Link
-            to={guildListPath}
+            {...guildListLink}
             title={guildName}
             className="text-muted-foreground hover:text-foreground flex min-w-0 items-center gap-2 rounded-md focus-visible:ring-2 max-lg:min-h-11 max-lg:max-w-[42vw]"
           >
@@ -265,9 +265,9 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
             </span>
           </>
         )}
-        {guildListPath && (
+        {guildListLink && (
           <Button asChild variant="ghost" size="sm" className="ml-auto max-lg:hidden">
-            <Link to={guildListPath}>
+            <Link {...guildListLink}>
               <ArrowLeft className="size-4" /> Back to guild
             </Link>
           </Button>
@@ -281,11 +281,18 @@ const AchievementGraphPage = ({ guildId, contextId }: { guildId?: number; contex
 }
 
 const AchievementGraph = () => {
-  const params = useParams()
+  const params = Route.useParams()
   const guildId = positiveId(params.guildId)
   const contextId = positiveId(params.contextId)
 
   return <AchievementGraphPage key={`${guildId}-${contextId}`} guildId={guildId} contextId={contextId} />
 }
 
-export default AchievementGraph
+export const Route = createFileRoute("/guilds/$guildId/contexts/$contextId/achievement-graph")({
+  component: AchievementGraph,
+  pendingComponent: () => (
+    <p role="status" className="text-muted-foreground p-6 text-sm">
+      Loading achievement editor…
+    </p>
+  ),
+})
