@@ -18,7 +18,6 @@ import {
 import SidebarPortalSheet from "@/components/SideBar/SidebarPortalSheet"
 import { Separator } from "@/components/ui/separator"
 import { useSession } from "@/features/auth/hooks/useSession"
-import ContextSelector from "@/features/guilds/components/ContextSelector"
 import GuildsSelector from "@/features/guilds/components/GuildSelector"
 import { isJoined } from "@/features/guilds/utils/membership"
 import DesktopNotifications from "@/features/notifications/components/DesktopNotifications"
@@ -94,8 +93,6 @@ const SideBar = () => {
           ) : (
             playerId !== undefined && <SidebarJoinLink />
           )}
-
-          <ContextSelector />
         </div>
 
         <div className="flex shrink-0 flex-col gap-1">

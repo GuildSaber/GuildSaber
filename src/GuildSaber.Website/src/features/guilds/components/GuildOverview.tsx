@@ -1,12 +1,14 @@
 import { SearchX } from "lucide-react"
 import ErrorState from "@/components/ErrorState"
-import { Separator } from "@/components/ui/separator"
+import ContextSelector from "@/features/guilds/components/ContextSelector"
 import GuildHeader from "@/features/guilds/components/GuildHeader"
 import GuildMaps from "@/features/guilds/components/GuildMaps"
 import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
+import { useSelectContext } from "@/features/guilds/hooks/useSelectContext"
 
 const GuildOverview = () => {
-  const { guild, isLoading } = useGuildRoute()
+  const { guild, contextId, isLoading } = useGuildRoute()
+  const selectContext = useSelectContext()
 
   if (!guild && !isLoading) {
     return (
@@ -22,7 +24,13 @@ const GuildOverview = () => {
   return (
     <main className="space-y-3">
       <GuildHeader />
-      <Separator className="my-6 h-0.5!" />
+      {guild && contextId !== undefined && (
+        <ContextSelector
+          contexts={guild.contexts}
+          selectedId={contextId}
+          onSelect={selectContext}
+        />
+      )}
 
       {guild?.contexts.length === 0 ? (
         <p className="text-sm text-muted-foreground" role="status">

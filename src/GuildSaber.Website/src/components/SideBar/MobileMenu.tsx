@@ -16,7 +16,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
-import ContextSelectorMobile from "@/features/guilds/components/ContextSelector/ContextSelectorMobile"
 import { GuildAvatar } from "@/features/guilds/components/GuildAvatar"
 import GuildsSelectorMobile from "@/features/guilds/components/GuildSelector/GuildsSelectorMobile"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
@@ -157,8 +156,6 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
                       <SidebarJoinLink onClick={closeMenu} />
                     )
                   )}
-
-                  <ContextSelectorMobile onSelect={closeMenu} />
                 </div>
 
                 <div className="flex flex-col gap-1">

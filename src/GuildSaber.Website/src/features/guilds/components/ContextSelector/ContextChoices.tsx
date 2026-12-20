@@ -1,37 +1,72 @@
-import { Check } from "lucide-react"
+import { Check, Search } from "lucide-react"
+import { useState } from "react"
 import type { GuildContext } from "@/client"
+import { Input } from "@/components/ui/input"
 import ContextIcon from "@/features/guilds/components/ContextSelector/ContextIcon"
-import {
-  contextName,
-  useGuildRoute,
-} from "@/features/guilds/hooks/useGuildRoute"
-import { useSelectContext } from "@/features/guilds/hooks/useSelectContext"
+import { contextName } from "@/features/guilds/hooks/useGuildRoute"
 import { cn } from "@/lib/utils"
 
 interface Props {
-  onSelect?: () => void
+  contexts: GuildContext[]
+  selectedId: number
+  searchable: boolean
+  onSelect: (id: number) => void
 }
 
-const ContextChoices = ({ onSelect }: Props) => {
-  const { contextId, guild } = useGuildRoute()
-  const selectContext = useSelectContext()
-
-  const handleSelect = (id?: number) => () => {
-    onSelect?.()
-    selectContext(id)
-  }
+const ContextChoices = ({
+  contexts,
+  selectedId,
+  searchable,
+  onSelect,
+}: Props) => {
+  const [search, setSearch] = useState("")
+  const query = searchable ? search.trim().toLowerCase() : ""
+  const results = contexts.filter((context) =>
+    contextName(context).toLowerCase().includes(query),
+  )
 
   return (
-    <div role="radiogroup" aria-label="Context" className="flex flex-col gap-1">
-      {guild?.contexts.map((context) => (
-        <ContextChoice
-          key={context.id}
-          context={context}
-          selected={context.id === contextId}
-          onClick={handleSelect(context.id)}
-        />
-      ))}
-    </div>
+    <>
+      {searchable && (
+        <div className="relative mx-1 mb-1.5 shrink-0">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            aria-label="Search contexts"
+            placeholder="Search contexts"
+            className="pl-9 max-lg:min-h-11 max-lg:text-base"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+      )}
+      <div className="min-h-0 space-y-1 overflow-y-auto overscroll-contain p-0.5">
+        {results.map((context) => {
+          const { id } = context
+
+          if (id === undefined) {
+            return null
+          }
+
+          return (
+            <ContextChoice
+              key={id}
+              context={context}
+              selected={id === selectedId}
+              onClick={() => onSelect(id)}
+            />
+          )
+        })}
+        {results.length === 0 && (
+          <p role="status" className="p-3 text-sm text-muted-foreground">
+            No matching contexts.
+          </p>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -44,11 +79,10 @@ interface ContextChoiceProps {
 const ContextChoice = ({ context, selected, onClick }: ContextChoiceProps) => (
   <button
     type="button"
-    role="radio"
-    aria-checked={selected}
+    aria-pressed={selected}
     onClick={onClick}
     className={cn(
-      "flex min-h-12 w-full items-start gap-2 rounded-lg px-3 py-2 text-left outline-hidden focus-visible:ring-2 focus-visible:ring-ring lg:min-h-0",
+      "flex min-h-12 w-full cursor-pointer items-start gap-2 rounded-lg px-3 py-2 text-left outline-hidden focus-visible:ring-2 focus-visible:ring-ring lg:min-h-0",
       selected ? "bg-[#FF8C35]/9" : "hover:bg-[#FF8C35]/5",
     )}
   >
@@ -71,7 +105,7 @@ const ContextChoice = ({ context, selected, onClick }: ContextChoiceProps) => (
       </span>
 
       {context.info?.description && (
-        <span className="block text-xs text-muted-foreground">
+        <span className="block text-xs wrap-anywhere text-muted-foreground">
           {context.info.description}
         </span>
       )}

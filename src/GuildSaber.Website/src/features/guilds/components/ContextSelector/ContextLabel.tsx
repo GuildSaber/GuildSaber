@@ -10,6 +10,7 @@ interface Props {
 
 const ContextLabel = ({ context, className }: Props) => (
   <span
+    title={contextName(context)}
     className={cn(
       "inline-flex min-w-0 items-center gap-1.5 text-orange-700 dark:text-[#FFA666]",
       className,

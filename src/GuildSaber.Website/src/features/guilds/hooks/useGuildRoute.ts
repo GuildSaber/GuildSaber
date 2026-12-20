@@ -14,7 +14,6 @@ export const useGuildRoute = () => {
   const params = useParams({ strict: false })
   const guildId = toId(params.guildId)
   const contextIdParam = toId(params.contextId)
-  const isMapRoute = params.mapId !== undefined
 
   const { data: guild, isLoading } = useQuery({
     ...getGuildExtendedOptions({ path: { guildId: params.guildId ?? "" } }),
@@ -35,7 +34,6 @@ export const useGuildRoute = () => {
     defaultId,
     guild,
     context,
-    isMapRoute,
     isLoading,
   }
 }

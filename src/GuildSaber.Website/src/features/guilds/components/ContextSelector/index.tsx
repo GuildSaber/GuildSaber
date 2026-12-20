@@ -1,59 +1,165 @@
-import { ChevronDown } from "lucide-react"
-import { useState } from "react"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import ContextChoices from "@/features/guilds/components/ContextSelector/ContextChoices"
+import { useLocation } from "@tanstack/react-router"
+import { ToggleGroup } from "radix-ui"
+import { useContext, useLayoutEffect, useRef, useState } from "react"
+import type { GuildContext } from "@/client"
+import { SidebarPortalContext } from "@/components/SideBar/SidebarPortal"
 import ContextLabel from "@/features/guilds/components/ContextSelector/ContextLabel"
-import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
+import ContextMenu, {
+  ContextMenuLabel,
+  contextMenuTriggerClass,
+} from "@/features/guilds/components/ContextSelector/ContextMenu"
+import {
+  splitContextTabs,
+  visibleContextCount,
+} from "@/features/guilds/utils/contextTabs"
+import { cn } from "@/lib/utils"
 
-const ContextSelector = () => {
-  const { guild, context, isMapRoute } = useGuildRoute()
-  const [open, setOpen] = useState(false)
+interface Props {
+  contexts: GuildContext[]
+  selectedId: number
+  onSelect: (id: number) => void
+}
 
-  const close = () => setOpen(false)
+const ContextSelector = ({ contexts, selectedId, onSelect }: Props) => {
+  const hasSidePanel = useContext(SidebarPortalContext)?.hasContent
+  const available = contexts.filter((context) => context.id !== undefined)
 
-  if (!guild || !context) {
+  if (
+    available.length < 2 ||
+    !available.some((context) => context.id === selectedId)
+  ) {
     return null
   }
 
-  if (guild.contexts.length < 2 || isMapRoute) {
-    return (
-      <div className="flex h-11 shrink-0 items-center rounded-lg border bg-background px-3 shadow-xs dark:bg-input/30">
-        <ContextLabel context={context} className="text-sm font-medium" />
-      </div>
-    )
-  }
+  return (
+    <div
+      className={cn(
+        "flex min-h-11 items-center border-b",
+        // Leave room for the floating Filters or Achievements button while scrolling.
+        hasSidePanel && "max-lg:pr-10",
+      )}
+    >
+      <ContextTabs
+        contexts={available}
+        selectedId={selectedId}
+        onSelect={onSelect}
+      />
+    </div>
+  )
+}
+
+const tabClass =
+  "inline-flex h-11 min-w-0 items-center justify-center rounded-t-lg border-b-2 border-transparent px-1.5 text-[13px] font-medium xs:px-2.5 xs:text-sm md:px-4"
+
+const ContextTabs = ({ contexts, selectedId, onSelect }: Props) => {
+  const activeIndex = contexts.findIndex((context) => context.id === selectedId)
+  const measureRef = useRef<HTMLDivElement>(null)
+  const [count, setCount] = useState(contexts.length)
+  const selectedRef = useRef<HTMLButtonElement>(null)
+  const focusContext = useLocation({
+    select: ({ state }) => state.focusContext,
+  })
+
+  // Switching between short and explicit context URLs remounts the page.
+  useLayoutEffect(() => {
+    if (focusContext && document.activeElement === document.body) {
+      selectedRef.current?.focus({ preventScroll: true })
+    }
+  }, [selectedId, focusContext])
+
+  useLayoutEffect(() => {
+    const row = measureRef.current
+
+    if (!row) {
+      return
+    }
+
+    // Measure intrinsic widths independently of the visible tabs stretching on mobile.
+    const [menu, ...tabs] = Array.from(row.children)
+    const measure = () => {
+      setCount(
+        visibleContextCount({
+          widths: tabs.map((tab) => tab.getBoundingClientRect().width),
+          activeIndex,
+          available: row.getBoundingClientRect().width,
+          gap: parseFloat(getComputedStyle(row).columnGap),
+          menuWidth: menu.getBoundingClientRect().width,
+        }),
+      )
+    }
+
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    observer.observe(menu)
+    tabs.forEach((tab) => {
+      observer.observe(tab)
+    })
+
+    return () => observer.disconnect()
+  }, [contexts, activeIndex])
+
+  const { visible, hidden } = splitContextTabs(contexts, activeIndex, count)
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label="Switch context"
-          className="group flex h-11 w-full shrink-0 items-center gap-2 rounded-lg border bg-background px-3 shadow-xs outline-hidden focus-visible:ring-2 focus-visible:ring-ring dark:bg-input/30"
-        >
-          <ContextLabel
-            context={context}
-            className="flex-1 text-sm font-medium"
-          />
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground transition group-data-[state=open]:rotate-180" />
-        </button>
-      </PopoverTrigger>
-
-      <PopoverContent
-        align="start"
-        className="w-(--radix-popover-trigger-width) p-1"
+    <div className="relative -mb-px flex min-w-0 flex-1 gap-1">
+      <div
+        ref={measureRef}
+        aria-hidden="true"
+        className="invisible absolute inset-0 flex gap-1 overflow-hidden *:shrink-0"
       >
-        <p className="px-3 py-1.5 text-xs text-muted-foreground">
-          Switch context
-        </p>
+        <span className={contextMenuTriggerClass}>
+          <ContextMenuLabel count={contexts.length - 1} />
+        </span>
+        {contexts.map((context) => (
+          <span key={context.id} className={tabClass}>
+            <ContextLabel context={context} className="max-w-72" />
+          </span>
+        ))}
+      </div>
 
-        <ContextChoices onSelect={close} />
-      </PopoverContent>
-    </Popover>
+      <ToggleGroup.Root
+        type="single"
+        aria-label="Ranking context"
+        className="flex min-w-0 grow gap-1 md:grow-0"
+        value={String(selectedId)}
+        onValueChange={(value) => {
+          if (value) {
+            onSelect(Number(value))
+          }
+        }}
+      >
+        {visible.map((context) => (
+          <ToggleGroup.Item
+            key={context.id}
+            ref={context.id === selectedId ? selectedRef : undefined}
+            value={String(context.id)}
+            className={cn(
+              tabClass,
+              "grow cursor-pointer text-muted-foreground outline-hidden hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              context.id === selectedId &&
+                "border-orange-700 bg-[#FF8C35]/9 hover:bg-[#FF8C35]/9 dark:border-[#FFA666]",
+            )}
+          >
+            <ContextLabel
+              context={context}
+              className={cn(
+                "max-w-72",
+                context.id !== selectedId && "text-inherit dark:text-inherit",
+              )}
+            />
+          </ToggleGroup.Item>
+        ))}
+      </ToggleGroup.Root>
+      {hidden.length > 0 && (
+        <ContextMenu
+          contexts={contexts}
+          hiddenContexts={hidden}
+          selectedId={selectedId}
+          onSelect={onSelect}
+        />
+      )}
+    </div>
   )
 }
 
