@@ -49,6 +49,11 @@ const GuildMapsList = () => {
     )
   }
 
+  const gridStyle =
+    hasTwoColumns && scores?.length
+      ? { gridTemplateRows: `repeat(${Math.ceil(scores.length / 2)}, auto)` }
+      : undefined
+
   return (
     <div>
       <div className="mb-3">
@@ -56,7 +61,10 @@ const GuildMapsList = () => {
         <div className="text-sm text-muted-foreground">{totalCount} maps</div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+      <div
+        className="grid grid-cols-1 gap-3 xl:grid-flow-col xl:grid-cols-2"
+        style={gridStyle}
+      >
         {scores?.map((row) => (
           <GuildMapRow key={row.rankedMap.id} {...row} />
         ))}
