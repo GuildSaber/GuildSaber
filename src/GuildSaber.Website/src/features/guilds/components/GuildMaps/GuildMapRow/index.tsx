@@ -7,7 +7,6 @@ import BeatSaver from "@/components/icons/BeatSaver"
 import Twitch from "@/components/icons/Twitch"
 import Image from "@/components/Image"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import GuildMapRowCategories from "@/features/guilds/components/GuildMaps/GuildMapRow/GuildMapRowCategories"
 import { mapLink } from "@/features/guilds/utils/navigation"
 import ReplayButton from "@/features/maps/components/ReplayButton"
@@ -50,17 +49,15 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
 
   if (!version) {
     return (
-      <Card className="justify-center py-3">
-        <CardContent className="flex flex-wrap items-center gap-2 px-3">
-          <Link {...link} className="text-blue-400 hover:underline">
-            Map #{rankedMap.id}
-          </Link>
-          <span className="text-sm text-muted-foreground">
-            Map version unavailable.
-          </span>
-          {rankedScore && <Badge>{rankedScore.type}</Badge>}
-        </CardContent>
-      </Card>
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 text-card-foreground">
+        <Link {...link} className="text-blue-400 hover:underline">
+          Map #{rankedMap.id}
+        </Link>
+        <span className="text-sm text-muted-foreground">
+          Map version unavailable.
+        </span>
+        {rankedScore && <Badge>{rankedScore.type}</Badge>}
+      </div>
     )
   }
 
@@ -89,95 +86,93 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
 
   return (
     <div className="flex flex-col md:flex-row md:items-stretch">
-      <Card
+      <div
         className={cn(
-          "flex flex-1 justify-center py-3",
+          "flex min-w-0 flex-1 flex-col rounded-xl border bg-card p-3 text-card-foreground md:flex-row md:items-center",
           rankedScore &&
-            "rounded-none rounded-t-xl md:rounded-l-xl md:rounded-tr-none",
+            "max-md:rounded-b-none max-md:border-b-0 md:rounded-r-none md:border-r-0",
         )}
       >
-        <CardContent className="flex flex-col px-3 md:flex-row md:items-center">
-          <div className="grid flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 md:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
-            <div className="relative size-16 md:size-18">
-              <Image
-                src={getMapCover(song.hash)}
-                className="size-16 rounded md:size-18"
-              />
-              <p
-                className="absolute -right-2 -bottom-1 rounded px-1 py-0.5 text-xs text-white"
-                style={{ backgroundColor: difficulty.color }}
-              >
-                {difficulty.short}
-              </p>
-            </div>
-
-            <div>
-              <Link {...link} className="group">
-                <p className="line-clamp-1 min-w-0 overflow-hidden break-all text-blue-400 group-hover:underline">
-                  {song.info.name}
-                </p>
-              </Link>
-              <p className="line-clamp-1 text-sm">
-                {song.info.authorName}{" "}
-                <span className="text-xs text-muted-foreground">
-                  {song.info.mapperName}
-                </span>
-              </p>
-
-              <GuildMapRowCategories map={rankedMap} />
-            </div>
-
-            <div className="flex flex-col items-end justify-end gap-1">
-              <Badge className="h-7 border-amber-800 bg-amber-800/10 px-2 py-1 text-amber-900 dark:border-amber-400 dark:bg-amber-400/20 dark:text-amber-400">
-                {rankedMap.rating.diffStar} <Star className="size-4" />
-              </Badge>
-              <Badge className="h-7 border-teal-800 bg-teal-800/10 px-2 py-1 text-teal-900 dark:border-teal-400 dark:bg-teal-400/20 dark:text-teal-400">
-                {parseFloat(rankedMap.rating.accStar as string).toFixed(2)}{" "}
-                <Sparkles className="size-4" />
-              </Badge>
-            </div>
+        <div className="grid flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 md:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
+          <div className="relative size-16 md:size-18">
+            <Image
+              src={getMapCover(song.hash)}
+              className="size-16 rounded md:size-18"
+            />
+            <p
+              className="absolute -right-2 -bottom-1 rounded px-1 py-0.5 text-xs text-white"
+              style={{ backgroundColor: difficulty.color }}
+            >
+              {difficulty.short}
+            </p>
           </div>
 
-          <div className="mt-2 grid grid-cols-4 items-end gap-1 md:mt-0 md:grid-cols-2">
-            <Button
-              title="Beatsaber link"
-              onClick={handleBeatSaverLink}
-              size="xs"
-              variant="outline"
-              className="hover:border-pink-500!"
-            >
-              <BeatSaver className="size-4" />
-            </Button>
-            <Button
-              title="View map in Arc Viewer"
-              onClick={handleArcViewer}
-              size="xs"
-              variant="outline"
-              className="hover:border-red-700!"
-            >
-              <Play className="size-4" />
-            </Button>
-            <Button
-              title="Copy bsr code for Twitch request"
-              onClick={handleTwitchReplay}
-              size="xs"
-              variant="outline"
-              className="hover:border-purple-700!"
-            >
-              <Twitch className="size-4" />
-            </Button>
-            <Button
-              title="One-click install"
-              onClick={handleOneClickInstall}
-              size="xs"
-              variant="outline"
-              className="hover:border-primary!"
-            >
-              <DownloadCloud className="size-4" />
-            </Button>
+          <div>
+            <Link {...link} className="group">
+              <p className="line-clamp-1 min-w-0 overflow-hidden break-all text-blue-400 group-hover:underline">
+                {song.info.name}
+              </p>
+            </Link>
+            <p className="line-clamp-1 text-sm">
+              {song.info.authorName}{" "}
+              <span className="text-xs text-muted-foreground">
+                {song.info.mapperName}
+              </span>
+            </p>
+
+            <GuildMapRowCategories map={rankedMap} />
           </div>
-        </CardContent>
-      </Card>
+
+          <div className="flex flex-col items-end justify-end gap-1">
+            <Badge className="h-7 border-amber-800 bg-amber-800/10 px-2 py-1 text-amber-900 dark:border-amber-400 dark:bg-amber-400/20 dark:text-amber-400">
+              {rankedMap.rating.diffStar} <Star className="size-4" />
+            </Badge>
+            <Badge className="h-7 border-teal-800 bg-teal-800/10 px-2 py-1 text-teal-900 dark:border-teal-400 dark:bg-teal-400/20 dark:text-teal-400">
+              {parseFloat(rankedMap.rating.accStar as string).toFixed(2)}{" "}
+              <Sparkles className="size-4" />
+            </Badge>
+          </div>
+        </div>
+
+        <div className="mt-2 grid grid-cols-4 items-end gap-1 md:mt-0 md:grid-cols-2">
+          <Button
+            title="Beatsaber link"
+            onClick={handleBeatSaverLink}
+            size="xs"
+            variant="outline"
+            className="hover:border-pink-500!"
+          >
+            <BeatSaver className="size-4" />
+          </Button>
+          <Button
+            title="View map in Arc Viewer"
+            onClick={handleArcViewer}
+            size="xs"
+            variant="outline"
+            className="hover:border-red-700!"
+          >
+            <Play className="size-4" />
+          </Button>
+          <Button
+            title="Copy bsr code for Twitch request"
+            onClick={handleTwitchReplay}
+            size="xs"
+            variant="outline"
+            className="hover:border-purple-700!"
+          >
+            <Twitch className="size-4" />
+          </Button>
+          <Button
+            title="One-click install"
+            onClick={handleOneClickInstall}
+            size="xs"
+            variant="outline"
+            className="hover:border-primary!"
+          >
+            <DownloadCloud className="size-4" />
+          </Button>
+        </div>
+      </div>
 
       {rankedScore && (
         <div
