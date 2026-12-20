@@ -1,4 +1,4 @@
-import { type ChangeEvent } from "react"
+import { useState, type ChangeEvent } from "react"
 import { useDebounceCallback } from "usehooks-ts"
 import type { Category, EOrder, ERankedMapSorter } from "@/client"
 import { Button } from "@/components/ui/button"
@@ -22,7 +22,6 @@ import {
 import { Slider } from "@/components/ui/slider"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { useGuildMapFilters } from "@/features/guilds/hooks/useGuildMapFilters"
-import { useSliderCommit } from "@/features/guilds/hooks/useSliderCommit"
 import {
   MAP_SCORE_STATUS,
   MAP_SORT_BY,
@@ -46,14 +45,12 @@ const GuildMapsFilters = ({ categories }: Props) => {
     setFilters({ ...newFilters, page: 1 })
   }
 
-  const stars = useSliderCommit(filters.stars, (v) =>
-    updateFilters({ stars: v }),
-  )
-  const bpm = useSliderCommit(filters.bpm, (v) => updateFilters({ bpm: v }))
+  const [stars, setStars] = useState(filters.stars)
+  const [bpm, setBpm] = useState(filters.bpm)
 
   const handleResetFilters = () => {
-    stars.reset([MIN_STARS, MAX_STARS])
-    bpm.reset([MIN_BPM, MAX_BPM])
+    setStars([MIN_STARS, MAX_STARS])
+    setBpm([MIN_BPM, MAX_BPM])
     setFilters(null)
   }
 
@@ -169,23 +166,18 @@ const GuildMapsFilters = ({ categories }: Props) => {
         <FieldLabel>Stars</FieldLabel>
         <FieldDescription>
           Only show maps with Stars between{" "}
-          <span className="font-semibold text-amber-400">
-            {stars.localValue[0]}
-          </span>{" "}
-          and{" "}
-          <span className="font-semibold text-amber-400">
-            {stars.localValue[1]}
-          </span>
+          <span className="font-semibold text-amber-400">{stars[0]}</span> and{" "}
+          <span className="font-semibold text-amber-400">{stars[1]}</span>
         </FieldDescription>
         <Slider
           className="**:data-[slot=slider-range]:bg-amber-400 **:data-[slot=slider-thumb]:border-amber-400 **:data-[slot=slider-thumb]:ring-amber-400/50"
-          value={stars.localValue}
+          value={stars}
           min={MIN_STARS}
           max={MAX_STARS}
           step={1}
           minStepsBetweenThumbs={0}
-          onValueChange={stars.handleChange}
-          onPointerUp={stars.handleCommit}
+          onValueChange={setStars}
+          onValueCommit={(value) => updateFilters({ stars: value })}
         />
       </Field>
 
@@ -193,22 +185,17 @@ const GuildMapsFilters = ({ categories }: Props) => {
         <FieldLabel>BPM</FieldLabel>
         <FieldDescription>
           Only show maps with BPM between{" "}
-          <span className="font-semibold text-primary">
-            {bpm.localValue[0]}
-          </span>{" "}
-          and{" "}
-          <span className="font-semibold text-primary">
-            {bpm.localValue[1]}
-          </span>
+          <span className="font-semibold text-primary">{bpm[0]}</span> and{" "}
+          <span className="font-semibold text-primary">{bpm[1]}</span>
         </FieldDescription>
         <Slider
-          value={bpm.localValue}
+          value={bpm}
           min={MIN_BPM}
           max={MAX_BPM}
           step={1}
           minStepsBetweenThumbs={0}
-          onValueChange={bpm.handleChange}
-          onPointerUp={bpm.handleCommit}
+          onValueChange={setBpm}
+          onValueCommit={(value) => updateFilters({ bpm: value })}
         />
       </Field>
 

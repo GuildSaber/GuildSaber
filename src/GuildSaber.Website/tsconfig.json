@@ -6,7 +6,6 @@
     { "path": "./tests" }
   ],
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     }

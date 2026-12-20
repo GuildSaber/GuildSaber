@@ -25,6 +25,8 @@ The dev and build scripts generate `src/client/` from the checked-in [OpenAPI do
 
 When changing the API contract, follow the [API standards](../../CODING_STANDARDS.md#openapi-and-client-changes). Building the API copies its updated document here. Regenerate the client and commit the updated document with the contract change.
 
+`pnpm exec tsc` runs TypeScript 7 via the `@typescript/native` alias. The `typescript` alias provides the TypeScript 6 compiler API required by Hey API 0.99. Remove both aliases and use TypeScript 7 directly when the generator supports its API.
+
 ## Checks
 
 Use `pnpm run format` to check formatting and `pnpm run format:fix` to apply [Oxfmt](oxfmt.config.ts). It sorts imports and Tailwind classes. [Oxlint](oxlint.config.ts) handles linting with `pnpm run lint` and `pnpm run lint:fix`.
