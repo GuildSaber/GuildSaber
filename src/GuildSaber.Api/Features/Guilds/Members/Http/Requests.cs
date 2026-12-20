@@ -49,11 +49,11 @@ public static class MemberRequests
     /// Replace the member's team roles with this combination of RankingTeam, ScoringTeam and MemberTeam.
     /// Use None to remove all team roles. Both fields exclude GuildLeader.
     /// </param>
-    /// <param name="ExpectedEditedAt">When supplied, reject changes if the membership changed since selection.</param>
+    /// <param name="ExpectedEditedAt">The active membership's last edit time when selected.</param>
     public sealed record SetMemberRoles(
         [property: JsonRequired] MemberResponses.EPermission ExpectedRoles,
         [property: JsonRequired] MemberResponses.EPermission Roles,
-        DateTimeOffset? ExpectedEditedAt = null);
+        [property: JsonRequired] DateTimeOffset ExpectedEditedAt);
 
     [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
     [JsonDerivedType(typeof(Kick), "Kick")]

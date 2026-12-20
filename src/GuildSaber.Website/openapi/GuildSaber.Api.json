@@ -6684,7 +6684,7 @@
           "Guilds.Members"
         ],
         "summary": "Set an active member's GuildSaber team roles.",
-        "description": "Preserves guild leadership. Returns 409 if another editor changed the team roles.",
+        "description": "Preserves guild leadership. Returns 409 if the team roles or membership edit time differ from the values shown when editing started.",
         "operationId": "SetMemberRoles",
         "parameters": [
           {
@@ -19689,7 +19689,8 @@
       "SetMemberRoles": {
         "required": [
           "expectedRoles",
-          "roles"
+          "roles",
+          "expectedEditedAt"
         ],
         "type": "object",
         "properties": {
@@ -19702,11 +19703,8 @@
             "$ref": "#/components/schemas/EPermission"
           },
           "expectedEditedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "When supplied, reject changes if the membership changed since selection.",
+            "type": "string",
+            "description": "The active membership's last edit time when selected.",
             "format": "date-time"
           }
         }

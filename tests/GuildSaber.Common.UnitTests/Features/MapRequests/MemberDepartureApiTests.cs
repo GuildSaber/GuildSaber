@@ -111,9 +111,6 @@ public partial class MapProposalServiceTests
             AsPlayer(http, leader);
             var leave = new { type = "Leave", expectedEditedAt = _createdAt };
             (await http.PostAsJsonAsync(DepartureUrl, leave)).StatusCode.Should().Be(HttpStatusCode.Conflict);
-            await database.Context.Members.Where(x => x.PlayerId == leader)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.JoinState, Member.EJoinState.None));
-            (await http.PostAsJsonAsync(DepartureUrl, leave)).StatusCode.Should().Be(HttpStatusCode.Conflict);
             (await http.PostAsJsonAsync(ModerationUrl, new { type = "Ban", expectedEditedAt = _createdAt }))
                 .StatusCode.Should().Be(HttpStatusCode.NoContent);
 

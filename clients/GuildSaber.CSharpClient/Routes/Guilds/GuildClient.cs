@@ -322,7 +322,7 @@ public sealed class GuildClient(
         => SendGuildChangeAsync(HttpMethod.Post, $"guilds/{guildId}/members/departure",
             JsonContent.Create(request, options: jsonOptions), token);
 
-    /// <summary>Replaces team roles if they still match the leader's selection.</summary>
+    /// <summary>Replaces team roles if the roles and membership edit time still match the leader's selection.</summary>
     public Task<Result> SetMemberRolesAsync(
         GuildId guildId, PlayerId playerId, MemberRequests.SetMemberRoles request, CancellationToken token = default)
         => SendGuildChangeAsync(HttpMethod.Put, $"guilds/{guildId}/members/{playerId}/roles",

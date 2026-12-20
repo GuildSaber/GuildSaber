@@ -80,7 +80,8 @@ public class MemberEndpoints : IEndpoints
         withPlayerGroup.MapPut("/roles", SetMemberRolesAsync)
             .WithName("SetMemberRoles")
             .WithSummary("Set an active member's GuildSaber team roles.")
-            .WithDescription("Preserves guild leadership. Returns 409 if another editor changed the team roles.")
+            .WithDescription("Preserves guild leadership. Returns 409 if the team roles or membership edit time "
+                             + "differ from the values shown when editing started.")
             .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireGuildPermission(EPermission.GuildLeader);
 

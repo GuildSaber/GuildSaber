@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Runtime.CompilerServices;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Api.Features.Guilds.Members;
@@ -24,74 +25,61 @@ public class GuildService(ServerDbContext dbContext, TimeProvider timeProvider, 
         public record TooManyGuildsAsLeader(int CurrentCount, int MaxCount) : CreateResponse;
     }
 
-    /// <summary>
-    /// Processes a player's request to create a new guild
-    /// </summary>
-    /// <param name="playerId">The unique identifier of the player requesting to create the guild</param>
-    /// <param name="request">The guild creation request containing name, description, and color</param>
-    /// <returns>
-    ///     <para><see cref="CreateResponse.Success" /> when guild is created successfully</para>
-    ///     <para><see cref="CreateResponse.PlayerNotFound" /> when the specified player doesn't exist</para>
-    ///     <para><see cref="CreateResponse.ValidationFailure" /> when input validation fails</para>
-    ///     <para><see cref="CreateResponse.RequirementsFailure" /> when player fails to meet guild creation requirements</para>
-    ///     <para>
-    ///     <see cref="CreateResponse.TooManyGuildsAsLeader" /> when player has reached the maximum number of guilds they can
-    ///     lead
-    ///     </para>
-    /// </returns>
-    /// <remarks>
-    /// The method validates that the player meets subscription tier requirements before allowing guild creation.
-    /// Guild names must be between 5-50 characters and descriptions must be valid.
-    /// All newly created guilds start with an Unverified status.
-    /// </remarks>
-    public async Task<CreateResponse> CreateGuildAsync(PlayerId playerId, GuildRequests.CreateGuild request)
-        => await GetPlayerSubscriptionInfo(playerId)
+    public Task<CreateResponse> CreateGuildAsync(
+        PlayerId playerId, GuildRequests.CreateGuild request, CancellationToken token = default)
+        => dbContext.Database.CreateExecutionStrategy().ExecuteAsync((service: this, playerId, request),
+            static (state, token) => state.service.CreateUnderLockAsync(state.playerId, state.request, token), token);
+
+    private async Task<CreateResponse> CreateUnderLockAsync(
+        PlayerId playerId, GuildRequests.CreateGuild request, CancellationToken token)
+    {
+        dbContext.ChangeTracker.Clear();
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(token);
+        var result = await LockFounderAsync(playerId, token)
             .ToResult(CreateResponse () => new CreateResponse.PlayerNotFound())
-            .Check(async _ => await ValidateUserGuildCreationLimit(playerId)
+            .Check(async _ => await ValidateUserGuildCreationLimit(playerId, token)
                 .MapError(CreateResponse (x) => new CreateResponse.TooManyGuildsAsLeader(x.current, x.max)))
             .Check(subInfo => ValidateCreationRequirements(subInfo, guildSettings.Value.Creation)
                 .MapError(CreateResponse (errors) => new CreateResponse.RequirementsFailure(errors)))
             .Bind(_ => MakeGuildAndValidate(request.Info, request.Requirements)
-                .MapError(CreateResponse (errors) => new CreateResponse.ValidationFailure(errors)))
-            .Map(static (guild, state) => state.dbContext.Database.CreateExecutionStrategy()
-                    .ExecuteInTransactionAsync((guild, state.playerId, state.dbContext, state.timeProvider),
-                        operation: static async (state, token) =>
-                        {
-                            var inserted = await state.dbContext.AddAndSaveAsync(state.guild);
-                            var context = new Context
-                            {
-                                GuildId = state.guild.Id,
-                                Type = Context.EContextType.Default,
-                                Info = new ContextInfo("General", "The general guild context.")
-                            };
-                            state.dbContext.Add(context);
+                .MapError(CreateResponse (errors) => new CreateResponse.ValidationFailure(errors)));
 
-                            var currTime = state.timeProvider.GetUtcNow();
-                            state.dbContext.Members.Add(new Member
-                            {
-                                GuildId = state.guild.Id,
-                                PlayerId = state.playerId,
-                                CreatedAt = currTime,
-                                EditedAt = currTime,
-                                Permissions = EPermission.GuildLeader,
-                                JoinState = Member.EJoinState.None,
-                                Priority = await MemberService.GetNextPriority(state.dbContext, state.playerId)
-                            });
+        if (!result.TryGetValue(out var guild, out var error)) return error;
 
-                            await state.dbContext.SaveChangesAsync(token);
+        await dbContext.AddAndSaveAsync(guild, token);
+        var context = new Context
+        {
+            GuildId = guild.Id,
+            Type = Context.EContextType.Default,
+            Info = new ContextInfo("General", "The general guild context.")
+        };
 
-                            var contextMember = new ContextMember
-                            {
-                                GuildId = state.guild.Id,
-                                ContextId = context.Id,
-                                PlayerId = state.playerId
-                            };
-                            state.dbContext.ContextMembers.Add(contextMember);
-                            await state.dbContext.SaveChangesAsync(token);
-                            return inserted;
-                        }, verifySucceeded: (inserted, _) => Task.FromResult(inserted.guild.Id != 0)),
-                (dbContext, playerId, timeProvider))
-            .Match(guild => new CreateResponse.Success(guild), err => err);
+        dbContext.Contexts.Add(context);
+
+        var now = timeProvider.GetUtcNow();
+
+        dbContext.Members.Add(new Member
+        {
+            GuildId = guild.Id,
+            PlayerId = playerId,
+            CreatedAt = now,
+            EditedAt = now,
+            Permissions = EPermission.GuildLeader,
+            JoinState = Member.EJoinState.Joined,
+            Priority = await MemberService.GetNextPriority(dbContext, playerId, token)
+        });
+        await dbContext.SaveChangesAsync(token);
+
+        dbContext.ContextMembers.Add(new ContextMember
+        {
+            GuildId = guild.Id,
+            ContextId = context.Id,
+            PlayerId = playerId
+        });
+        await dbContext.SaveChangesAsync(token);
+        await transaction.CommitAsync(token);
+        return new CreateResponse.Success(guild);
+    }
 
     public static Result<(GuildInfo, GuildRequirements, string? DiscordInviteCode),
             List<KeyValuePair<string, string[]>>>
@@ -157,39 +145,38 @@ public class GuildService(ServerDbContext dbContext, TimeProvider timeProvider, 
         });
     }
 
-    /// <summary>
-    /// Retrieves player's subscription information from the database
-    /// </summary>
-    /// <param name="playerId">The unique identifier of the player</param>
-    /// <returns>
-    /// The player's subscription information if found, None if the player doesn't exist
-    /// </returns>
-    private async Task<Maybe<PlayerSubscriptionInfo>> GetPlayerSubscriptionInfo(
-        PlayerId playerId)
-        => await dbContext.Players.Where(p => p.Id == playerId)
+    private async Task<Maybe<PlayerSubscriptionInfo>> LockFounderAsync(PlayerId playerId, CancellationToken token)
+    {
+        // Count led guilds in a separate statement so it sees any creation that committed while we waited.
+        const string sql = $$"""
+                             SELECT * FROM "{{nameof(ServerDbContext.Players)}}"
+                             WHERE "{{nameof(Player.Id)}}" = {0} FOR NO KEY UPDATE
+                             """;
+
+        return await dbContext.Players
+                .FromSql(FormattableStringFactory.Create(sql, playerId.Value))
                 .Select(p => p.SubscriptionInfo)
                 .Cast<PlayerSubscriptionInfo?>()
-                .FirstOrDefaultAsync() switch
+                .FirstOrDefaultAsync(token) switch
             {
                 null => None,
                 var x => From(x.Value)
             };
+    }
 
-    private async Task<UnitResult<(int current, int max)>> ValidateUserGuildCreationLimit(PlayerId playerId)
-        => await GetUserCreatedGuildCountAsync(playerId) switch
+    private async Task<UnitResult<(int current, int max)>> ValidateUserGuildCreationLimit(
+        PlayerId playerId, CancellationToken token)
+        => await GetLedGuildCountAsync(playerId, token) switch
         {
             var count when count >= guildSettings.Value.Creation.MaxGuildCountPerUser
                 => Failure((count, guildSettings.Value.Creation.MaxGuildCountPerUser)),
             _ => UnitResult.Success<(int, int)>()
         };
 
-    /// <remarks>
-    /// GuildLeaded guilds are abstracted as guilds "created" by a user.
-    /// (Leading a guild either implies creation, or heavy involvement, which would be similar to owning it)
-    /// </remarks>
-    private async Task<int> GetUserCreatedGuildCountAsync(PlayerId playerId)
-        => await dbContext.Members.CountAsync(x => x.PlayerId == playerId &&
-                                                   (x.Permissions & EPermission.GuildLeader) != 0);
+    private Task<int> GetLedGuildCountAsync(PlayerId playerId, CancellationToken token)
+        => dbContext.Members
+            .Where(MemberService.ActiveMember)
+            .CountAsync(x => x.PlayerId == playerId && (x.Permissions & EPermission.GuildLeader) != 0, token);
 
     /// <summary>
     /// Validates if a player meets guild creation requirements based on their subscription tier

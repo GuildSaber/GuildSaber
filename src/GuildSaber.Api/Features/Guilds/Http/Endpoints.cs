@@ -343,11 +343,11 @@ public class GuildEndpoints : IEndpoints
     /// </list>
     /// </remarks>
     private static async Task<IResult> CreateGuildAsync(
-        CreateGuild request, ClaimsPrincipal principal, GuildService service)
+        CreateGuild request, ClaimsPrincipal principal, GuildService service, CancellationToken token)
         => principal.GetPlayerId() switch
         {
             null => TypedResults.Unauthorized(),
-            var playerId => await service.CreateGuildAsync(playerId.Value, request) switch
+            var playerId => await service.CreateGuildAsync(playerId.Value, request, token) switch
             {
                 GuildService.CreateResponse.Success(var guild) => TypedResults
                     .CreatedAtRoute(guild.Map(), GetGuildName, new { guildId = guild.Id.Value }),

@@ -31,8 +31,6 @@ public partial class MapProposalServiceTests
             var http = client.HttpClient;
             var db = database.Context;
             await ConfigureAdmissionAsync(database, requireSubmission: true);
-            await db.Members.ExecuteUpdateAsync(setters
-                => setters.SetProperty(x => x.JoinState, Member.EJoinState.None));
 
             (await http.GetAsync(ApplicationsUrl)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
             (await http.PostAsync(MembersUrl, null)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);

@@ -30,10 +30,8 @@ public sealed class MemberService(
     IBackgroundTaskQueue taskQueue,
     IServiceScopeFactory serviceScopeFactory)
 {
-    // Older guild creators have leader permissions but no explicit Joined state.
     public static Expression<Func<Member, bool>> ActiveMember
-        => member => member.JoinState == Member.EJoinState.Joined ||
-                     member.JoinState == Member.EJoinState.None && (member.Permissions & EPermission.GuildLeader) != 0;
+        => member => member.JoinState == Member.EJoinState.Joined;
 
     public closed record JoinResponse
     {
@@ -188,27 +186,25 @@ public sealed class MemberService(
 
     private static string? CleanReason(string? reason) => string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
 
-    private static bool CanRejoin(Member member) => member is { JoinState: Member.EJoinState.Refused }
-                                                              or
-                                                              {
-                                                                  JoinState: Member.EJoinState.None,
-                                                                  Permissions: EPermission.None
-                                                              };
+    private static bool CanRejoin(Member member)
+        => member.JoinState is Member.EJoinState.Refused or Member.EJoinState.None;
 
     public async Task<RoleChange> SetTeamRolesAsync(
         GuildId guildId, PlayerId playerId, EPermission expectedRoles, EPermission roles,
-        DateTimeOffset? expectedEditedAt,
+        DateTimeOffset expectedEditedAt,
         CancellationToken token)
     {
         const EPermission teams = (EPermission)MemberRequests.TeamRoles;
-        var member = dbContext.Members.Where(ActiveMember)
+        var member = dbContext.Members
+            .Where(ActiveMember)
             .Where(x => x.GuildId == guildId && x.PlayerId == playerId);
         var now = timeProvider.GetUtcNow();
-        var updated = await member.Where(x => (x.Permissions & teams) == expectedRoles &&
-                                              (expectedEditedAt == null || x.EditedAt == expectedEditedAt))
+        var updated = await member
+            .Where(x => (x.Permissions & teams) == expectedRoles && x.EditedAt == expectedEditedAt)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(x => x.Permissions, x => x.Permissions & ~teams | roles & teams)
                 .SetProperty(x => x.EditedAt, x => x.EditedAt >= now ? x.EditedAt.AddMilliseconds(1) : now), token);
+
         if (updated == 0)
             return await member.AnyAsync(token) ? new RoleChange.Conflict() : new RoleChange.NotFound();
 

@@ -293,7 +293,8 @@ public partial class MapProposalServiceTests
             var unban = new { type = "Unban", expectedEditedAt = _createdAt };
             (await http.PostAsJsonAsync(ModerationUrl, unban)).StatusCode.Should().Be(HttpStatusCode.Conflict);
             var grant = new MemberRequests.SetMemberRoles(MemberResponses.EPermission.None,
-                MemberResponses.EPermission.MemberTeam);
+                MemberResponses.EPermission.MemberTeam, _createdAt);
+
             (await client.Guilds.SetMemberRolesAsync(_guild, _applicant, grant)).IsSuccess.Should().BeTrue();
             (await http.PostAsJsonAsync(ModerationUrl, kick)).StatusCode.Should().Be(HttpStatusCode.Conflict);
             var teammate = await db.Members.SingleAsync(x => x.PlayerId == _applicant);

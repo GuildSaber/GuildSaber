@@ -45,6 +45,7 @@ public partial class MapProposalServiceTests
         await using var database = await TestDatabase.CreateAsync();
         var db = database.Context;
         var teammate = new PlayerId(3);
+
         db.Players.Add(new Player
         {
             Id = teammate, CubeCommunityId = CubeCommunityId.TryParse("player-3").Value,
@@ -137,8 +138,7 @@ public partial class MapProposalServiceTests
             var http = client.HttpClient;
             var leader = new PlayerId(1);
             const Role teams = Role.MemberTeam | Role.RankingTeam | Role.ScoringTeam;
-            var grant = new SetMemberRoles(Role.None, teams);
-            var revoke = new SetMemberRoles(teams, Role.None);
+            var grant = new SetMemberRoles(Role.None, teams, _createdAt);
 
             (await http.PutAsJsonAsync(MemberRolesUrl, grant)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
             AsPlayer(http, _applicant);
@@ -150,10 +150,16 @@ public partial class MapProposalServiceTests
 
             AsPlayer(http, _applicant);
             (await http.GetAsync(ApplicationsUrl)).StatusCode.Should().Be(HttpStatusCode.OK);
-            (await client.Players.GetExtendedAtMeAsync()).Value!.Members.Single().Permissions.Should().Be(teams);
+            var member = (await client.Players.GetExtendedAtMeAsync()).Value!.Members.Single();
+
+            member.Permissions.Should().Be(teams);
+            var revoke = new SetMemberRoles(teams, Role.None, member.EditedAt);
+
             (await http.PutAsJsonAsync(MemberRolesUrl, revoke)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
             AsPlayer(http, leader);
+            (await http.PutAsJsonAsync(MemberRolesUrl, revoke with { ExpectedEditedAt = _createdAt }))
+                .StatusCode.Should().Be(HttpStatusCode.Conflict);
             (await http.PutAsJsonAsync(MemberRolesUrl, revoke)).StatusCode.Should().Be(HttpStatusCode.NoContent);
             AsPlayer(http, _applicant);
             (await http.GetAsync(ApplicationsUrl)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -165,6 +171,7 @@ public partial class MapProposalServiceTests
     public async Task SetMemberRoles_ShouldRejectMissingFieldsAndNonTeamPermissionsInEitherMask()
     {
         await using var database = await TestDatabase.CreateAsync();
+
         await RunApiAsync(database, async (client, _) =>
         {
             var http = client.HttpClient;
@@ -172,13 +179,15 @@ public partial class MapProposalServiceTests
             const Role unknown = (Role)(1 << 10);
             object[] invalid =
             [
-                new { roles = Role.MemberTeam },
-                new { expectedRoles = Role.None },
-                new SetMemberRoles(Role.None, Role.GuildLeader | Role.RankingTeam),
-                new SetMemberRoles(Role.GuildLeader, Role.None),
-                new SetMemberRoles(Role.None, unknown),
-                new SetMemberRoles(unknown, Role.None)
+                new { roles = Role.MemberTeam, expectedEditedAt = _createdAt },
+                new { expectedRoles = Role.None, expectedEditedAt = _createdAt },
+                new { expectedRoles = Role.None, roles = Role.MemberTeam },
+                new SetMemberRoles(Role.None, Role.GuildLeader | Role.RankingTeam, _createdAt),
+                new SetMemberRoles(Role.GuildLeader, Role.None, _createdAt),
+                new SetMemberRoles(Role.None, unknown, _createdAt),
+                new SetMemberRoles(unknown, Role.None, _createdAt)
             ];
+
             foreach (var request in invalid)
                 (await http.PutAsJsonAsync(LeaderRolesUrl, request)).StatusCode.Should()
                     .Be(HttpStatusCode.BadRequest, "the submitted roles are invalid in {0}", request);
@@ -188,28 +197,30 @@ public partial class MapProposalServiceTests
     }
 
     [Test]
-    public async Task SetMemberRoles_ShouldPreserveLegacyLeadershipAndRejectCompetingEdits()
+    public async Task SetMemberRoles_ShouldPreserveLeadershipAndRejectCompetingEdits()
     {
         await using var database = await TestDatabase.CreateAsync();
+
         await RunApiAsync(database, async (client, _) =>
         {
             var http = client.HttpClient;
             var db = database.Context;
             const Member.EPermission retained = Member.EPermission.GuildLeader | (Member.EPermission)(1 << 10);
             await db.Members.ExecuteUpdateAsync(setters => setters
-                .SetProperty(x => x.JoinState, Member.EJoinState.None)
                 .SetProperty(x => x.Permissions, retained | Member.EPermission.RankingTeam));
             AsPlayer(http, new PlayerId(1));
 
             var edits = await Task.WhenAll(
-                http.PutAsJsonAsync(LeaderRolesUrl, new SetMemberRoles(Role.RankingTeam, Role.MemberTeam)),
-                http.PutAsJsonAsync(LeaderRolesUrl, new SetMemberRoles(Role.RankingTeam, Role.ScoringTeam)));
+                http.PutAsJsonAsync(LeaderRolesUrl, new SetMemberRoles(Role.RankingTeam, Role.MemberTeam, _createdAt)),
+                http.PutAsJsonAsync(LeaderRolesUrl,
+                    new SetMemberRoles(Role.RankingTeam, Role.ScoringTeam, _createdAt)));
+
             edits.Select(x => x.StatusCode).Should()
                 .BeEquivalentTo([HttpStatusCode.NoContent, HttpStatusCode.Conflict]);
             var winner = edits[0].IsSuccessStatusCode ? Member.EPermission.MemberTeam : Member.EPermission.ScoringTeam;
             var founder = await db.Members.SingleAsync();
             founder.Permissions.Should().Be(retained | winner);
-            founder.JoinState.Should().Be(Member.EJoinState.None);
+            founder.JoinState.Should().Be(Member.EJoinState.Joined);
         });
     }
 
@@ -223,11 +234,13 @@ public partial class MapProposalServiceTests
         {
             var http = client.HttpClient;
             AsPlayer(http, new PlayerId(1));
-            var grant = new SetMemberRoles(Role.None, Role.RankingTeam);
+            var grant = new SetMemberRoles(Role.None, Role.RankingTeam, _createdAt);
+
             (await http.PutAsJsonAsync(OtherGuildRolesUrl, grant)).StatusCode.Should().Be(HttpStatusCode.NotFound);
             (await http.PutAsJsonAsync(MemberRolesUrl, grant)).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-            var revoke = new SetMemberRoles(Role.RankingTeam, Role.None);
+            var revoke = new SetMemberRoles(Role.RankingTeam, Role.None, _createdAt);
+
             foreach (var state in Enum.GetValues<Member.EJoinState>().Where(x => x != Member.EJoinState.Joined))
             {
                 await db.Members.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.JoinState, state));
