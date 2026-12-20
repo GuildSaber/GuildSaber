@@ -3,12 +3,6 @@ import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
 import { contextSearch, guildLink } from "@/features/guilds/utils/navigation"
 
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    focusContext?: boolean
-  }
-}
-
 export const useSelectContext = () => {
   const { guild, guildId, contextId, defaultId } = useGuildRoute()
   const navigate = useNavigate()
@@ -25,9 +19,6 @@ export const useSelectContext = () => {
     void navigate({
       ...guildLink(guildId, id, defaultId),
       search: contextSearch,
-      state: {
-        focusContext: document.activeElement?.matches(":focus-visible"),
-      },
       resetScroll: false,
     })
   }

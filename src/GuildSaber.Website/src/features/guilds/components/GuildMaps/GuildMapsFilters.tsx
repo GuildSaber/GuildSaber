@@ -1,5 +1,4 @@
-import { useState, type ChangeEvent } from "react"
-import { useDebounceCallback } from "usehooks-ts"
+import { useEffect, useState } from "react"
 import type { Category, EOrder, ERankedMapSorter } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -45,20 +44,32 @@ const GuildMapsFilters = ({ categories }: Props) => {
     setFilters({ ...newFilters, page: 1 })
   }
 
-  const [stars, setStars] = useState(filters.stars)
-  const [bpm, setBpm] = useState(filters.bpm)
+  // Only keep edits locally while typing or dragging. Navigation restores the URL values.
+  const [searchDraft, setSearchDraft] = useState<string>()
+  const [starsDraft, setStarsDraft] = useState<number[]>()
+  const [bpmDraft, setBpmDraft] = useState<number[]>()
+  const stars = starsDraft ?? filters.stars
+  const bpm = bpmDraft ?? filters.bpm
+
+  useEffect(() => {
+    if (searchDraft === undefined) {
+      return
+    }
+
+    const timer = window.setTimeout(() => {
+      void setFilters({ search: searchDraft, page: 1 })
+      setSearchDraft(undefined)
+    }, 300)
+
+    return () => window.clearTimeout(timer)
+  }, [searchDraft, setFilters])
 
   const handleResetFilters = () => {
-    setStars([MIN_STARS, MAX_STARS])
-    setBpm([MIN_BPM, MAX_BPM])
+    setSearchDraft(undefined)
+    setStarsDraft(undefined)
+    setBpmDraft(undefined)
     setFilters(null)
   }
-
-  const handleSearchChange = (e: ChangeEvent<HTMLInputElement>) => {
-    updateFilters({ search: e.target.value })
-  }
-
-  const debouncedSearch = useDebounceCallback(handleSearchChange, 300)
 
   const handleOrderChange = (v: EOrder) => {
     updateFilters({ order: v })
@@ -100,8 +111,8 @@ const GuildMapsFilters = ({ categories }: Props) => {
         <FieldLabel>Search</FieldLabel>
         <Input
           placeholder="Search..."
-          defaultValue={filters.search}
-          onChange={debouncedSearch}
+          value={searchDraft ?? filters.search}
+          onChange={(event) => setSearchDraft(event.target.value)}
         />
       </Field>
 
@@ -177,8 +188,11 @@ const GuildMapsFilters = ({ categories }: Props) => {
           max={MAX_STARS}
           step={1}
           minStepsBetweenThumbs={0}
-          onValueChange={setStars}
-          onValueCommit={(value) => updateFilters({ stars: value })}
+          onValueChange={setStarsDraft}
+          onValueCommit={(value) => {
+            setStarsDraft(undefined)
+            updateFilters({ stars: value })
+          }}
         />
       </Field>
 
@@ -196,8 +210,11 @@ const GuildMapsFilters = ({ categories }: Props) => {
           max={MAX_BPM}
           step={1}
           minStepsBetweenThumbs={0}
-          onValueChange={setBpm}
-          onValueCommit={(value) => updateFilters({ bpm: value })}
+          onValueChange={setBpmDraft}
+          onValueCommit={(value) => {
+            setBpmDraft(undefined)
+            updateFilters({ bpm: value })
+          }}
         />
       </Field>
 

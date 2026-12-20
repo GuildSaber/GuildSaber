@@ -13,10 +13,11 @@ import { Route as IndexRouteImport } from "./pages/index"
 import { Route as PrivacyPolicyRouteImport } from "./pages/privacy-policy"
 import { Route as AuthIndexRouteImport } from "./pages/auth/index"
 import { Route as MapsMapIdRouteImport } from "./pages/maps/$mapId"
-import { Route as GuildsGuildIdIndexRouteImport } from "./pages/guilds/$guildId/index"
+import { Route as GuildsGuildIdOverviewRouteRouteImport } from "./pages/guilds/$guildId/_overview/route"
+import { Route as GuildsGuildIdOverviewIndexRouteImport } from "./pages/guilds/$guildId/_overview/index"
 import { Route as GuildsGuildIdMapsMapIdRouteImport } from "./pages/guilds/$guildId/maps/$mapId"
-import { Route as GuildsGuildIdContextsContextIdIndexRouteImport } from "./pages/guilds/$guildId/contexts/$contextId/index"
 import { Route as GuildsGuildIdContextsContextIdAchievementGraphRouteImport } from "./pages/guilds/$guildId/contexts/$contextId/achievement-graph"
+import { Route as GuildsGuildIdOverviewContextsContextIdIndexRouteImport } from "./pages/guilds/$guildId/_overview/contexts/$contextId/index"
 import { Route as GuildsGuildIdContextsContextIdMapsMapIdRouteImport } from "./pages/guilds/$guildId/contexts/$contextId/maps/$mapId"
 
 const IndexRoute = IndexRouteImport.update({
@@ -39,27 +40,34 @@ const MapsMapIdRoute = MapsMapIdRouteImport.update({
   path: "/maps/$mapId",
   getParentRoute: () => rootRouteImport,
 } as any)
-const GuildsGuildIdIndexRoute = GuildsGuildIdIndexRouteImport.update({
-  id: "/guilds/$guildId/",
-  path: "/guilds/$guildId/",
-  getParentRoute: () => rootRouteImport,
-} as any)
+const GuildsGuildIdOverviewRouteRoute =
+  GuildsGuildIdOverviewRouteRouteImport.update({
+    id: "/guilds/$guildId/_overview",
+    path: "/guilds/$guildId",
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const GuildsGuildIdOverviewIndexRoute =
+  GuildsGuildIdOverviewIndexRouteImport.update({
+    id: "/",
+    path: "/",
+    getParentRoute: () => GuildsGuildIdOverviewRouteRoute,
+  } as any)
 const GuildsGuildIdMapsMapIdRoute = GuildsGuildIdMapsMapIdRouteImport.update({
   id: "/guilds/$guildId/maps/$mapId",
   path: "/guilds/$guildId/maps/$mapId",
   getParentRoute: () => rootRouteImport,
 } as any)
-const GuildsGuildIdContextsContextIdIndexRoute =
-  GuildsGuildIdContextsContextIdIndexRouteImport.update({
-    id: "/guilds/$guildId/contexts/$contextId/",
-    path: "/guilds/$guildId/contexts/$contextId/",
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const GuildsGuildIdContextsContextIdAchievementGraphRoute =
   GuildsGuildIdContextsContextIdAchievementGraphRouteImport.update({
     id: "/guilds/$guildId/contexts/$contextId/achievement-graph",
     path: "/guilds/$guildId/contexts/$contextId/achievement-graph",
     getParentRoute: () => rootRouteImport,
+  } as any)
+const GuildsGuildIdOverviewContextsContextIdIndexRoute =
+  GuildsGuildIdOverviewContextsContextIdIndexRouteImport.update({
+    id: "/contexts/$contextId/",
+    path: "/contexts/$contextId/",
+    getParentRoute: () => GuildsGuildIdOverviewRouteRoute,
   } as any)
 const GuildsGuildIdContextsContextIdMapsMapIdRoute =
   GuildsGuildIdContextsContextIdMapsMapIdRouteImport.update({
@@ -73,22 +81,23 @@ export interface FileRoutesByFullPath {
   "/privacy-policy": typeof PrivacyPolicyRoute
   "/maps/$mapId": typeof MapsMapIdRoute
   "/auth/": typeof AuthIndexRoute
-  "/guilds/$guildId/": typeof GuildsGuildIdIndexRoute
+  "/guilds/$guildId": typeof GuildsGuildIdOverviewRouteRouteWithChildren
   "/guilds/$guildId/maps/$mapId": typeof GuildsGuildIdMapsMapIdRoute
+  "/guilds/$guildId/": typeof GuildsGuildIdOverviewIndexRoute
   "/guilds/$guildId/contexts/$contextId/achievement-graph": typeof GuildsGuildIdContextsContextIdAchievementGraphRoute
-  "/guilds/$guildId/contexts/$contextId/": typeof GuildsGuildIdContextsContextIdIndexRoute
   "/guilds/$guildId/contexts/$contextId/maps/$mapId": typeof GuildsGuildIdContextsContextIdMapsMapIdRoute
+  "/guilds/$guildId/contexts/$contextId/": typeof GuildsGuildIdOverviewContextsContextIdIndexRoute
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute
   "/privacy-policy": typeof PrivacyPolicyRoute
   "/maps/$mapId": typeof MapsMapIdRoute
   "/auth": typeof AuthIndexRoute
-  "/guilds/$guildId": typeof GuildsGuildIdIndexRoute
   "/guilds/$guildId/maps/$mapId": typeof GuildsGuildIdMapsMapIdRoute
+  "/guilds/$guildId": typeof GuildsGuildIdOverviewIndexRoute
   "/guilds/$guildId/contexts/$contextId/achievement-graph": typeof GuildsGuildIdContextsContextIdAchievementGraphRoute
-  "/guilds/$guildId/contexts/$contextId": typeof GuildsGuildIdContextsContextIdIndexRoute
   "/guilds/$guildId/contexts/$contextId/maps/$mapId": typeof GuildsGuildIdContextsContextIdMapsMapIdRoute
+  "/guilds/$guildId/contexts/$contextId": typeof GuildsGuildIdOverviewContextsContextIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -96,11 +105,12 @@ export interface FileRoutesById {
   "/privacy-policy": typeof PrivacyPolicyRoute
   "/maps/$mapId": typeof MapsMapIdRoute
   "/auth/": typeof AuthIndexRoute
-  "/guilds/$guildId/": typeof GuildsGuildIdIndexRoute
+  "/guilds/$guildId/_overview": typeof GuildsGuildIdOverviewRouteRouteWithChildren
   "/guilds/$guildId/maps/$mapId": typeof GuildsGuildIdMapsMapIdRoute
+  "/guilds/$guildId/_overview/": typeof GuildsGuildIdOverviewIndexRoute
   "/guilds/$guildId/contexts/$contextId/achievement-graph": typeof GuildsGuildIdContextsContextIdAchievementGraphRoute
-  "/guilds/$guildId/contexts/$contextId/": typeof GuildsGuildIdContextsContextIdIndexRoute
   "/guilds/$guildId/contexts/$contextId/maps/$mapId": typeof GuildsGuildIdContextsContextIdMapsMapIdRoute
+  "/guilds/$guildId/_overview/contexts/$contextId/": typeof GuildsGuildIdOverviewContextsContextIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -109,33 +119,35 @@ export interface FileRouteTypes {
     | "/privacy-policy"
     | "/maps/$mapId"
     | "/auth/"
-    | "/guilds/$guildId/"
+    | "/guilds/$guildId"
     | "/guilds/$guildId/maps/$mapId"
+    | "/guilds/$guildId/"
     | "/guilds/$guildId/contexts/$contextId/achievement-graph"
-    | "/guilds/$guildId/contexts/$contextId/"
     | "/guilds/$guildId/contexts/$contextId/maps/$mapId"
+    | "/guilds/$guildId/contexts/$contextId/"
   fileRoutesByTo: FileRoutesByTo
   to:
     | "/"
     | "/privacy-policy"
     | "/maps/$mapId"
     | "/auth"
-    | "/guilds/$guildId"
     | "/guilds/$guildId/maps/$mapId"
+    | "/guilds/$guildId"
     | "/guilds/$guildId/contexts/$contextId/achievement-graph"
-    | "/guilds/$guildId/contexts/$contextId"
     | "/guilds/$guildId/contexts/$contextId/maps/$mapId"
+    | "/guilds/$guildId/contexts/$contextId"
   id:
     | "__root__"
     | "/"
     | "/privacy-policy"
     | "/maps/$mapId"
     | "/auth/"
-    | "/guilds/$guildId/"
+    | "/guilds/$guildId/_overview"
     | "/guilds/$guildId/maps/$mapId"
+    | "/guilds/$guildId/_overview/"
     | "/guilds/$guildId/contexts/$contextId/achievement-graph"
-    | "/guilds/$guildId/contexts/$contextId/"
     | "/guilds/$guildId/contexts/$contextId/maps/$mapId"
+    | "/guilds/$guildId/_overview/contexts/$contextId/"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -143,10 +155,9 @@ export interface RootRouteChildren {
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
   MapsMapIdRoute: typeof MapsMapIdRoute
   AuthIndexRoute: typeof AuthIndexRoute
-  GuildsGuildIdIndexRoute: typeof GuildsGuildIdIndexRoute
+  GuildsGuildIdOverviewRouteRoute: typeof GuildsGuildIdOverviewRouteRouteWithChildren
   GuildsGuildIdMapsMapIdRoute: typeof GuildsGuildIdMapsMapIdRoute
   GuildsGuildIdContextsContextIdAchievementGraphRoute: typeof GuildsGuildIdContextsContextIdAchievementGraphRoute
-  GuildsGuildIdContextsContextIdIndexRoute: typeof GuildsGuildIdContextsContextIdIndexRoute
   GuildsGuildIdContextsContextIdMapsMapIdRoute: typeof GuildsGuildIdContextsContextIdMapsMapIdRoute
 }
 
@@ -180,12 +191,19 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof MapsMapIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    "/guilds/$guildId/": {
-      id: "/guilds/$guildId/"
+    "/guilds/$guildId/_overview": {
+      id: "/guilds/$guildId/_overview"
       path: "/guilds/$guildId"
-      fullPath: "/guilds/$guildId/"
-      preLoaderRoute: typeof GuildsGuildIdIndexRouteImport
+      fullPath: "/guilds/$guildId"
+      preLoaderRoute: typeof GuildsGuildIdOverviewRouteRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    "/guilds/$guildId/_overview/": {
+      id: "/guilds/$guildId/_overview/"
+      path: "/"
+      fullPath: "/guilds/$guildId/"
+      preLoaderRoute: typeof GuildsGuildIdOverviewIndexRouteImport
+      parentRoute: typeof GuildsGuildIdOverviewRouteRoute
     }
     "/guilds/$guildId/maps/$mapId": {
       id: "/guilds/$guildId/maps/$mapId"
@@ -194,19 +212,19 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof GuildsGuildIdMapsMapIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    "/guilds/$guildId/contexts/$contextId/": {
-      id: "/guilds/$guildId/contexts/$contextId/"
-      path: "/guilds/$guildId/contexts/$contextId"
-      fullPath: "/guilds/$guildId/contexts/$contextId/"
-      preLoaderRoute: typeof GuildsGuildIdContextsContextIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     "/guilds/$guildId/contexts/$contextId/achievement-graph": {
       id: "/guilds/$guildId/contexts/$contextId/achievement-graph"
       path: "/guilds/$guildId/contexts/$contextId/achievement-graph"
       fullPath: "/guilds/$guildId/contexts/$contextId/achievement-graph"
       preLoaderRoute: typeof GuildsGuildIdContextsContextIdAchievementGraphRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    "/guilds/$guildId/_overview/contexts/$contextId/": {
+      id: "/guilds/$guildId/_overview/contexts/$contextId/"
+      path: "/contexts/$contextId"
+      fullPath: "/guilds/$guildId/contexts/$contextId/"
+      preLoaderRoute: typeof GuildsGuildIdOverviewContextsContextIdIndexRouteImport
+      parentRoute: typeof GuildsGuildIdOverviewRouteRoute
     }
     "/guilds/$guildId/contexts/$contextId/maps/$mapId": {
       id: "/guilds/$guildId/contexts/$contextId/maps/$mapId"
@@ -218,17 +236,32 @@ declare module "@tanstack/react-router" {
   }
 }
 
+interface GuildsGuildIdOverviewRouteRouteChildren {
+  GuildsGuildIdOverviewIndexRoute: typeof GuildsGuildIdOverviewIndexRoute
+  GuildsGuildIdOverviewContextsContextIdIndexRoute: typeof GuildsGuildIdOverviewContextsContextIdIndexRoute
+}
+
+const GuildsGuildIdOverviewRouteRouteChildren: GuildsGuildIdOverviewRouteRouteChildren =
+  {
+    GuildsGuildIdOverviewIndexRoute: GuildsGuildIdOverviewIndexRoute,
+    GuildsGuildIdOverviewContextsContextIdIndexRoute:
+      GuildsGuildIdOverviewContextsContextIdIndexRoute,
+  }
+
+const GuildsGuildIdOverviewRouteRouteWithChildren =
+  GuildsGuildIdOverviewRouteRoute._addFileChildren(
+    GuildsGuildIdOverviewRouteRouteChildren,
+  )
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   PrivacyPolicyRoute: PrivacyPolicyRoute,
   MapsMapIdRoute: MapsMapIdRoute,
   AuthIndexRoute: AuthIndexRoute,
-  GuildsGuildIdIndexRoute: GuildsGuildIdIndexRoute,
+  GuildsGuildIdOverviewRouteRoute: GuildsGuildIdOverviewRouteRouteWithChildren,
   GuildsGuildIdMapsMapIdRoute: GuildsGuildIdMapsMapIdRoute,
   GuildsGuildIdContextsContextIdAchievementGraphRoute:
     GuildsGuildIdContextsContextIdAchievementGraphRoute,
-  GuildsGuildIdContextsContextIdIndexRoute:
-    GuildsGuildIdContextsContextIdIndexRoute,
   GuildsGuildIdContextsContextIdMapsMapIdRoute:
     GuildsGuildIdContextsContextIdMapsMapIdRoute,
 }

@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from "react"
+import { useCallback, useState, type ComponentProps } from "react"
 import { cn } from "@/lib/utils"
 
 interface Props extends ComponentProps<"img"> {
@@ -20,6 +20,16 @@ const Image = ({ src, banner, className, onLoad, ...props }: Props) => {
   const imgSrc = !src || src === erroredSrc ? fallback : src
   const isLoaded = imgSrc === loadedSrc
 
+  // A cached cover can already be ready before the browser dispatches load.
+  const checkCachedImage = useCallback(
+    (image: HTMLImageElement | null) => {
+      if (image?.complete && image.naturalWidth > 0) {
+        setLoadedSrc(imgSrc)
+      }
+    },
+    [imgSrc],
+  )
+
   const handleError = () => setErroredSrc(src)
 
   const handleLoad: ComponentProps<"img">["onLoad"] = (e) => {
@@ -38,6 +48,7 @@ const Image = ({ src, banner, className, onLoad, ...props }: Props) => {
         )}
       />
       <img
+        ref={checkCachedImage}
         data-slot="image"
         src={imgSrc}
         onError={handleError}

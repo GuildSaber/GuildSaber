@@ -1,4 +1,3 @@
-import { useLocation } from "@tanstack/react-router"
 import { ToggleGroup } from "radix-ui"
 import { useContext, useLayoutEffect, useRef, useState } from "react"
 import type { GuildContext } from "@/client"
@@ -34,7 +33,7 @@ const ContextSelector = ({ contexts, selectedId, onSelect }: Props) => {
   return (
     <div
       className={cn(
-        "flex min-h-11 items-center border-b",
+        "flex items-center",
         // Leave room for the floating Filters or Achievements button while scrolling.
         hasSidePanel && "max-lg:pr-10",
       )}
@@ -55,17 +54,6 @@ const ContextTabs = ({ contexts, selectedId, onSelect }: Props) => {
   const activeIndex = contexts.findIndex((context) => context.id === selectedId)
   const measureRef = useRef<HTMLDivElement>(null)
   const [count, setCount] = useState(contexts.length)
-  const selectedRef = useRef<HTMLButtonElement>(null)
-  const focusContext = useLocation({
-    select: ({ state }) => state.focusContext,
-  })
-
-  // Switching between short and explicit context URLs remounts the page.
-  useLayoutEffect(() => {
-    if (focusContext && document.activeElement === document.body) {
-      selectedRef.current?.focus({ preventScroll: true })
-    }
-  }, [selectedId, focusContext])
 
   useLayoutEffect(() => {
     const row = measureRef.current
@@ -132,7 +120,6 @@ const ContextTabs = ({ contexts, selectedId, onSelect }: Props) => {
         {visible.map((context) => (
           <ToggleGroup.Item
             key={context.id}
-            ref={context.id === selectedId ? selectedRef : undefined}
             value={String(context.id)}
             className={cn(
               tabClass,
