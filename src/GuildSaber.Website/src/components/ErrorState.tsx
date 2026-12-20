@@ -65,7 +65,7 @@ const ErrorState = ({
   return (
     <div
       className={cn(
-        "flex flex-1 flex-col items-center justify-center gap-6 p-8",
+        "flex min-w-0 flex-1 flex-col items-center justify-center gap-6 px-4 py-8 sm:px-8",
         className,
       )}
     >
@@ -78,17 +78,18 @@ const ErrorState = ({
         <Icon className={cn("size-12", styles.icon)} />
       </div>
 
-      <div className="text-center">
+      <div className="max-w-full text-center text-balance wrap-anywhere">
         <h1 className="mb-2 text-2xl font-bold text-foreground">{title}</h1>
-        <p className="max-w-sm text-muted-foreground">{description}</p>
+        <p className="mx-auto max-w-sm text-muted-foreground">{description}</p>
       </div>
 
       {displayActions.length > 0 && (
-        <div className="flex gap-3">
+        <div className="flex flex-wrap justify-center gap-3">
           {displayActions.map((action) => (
             <Button
               key={action.label}
               variant={action.variant ?? "default"}
+              className="max-lg:min-h-11"
               onClick={action.onClick}
             >
               {action.icon && <action.icon className="size-4" />}

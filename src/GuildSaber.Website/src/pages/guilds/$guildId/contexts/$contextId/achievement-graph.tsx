@@ -254,7 +254,6 @@ const AchievementGraphPage = ({
         variant="warning"
         title={title}
         description={description + draftHint}
-        className="[&>div:last-child]:flex-wrap [&>div:last-child]:justify-center"
         actions={
           signedOut
             ? [
