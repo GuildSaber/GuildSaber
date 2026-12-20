@@ -113,7 +113,7 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
 
             <div>
               <Link {...link} className="group">
-                <p className="line-clamp-2 min-w-0 overflow-hidden break-all text-blue-400 group-hover:underline">
+                <p className="line-clamp-1 min-w-0 overflow-hidden break-all text-blue-400 group-hover:underline">
                   {song.info.name}
                 </p>
               </Link>
