@@ -12,7 +12,10 @@ import {
   type ReplayViewer,
 } from "@/features/maps/stores/replayStore"
 import { LEADERBOARD } from "@/features/maps/utils/constants"
-import { getReplayUrl } from "@/features/maps/utils/replay"
+import {
+  getReplayUrl,
+  shouldOpenReplayInApp,
+} from "@/features/maps/utils/replay"
 import { createReplayPress } from "@/features/maps/utils/replayPress"
 import { cn } from "@/lib/utils"
 
@@ -22,42 +25,56 @@ interface Props {
 }
 
 const ReplayButton = ({ score, inline }: Props) => {
-  const isDesktop = useMediaQuery("(min-width: 64rem)")
+  const isDesktop = useMediaQuery("(min-width: 64rem), (pointer: fine)")
   const openReplay = useReplayStore((state) => state.openReplay)
+  const viewer = useReplayStore((state) => state.viewer)
+  const url = getReplayUrl(score, viewer ?? "BeatLeader")
 
-  if (score.type !== LEADERBOARD.BeatLeader || !score.beatLeaderScoreId) {
+  if (score.type !== LEADERBOARD.BeatLeader || !url) {
     return null
   }
 
-  const button = (
-    <Button
-      type="button"
-      size="xs"
-      variant={inline ? "ghost" : "outline"}
-      aria-label="Watch replay"
-      title={isDesktop && inline ? "Watch replay" : undefined}
-      onClick={() => openReplay(score)}
-      className={cn(
-        "relative max-lg:touch-manipulation max-lg:select-none max-lg:[-webkit-touch-callout:none] max-lg:after:absolute max-lg:after:size-11",
-        inline &&
-          "size-8 p-0 hover:bg-transparent hover:text-inherit hover:opacity-70 has-[>svg]:px-0 md:size-6",
-      )}
-    >
-      {inline ? (
-        <SquarePlay className="size-4 md:size-5" />
-      ) : (
-        <Play className="size-3" />
-      )}
-    </Button>
+  const icon = inline ? (
+    <SquarePlay className="size-4 md:size-5" />
+  ) : (
+    <Play className="size-3" />
   )
+  const buttonProps = {
+    size: "xs",
+    variant: inline ? "ghost" : "outline",
+    "aria-label": "Watch replay",
+    className: cn(
+      inline &&
+        "size-8 p-0 hover:bg-transparent hover:text-inherit hover:opacity-70 has-[>svg]:px-0 md:size-6",
+      !isDesktop &&
+        "relative touch-manipulation select-none [-webkit-touch-callout:none] after:absolute after:size-11",
+    ),
+  } as const
 
   if (isDesktop) {
-    return button
+    return (
+      <Button {...buttonProps} asChild>
+        <a
+          href={url}
+          title="Watch replay"
+          onClick={(event) => {
+            if (shouldOpenReplayInApp(event)) {
+              event.preventDefault()
+              openReplay(score)
+            }
+          }}
+        >
+          {icon}
+        </a>
+      </Button>
+    )
   }
 
   return (
     <ReplayLinks key={score.beatLeaderScoreId} score={score}>
-      {button}
+      <Button {...buttonProps} type="button" onClick={() => openReplay(score)}>
+        {icon}
+      </Button>
     </ReplayLinks>
   )
 }

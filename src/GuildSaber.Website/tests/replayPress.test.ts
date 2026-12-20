@@ -44,6 +44,38 @@ test("a short tap or a mouse hold plays the replay without opening the link pick
   assert.equal(open.mock.callCount(), 0)
 })
 
+test("right-click leaves the native context menu available", (t) => {
+  const { press, open, click } = setup(t)
+  const mouse = { ...touch, pointerType: "mouse" }
+  const preventDefault = t.mock.fn()
+
+  press.onPointerDown(mouse)
+  press.onPointerUp()
+  press.onContextMenu({ preventDefault })
+  assert.equal(preventDefault.mock.callCount(), 0)
+  assert.equal(open.mock.callCount(), 0)
+
+  press.onPointerDown(mouse)
+  press.onPointerUp()
+  assert.ok(click())
+  assert.equal(open.mock.callCount(), 0)
+})
+
+test("a native touch menu does not bypass or repeat the long press", (t) => {
+  const { press, open, click } = setup(t)
+  const preventDefault = t.mock.fn()
+  press.onPointerDown(touch)
+  press.onContextMenu({ preventDefault })
+  assert.equal(open.mock.callCount(), 0)
+
+  t.mock.timers.tick(500)
+  press.onPointerUp()
+  press.onContextMenu({ preventDefault })
+  assert.equal(preventDefault.mock.callCount(), 2)
+  assert.equal(open.mock.callCount(), 1)
+  assert.equal(click(), false)
+})
+
 test("a steady hold opens the link picker once and suppresses only its release click", (t) => {
   const { press, open, click } = setup(t)
   press.onPointerDown(touch)

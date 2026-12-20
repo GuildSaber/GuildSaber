@@ -1,7 +1,33 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Score } from "@/client"
-import { getReplayUrl } from "../src/features/maps/utils/replay.ts"
+import {
+  getReplayUrl,
+  shouldOpenReplayInApp,
+} from "../src/features/maps/utils/replay.ts"
+
+test("only plain primary clicks open the embedded replay viewer", () => {
+  const click = {
+    button: 0,
+    defaultPrevented: false,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+  }
+
+  assert.ok(shouldOpenReplayInApp(click))
+  assert.equal(shouldOpenReplayInApp({ ...click, button: 1 }), false)
+  assert.equal(shouldOpenReplayInApp({ ...click, button: 2 }), false)
+  assert.equal(
+    shouldOpenReplayInApp({ ...click, defaultPrevented: true }),
+    false,
+  )
+
+  for (const key of ["ctrlKey", "metaKey", "shiftKey", "altKey"]) {
+    assert.equal(shouldOpenReplayInApp({ ...click, [key]: true }), false)
+  }
+})
 
 const score = {
   id: 5,
