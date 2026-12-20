@@ -405,6 +405,7 @@ export const Route = createFileRoute(
   "/guilds/$guildId/contexts/$contextId/achievement-graph",
 )({
   component: AchievementGraph,
+  staticData: { fullWidth: true },
   pendingComponent: () => (
     <p role="status" className="p-6 text-sm text-muted-foreground">
       Loading achievement editor…

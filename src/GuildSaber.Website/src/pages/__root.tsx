@@ -1,22 +1,40 @@
-import { createRootRoute, Outlet } from "@tanstack/react-router"
+import { createRootRoute, Outlet, useMatches } from "@tanstack/react-router"
 import { Link2Off } from "lucide-react"
 import { NuqsAdapter } from "nuqs/adapters/tanstack-router"
 import ErrorState from "@/components/ErrorState"
 import SideBar, { SidebarPortalProvider } from "@/components/SideBar"
+import { cn } from "@/lib/utils"
 
-const Layout = () => (
-  <NuqsAdapter>
-    <SidebarPortalProvider>
-      <div className="flex min-h-svh w-full text-foreground">
-        <SideBar />
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    fullWidth?: boolean
+  }
+}
 
-        <div className="flex min-w-0 flex-1 flex-col p-(--layout-padding) [--layout-padding:calc(var(--spacing)*3)]">
-          <Outlet />
+const Layout = () => {
+  const fullWidth = useMatches({
+    select: (matches) => matches.some((match) => match.staticData.fullWidth),
+  })
+
+  return (
+    <NuqsAdapter>
+      <SidebarPortalProvider>
+        <div className="flex min-h-svh w-full text-foreground">
+          <SideBar />
+
+          <div
+            className={cn(
+              "mx-auto flex min-w-0 flex-1 flex-col p-(--layout-padding) [--layout-padding:--spacing(3)]",
+              !fullWidth && "max-w-7xl sm:px-6",
+            )}
+          >
+            <Outlet />
+          </div>
         </div>
-      </div>
-    </SidebarPortalProvider>
-  </NuqsAdapter>
-)
+      </SidebarPortalProvider>
+    </NuqsAdapter>
+  )
+}
 
 export const Route = createRootRoute({
   component: Layout,
