@@ -82,6 +82,18 @@ export function useAchievementGraph(
               clearExpiredSession(client, playerId)
             }
 
+            // The context categories endpoint returns 200 even for an empty list.
+            if (
+              configuration.response?.status === 404 &&
+              categories.response?.status === 404
+            ) {
+              throw new AchievementEditorError(
+                404,
+                configuration.error,
+                "This server does not provide the achievement editor. Check that the website and API versions match.",
+              )
+            }
+
             const graph = requireEditorData(configuration)
             const contextCategories = requireEditorData(categories)
 

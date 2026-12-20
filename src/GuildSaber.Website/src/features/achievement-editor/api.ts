@@ -11,8 +11,9 @@ export class AchievementEditorError extends Error {
   constructor(
     public readonly status: number | undefined,
     problem: unknown,
+    message = getErrorMessage(status, problem),
   ) {
-    super(getErrorMessage(status, problem), { cause: problem })
+    super(message, { cause: problem })
     this.name = "AchievementEditorError"
   }
 }

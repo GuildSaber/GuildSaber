@@ -13,6 +13,8 @@ pnpm run dev:ext
 
 Open [localhost:5044](http://localhost:5044). This uses the shared development API at `https://api-dev.guildsaber.com`. Writes affect shared data. For a local API at `http://localhost:5042`, use `pnpm run dev` instead.
 
+For the achievement editor, run the [local API](../GuildSaber.Api/README.md) from the same branch as the website. The Aspire AppHost starts both services. If you start the API separately, use `pnpm run dev` and sign in locally. A pair of 404 responses for `/contexts/{contextId}/achievement-configuration` and `/contexts/{contextId}/categories` can mean the shared API predates the editor.
+
 ## Routing
 
 TanStack Router uses [src/pages](src/pages/) as its routes directory. Add a page there and export `Route` with `createFileRoute`. For example, [`maps/$mapId.tsx`](src/pages/maps/$mapId.tsx) matches `/maps/42`. The shared layout lives in [`__root.tsx`](src/pages/__root.tsx).
