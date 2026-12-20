@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { Medal } from "lucide-react"
+import HeaderBackdrop from "@/components/HeaderBackdrop"
 import Image from "@/components/Image"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -22,6 +23,7 @@ const GuildHeader = () => {
   const { id, info } = guild
   const guildColor = decimalToHex(info.color)
   const guildBanner = getCdnUrl(`guilds/${id}/banner.jpg`)
+  const guildLogo = getCdnUrl(`guilds/${id}/logo.jpg`)
 
   const member = session?.members.find((candidate) => candidate.guildId === id)
   const canEditAchievements =
@@ -29,19 +31,22 @@ const GuildHeader = () => {
     (isJoined(member) && hasPermission(member, "GuildLeader", "RankingTeam"))
 
   return (
-    <div className="flex flex-col gap-4 overflow-hidden">
-      {guildBanner && (
-        <Image
-          className="z-0 h-20 w-full rounded-xl object-cover md:h-40"
-          src={guildBanner}
-          banner={true}
-        />
-      )}
+    <div className="isolate flex flex-col gap-4 overflow-hidden">
+      <HeaderBackdrop
+        src={guildLogo}
+        className="h-80 mask-b-from-20% md:mask-b-from-45%"
+      />
+      <Image
+        className="z-0 h-20 w-full rounded-xl object-cover md:h-40"
+        src={guildBanner}
+        alt=""
+        banner
+      />
 
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:gap-6">
         <div className="flex min-w-0 flex-col items-center gap-2 md:flex-row md:items-start md:gap-4">
           <Image
-            src={getCdnUrl(`guilds/${id}/logo.jpg`)}
+            src={guildLogo}
             alt={info.name}
             className="z-10 -mt-10 size-20 rounded-lg border-4 border-background bg-card md:ml-4 md:size-34"
           />
@@ -65,7 +70,7 @@ const GuildHeader = () => {
               )}
             </div>
 
-            <p className="line-clamp-3 wrap-anywhere text-muted-foreground">
+            <p className="line-clamp-3 wrap-anywhere text-foreground/70">
               {info.description}
             </p>
           </div>

@@ -1,3 +1,4 @@
+import HeaderBackdrop from "@/components/HeaderBackdrop"
 import Image from "@/components/Image"
 import { MapHeaderActions } from "@/features/maps/components/MapHeader/MapHeaderActions"
 import { MapHeaderInfo } from "@/features/maps/components/MapHeader/MapHeaderInfo"
@@ -39,7 +40,9 @@ const MapHeader = () => {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="isolate flex flex-col gap-4">
+      <HeaderBackdrop src={cover} className="h-80 mask-b-from-0% xs:h-64" />
+
       <div className="flex flex-col items-center gap-4 xs:flex-row xs:gap-6">
         <div className="shrink-0">
           <Image

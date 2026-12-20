@@ -25,13 +25,13 @@ export const MapHeaderInfo = ({ map }: Props) => {
         </span>
         {song.info.authorName && (
           <span className="line-clamp-1 text-sm md:text-lg">
-            <span className="text-muted-foreground">By</span>{" "}
+            <span className="text-foreground/70">By</span>{" "}
             {song.info.authorName}
           </span>
         )}
       </h1>
 
-      <p className="line-clamp-1 text-xs text-muted-foreground md:text-sm">
+      <p className="line-clamp-1 text-xs text-foreground/70 md:text-sm">
         mapped by{" "}
         <span className="text-foreground">{song.info.mapperName}</span>
       </p>

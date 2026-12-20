@@ -22,13 +22,15 @@ const Layout = () => {
         <div className="flex min-h-svh w-full text-foreground">
           <SideBar />
 
-          <div
-            className={cn(
-              "mx-auto flex min-w-0 flex-1 flex-col p-(--layout-padding) [--layout-padding:--spacing(3)]",
-              !fullWidth && "max-w-7xl sm:px-6",
-            )}
-          >
-            <Outlet />
+          <div className="relative flex min-w-0 flex-1">
+            <div
+              className={cn(
+                "mx-auto flex min-w-0 flex-1 flex-col p-(--layout-padding) [--layout-padding:--spacing(3)]",
+                !fullWidth && "max-w-7xl sm:px-6",
+              )}
+            >
+              <Outlet />
+            </div>
           </div>
         </div>
       </SidebarPortalProvider>
