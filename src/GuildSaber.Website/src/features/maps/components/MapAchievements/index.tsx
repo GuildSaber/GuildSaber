@@ -61,6 +61,7 @@ const byAchievementId = (id: number) => (item: Visible) =>
 
 const MapAchievements = () => {
   const map = useMapContext()
+  const hasAchievements = Boolean(map?.achievements?.length)
   const { data: session } = useSession()
 
   const membership = session?.members.find(
@@ -69,7 +70,7 @@ const MapAchievements = () => {
 
   const { data: categories } = useQuery({
     ...getCategoriesOptions({ path: { guildId: String(map?.guildId) } }),
-    enabled: Boolean(map),
+    enabled: hasAchievements,
     placeholderData: undefined,
   })
 
@@ -80,12 +81,12 @@ const MapAchievements = () => {
         playerId: String(session?.player.id),
       },
     }),
-    enabled: Boolean(map?.achievements.length) && isJoined(membership),
+    enabled: hasAchievements && isJoined(membership),
     placeholderData: undefined,
     gcTime: 0,
   })
 
-  if (!map?.achievements.length) {
+  if (!map || !hasAchievements) {
     return null
   }
 
