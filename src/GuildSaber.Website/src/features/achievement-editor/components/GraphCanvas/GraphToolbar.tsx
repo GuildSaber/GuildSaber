@@ -1,8 +1,17 @@
+import {
+  ArrowDown,
+  ArrowUp,
+  Focus,
+  GitBranch,
+  Maximize,
+  Minus,
+  Pencil,
+  Plus,
+} from "lucide-react"
+import type { GraphAchievementLine } from "@/features/achievement-editor/graph/graphLayout"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { CheckpointSelect } from "@/features/achievement-editor/components/CheckpointSelect"
-import type { GraphAchievementLine } from "@/features/achievement-editor/graph/graphLayout"
-import { ArrowDown, ArrowUp, Focus, GitBranch, Maximize, Minus, Pencil, Plus } from "lucide-react"
 
 interface GraphToolbarProps {
   titleId: string
@@ -46,15 +55,23 @@ export function GraphToolbar({
   return (
     <div className="achievement-graph-toolbar @container">
       <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 border-b px-3 py-1 lg:gap-x-4 lg:px-4 lg:py-2.5">
-        <h2 id={titleId} className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
-          <GitBranch className="text-primary size-4 shrink-0 max-[360px]:hidden" aria-hidden="true" />
+        <h2
+          id={titleId}
+          className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold"
+        >
+          <GitBranch
+            className="size-4 shrink-0 text-primary max-[360px]:hidden"
+            aria-hidden="true"
+          />
           <span className="min-w-0 truncate" title={focusedLine?.name}>
             {focusedLine ? (
               focusedLine.name
             ) : (
               <>
                 <span className="@min-[28rem]:hidden">Graph</span>
-                <span className="hidden @min-[28rem]:inline">Prerequisite graph</span>
+                <span className="hidden @min-[28rem]:inline">
+                  Prerequisite graph
+                </span>
               </>
             )}
           </span>
@@ -76,7 +93,7 @@ export function GraphToolbar({
             type="button"
             variant="ghost"
             size="sm"
-            className="text-muted-foreground w-11 px-0 font-mono text-xs tabular-nums select-none max-sm:h-11"
+            className="w-11 px-0 font-mono text-xs text-muted-foreground tabular-nums select-none max-sm:h-11"
             title="Reset zoom to 100%"
             aria-label={`Zoom ${Math.round(scale * 100)}%. Reset zoom to 100%`}
             onClick={onResetZoom}
@@ -148,16 +165,25 @@ export function GraphToolbar({
           </div>
 
           {checkpoints.length > 0 && (
-            <div className="flex min-w-0 items-center gap-1" role="group" aria-label="Checkpoint navigation">
+            <div
+              className="flex min-w-0 items-center gap-1"
+              role="group"
+              aria-label="Checkpoint navigation"
+            >
               <CheckpointSelect
                 checkpoints={checkpoints}
                 className="h-7 max-w-36 px-1.5 max-sm:max-w-28"
                 aria-label="Jump to checkpoint"
-                value={visibleStep >= 0 || atLineStart ? visibleStep : "summary"}
-                onChange={(event) => onNavigateCheckpoint(Number(event.target.value))}
+                value={
+                  visibleStep >= 0 || atLineStart ? visibleStep : "summary"
+                }
+                onChange={(event) =>
+                  onNavigateCheckpoint(Number(event.target.value))
+                }
               >
                 <option value="summary" disabled>
-                  {checkpoints.length} {checkpoints.length === 1 ? "checkpoint" : "checkpoints"}
+                  {checkpoints.length}{" "}
+                  {checkpoints.length === 1 ? "checkpoint" : "checkpoints"}
                 </option>
                 <option value={-1}>Line start</option>
               </CheckpointSelect>
@@ -166,8 +192,12 @@ export function GraphToolbar({
                 variant="ghost"
                 size="icon-sm"
                 className="max-sm:size-10"
-                aria-label={visibleStep === 0 ? "Go to line start" : "Previous checkpoint"}
-                title={visibleStep === 0 ? "Go to line start" : "Previous checkpoint"}
+                aria-label={
+                  visibleStep === 0 ? "Go to line start" : "Previous checkpoint"
+                }
+                title={
+                  visibleStep === 0 ? "Go to line start" : "Previous checkpoint"
+                }
                 disabled={visibleStep < 0}
                 onClick={() => onNavigateCheckpoint(visibleStep - 1)}
               >
@@ -178,7 +208,9 @@ export function GraphToolbar({
                 variant="ghost"
                 size="icon-sm"
                 className="max-sm:size-10"
-                aria-label={visibleStep < 0 ? "First checkpoint" : "Next checkpoint"}
+                aria-label={
+                  visibleStep < 0 ? "First checkpoint" : "Next checkpoint"
+                }
                 title={visibleStep < 0 ? "First checkpoint" : "Next checkpoint"}
                 disabled={visibleStep >= checkpoints.length - 1}
                 onClick={() => onNavigateCheckpoint(visibleStep + 1)}

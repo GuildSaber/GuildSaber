@@ -2,38 +2,39 @@
   "[javascript]": {
     "editor.tabSize": 2,
     "editor.formatOnSave": true,
-    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.defaultFormatter": "oxc.oxc-vscode",
     "editor.codeActionsOnSave": {
-      "source.organizeImports": "explicit",
+      "source.removeUnusedImports": "explicit",
       "source.fixAll.oxc": "explicit"
     }
   },
   "[javascriptreact]": {
     "editor.tabSize": 2,
     "editor.formatOnSave": true,
-    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.defaultFormatter": "oxc.oxc-vscode",
     "editor.codeActionsOnSave": {
-      "source.organizeImports": "explicit",
+      "source.removeUnusedImports": "explicit",
       "source.fixAll.oxc": "explicit"
     }
   },
   "[typescript]": {
     "editor.tabSize": 2,
     "editor.formatOnSave": true,
-    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.defaultFormatter": "oxc.oxc-vscode",
     "editor.codeActionsOnSave": {
-      "source.organizeImports": "explicit",
+      "source.removeUnusedImports": "explicit",
       "source.fixAll.oxc": "explicit"
     }
   },
   "[typescriptreact]": {
     "editor.tabSize": 2,
     "editor.formatOnSave": true,
-    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.defaultFormatter": "oxc.oxc-vscode",
     "editor.codeActionsOnSave": {
-      "source.organizeImports": "explicit",
+      "source.removeUnusedImports": "explicit",
       "source.fixAll.oxc": "explicit"
     }
   },
+  "oxc.enable.oxfmt": true,
   "oxc.enable.oxlint": true
 }

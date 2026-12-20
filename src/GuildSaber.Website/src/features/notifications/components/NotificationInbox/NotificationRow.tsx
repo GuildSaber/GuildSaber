@@ -1,12 +1,15 @@
+import { Link } from "@tanstack/react-router"
+import { Mail, MailOpen } from "lucide-react"
 import type { PlayerNotification } from "@/client"
 import { Button } from "@/components/ui/button"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
 import { guildLink } from "@/features/guilds/utils/navigation"
 import NotificationContent from "@/features/notifications/components/NotificationInbox/NotificationContent"
-import { notificationGuidance, notificationTitle } from "@/features/notifications/utils/display"
+import {
+  notificationGuidance,
+  notificationTitle,
+} from "@/features/notifications/utils/display"
 import { cn } from "@/lib/utils"
-import { Link } from "@tanstack/react-router"
-import { Mail, MailOpen } from "lucide-react"
 
 interface Props {
   item: PlayerNotification
@@ -50,7 +53,7 @@ const NotificationRow = ({ item, isPending, onToggle, onClose }: Props) => {
         type="button"
         variant="ghost"
         size="icon"
-        className="text-muted-foreground -mt-2 max-lg:size-11"
+        className="-mt-2 text-muted-foreground max-lg:size-11"
         title={action}
         disabled={isPending}
         aria-label={`${action} · ${item.guildName} · ${notificationTitle(item.kind)}`}
@@ -60,12 +63,16 @@ const NotificationRow = ({ item, isPending, onToggle, onClose }: Props) => {
       </Button>
 
       {item.reason && (
-        <p className="text-foreground/80 col-span-2 pr-3 pl-13 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
+        <p className="col-span-2 pr-3 pl-13 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/80">
           {item.reason}
         </p>
       )}
 
-      {guidance && <p className="text-muted-foreground col-span-2 pr-3 pl-13 text-xs leading-relaxed">{guidance}</p>}
+      {guidance && (
+        <p className="col-span-2 pr-3 pl-13 text-xs leading-relaxed text-muted-foreground">
+          {guidance}
+        </p>
+      )}
     </li>
   )
 }

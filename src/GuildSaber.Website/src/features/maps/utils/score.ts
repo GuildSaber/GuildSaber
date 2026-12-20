@@ -10,13 +10,20 @@ const scoreNumber = (value: number | string | undefined) => {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
 }
 
-export const formatScore = (score: number | string) => scoreNumber(score)?.toLocaleString() ?? "–"
+export const formatScore = (score: number | string) =>
+  scoreNumber(score)?.toLocaleString() ?? "–"
 
-export const formatPoints = (points: number | string) => scoreNumber(points)?.toFixed(2) ?? "–"
+export const formatPoints = (points: number | string) =>
+  scoreNumber(points)?.toFixed(2) ?? "–"
 
-export const getAccuracy = (rankedMap: RankedMapSimple, rankedScore: RankedScore) => {
+export const getAccuracy = (
+  rankedMap: RankedMapSimple,
+  rankedScore: RankedScore,
+) => {
   const { baseScore, songDifficultyId } = rankedScore.score
-  const version = rankedMap.versions.find((v) => String(v.difficulty.id) === String(songDifficultyId))
+  const version = rankedMap.versions.find(
+    (v) => String(v.difficulty.id) === String(songDifficultyId),
+  )
   const maxScore = scoreNumber(version?.difficulty.stats.maxScore)
   const raw = scoreNumber(baseScore)
 
@@ -27,7 +34,10 @@ export const getAccuracy = (rankedMap: RankedMapSimple, rankedScore: RankedScore
   return (raw / maxScore) * 100
 }
 
-export const formatAccuracy = (rankedMap: RankedMapSimple, rankedScore: RankedScore) => {
+export const formatAccuracy = (
+  rankedMap: RankedMapSimple,
+  rankedScore: RankedScore,
+) => {
   const accuracy = getAccuracy(rankedMap, rankedScore)
 
   return accuracy === undefined ? "–" : `${accuracy.toFixed(2)}%`
@@ -35,4 +45,6 @@ export const formatAccuracy = (rankedMap: RankedMapSimple, rankedScore: RankedSc
 
 // Pending and refused scores also carry raw points, but those points have not been awarded.
 export const awardedPoints = (score: RankedScore) =>
-  score.type === "Valid" || score.type === "Accepted" ? score.rawPoints : undefined
+  score.type === "Valid" || score.type === "Accepted"
+    ? score.rawPoints
+    : undefined

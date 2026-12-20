@@ -1,10 +1,24 @@
+import { type ChangeEvent } from "react"
+import { useDebounceCallback } from "usehooks-ts"
 import type { Category, EOrder, ERankedMapSorter } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Field, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldSeparator,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { useGuildMapFilters } from "@/features/guilds/hooks/useGuildMapFilters"
@@ -19,8 +33,6 @@ import {
   ORDER_BY,
 } from "@/features/maps/utils/constants"
 import { cn } from "@/lib/utils"
-import { type ChangeEvent } from "react"
-import { useDebounceCallback } from "usehooks-ts"
 
 interface Props {
   categories?: Category[]
@@ -34,7 +46,9 @@ const GuildMapsFilters = ({ categories }: Props) => {
     setFilters({ ...newFilters, page: 1 })
   }
 
-  const stars = useSliderCommit(filters.stars, (v) => updateFilters({ stars: v }))
+  const stars = useSliderCommit(filters.stars, (v) =>
+    updateFilters({ stars: v }),
+  )
   const bpm = useSliderCommit(filters.bpm, (v) => updateFilters({ bpm: v }))
 
   const handleResetFilters = () => {
@@ -69,7 +83,9 @@ const GuildMapsFilters = ({ categories }: Props) => {
     const { categories: selectedCategories } = filters
 
     if (selectedCategories.includes(categoryId)) {
-      updateFilters({ categories: selectedCategories.filter((id) => id !== categoryId) })
+      updateFilters({
+        categories: selectedCategories.filter((id) => id !== categoryId),
+      })
 
       return
     }
@@ -85,7 +101,11 @@ const GuildMapsFilters = ({ categories }: Props) => {
     <FieldGroup className="gap-4">
       <Field>
         <FieldLabel>Search</FieldLabel>
-        <Input placeholder="Search..." defaultValue={filters.search} onChange={debouncedSearch} />
+        <Input
+          placeholder="Search..."
+          defaultValue={filters.search}
+          onChange={debouncedSearch}
+        />
       </Field>
 
       <FieldSeparator />
@@ -125,7 +145,10 @@ const GuildMapsFilters = ({ categories }: Props) => {
       {session && (
         <Field>
           <FieldLabel>Score Status</FieldLabel>
-          <Select value={filters.scoreStatus} onValueChange={handleScoreStatusChange}>
+          <Select
+            value={filters.scoreStatus}
+            onValueChange={handleScoreStatusChange}
+          >
             <SelectTrigger>
               <SelectValue placeholder="Score status" />
             </SelectTrigger>
@@ -145,8 +168,14 @@ const GuildMapsFilters = ({ categories }: Props) => {
       <Field>
         <FieldLabel>Stars</FieldLabel>
         <FieldDescription>
-          Only show maps with Stars between <span className="font-semibold text-amber-400">{stars.localValue[0]}</span>{" "}
-          and <span className="font-semibold text-amber-400">{stars.localValue[1]}</span>
+          Only show maps with Stars between{" "}
+          <span className="font-semibold text-amber-400">
+            {stars.localValue[0]}
+          </span>{" "}
+          and{" "}
+          <span className="font-semibold text-amber-400">
+            {stars.localValue[1]}
+          </span>
         </FieldDescription>
         <Slider
           className="**:data-[slot=slider-range]:bg-amber-400 **:data-[slot=slider-thumb]:border-amber-400 **:data-[slot=slider-thumb]:ring-amber-400/50"
@@ -163,8 +192,14 @@ const GuildMapsFilters = ({ categories }: Props) => {
       <Field>
         <FieldLabel>BPM</FieldLabel>
         <FieldDescription>
-          Only show maps with BPM between <span className="text-primary font-semibold">{bpm.localValue[0]}</span> and{" "}
-          <span className="text-primary font-semibold">{bpm.localValue[1]}</span>
+          Only show maps with BPM between{" "}
+          <span className="font-semibold text-primary">
+            {bpm.localValue[0]}
+          </span>{" "}
+          and{" "}
+          <span className="font-semibold text-primary">
+            {bpm.localValue[1]}
+          </span>
         </FieldDescription>
         <Slider
           value={bpm.localValue}
@@ -180,7 +215,9 @@ const GuildMapsFilters = ({ categories }: Props) => {
       <FieldSeparator />
 
       <Field>
-        <FieldLabel className="flex items-center justify-between">Categories</FieldLabel>
+        <FieldLabel className="flex items-center justify-between">
+          Categories
+        </FieldLabel>
         <div className="flex items-center gap-2">
           <Checkbox
             id="matchAnyCategory"

@@ -1,7 +1,10 @@
-import type { MapVersion, RankedMap, RankedScore } from "@/client"
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { requireScoreOwner, selectGuildMapScore } from "../src/features/guilds/utils/guildMapScores.ts"
+import type { MapVersion, RankedMap, RankedScore } from "@/client"
+import {
+  requireScoreOwner,
+  selectGuildMapScore,
+} from "../src/features/guilds/utils/guildMapScores.ts"
 import { leaderboardPoints } from "../src/features/maps/utils/leaderboardPoints.ts"
 import {
   awardedPoints,
@@ -11,7 +14,10 @@ import {
   getAccuracy,
 } from "../src/features/maps/utils/score.ts"
 
-const version = (id: number | string, maxScore: number | string): MapVersion => ({
+const version = (
+  id: number | string,
+  maxScore: number | string,
+): MapVersion => ({
   addedAt: "",
   order: 0,
   song: {
@@ -19,7 +25,13 @@ const version = (id: number | string, maxScore: number | string): MapVersion => 
     key: null,
     hash: "",
     uploadedAt: "",
-    info: { name: "", subName: "", mapperName: "", authorName: "", beatSaverName: "" },
+    info: {
+      name: "",
+      subName: "",
+      mapperName: "",
+      authorName: "",
+      beatSaverName: "",
+    },
     stats: { bpm: 120, durationSec: 60, isAutoMapped: false },
   },
   difficulty: {
@@ -28,7 +40,15 @@ const version = (id: number | string, maxScore: number | string): MapVersion => 
     gameMode: "Standard",
     blLeaderboardId: null,
     ssLeaderboardId: null,
-    stats: { maxScore, njs: 10, noteCount: 200, bombCount: 0, obstacleCount: 0, notesPerSecond: 3, duration: 60 },
+    stats: {
+      maxScore,
+      njs: 10,
+      noteCount: 200,
+      bombCount: 0,
+      obstacleCount: 0,
+      notesPerSecond: 3,
+      duration: 60,
+    },
   },
 })
 
@@ -89,7 +109,11 @@ test("accuracy uses the matching difficulty and the raw score regardless of modi
     ["SlowerSong", "66500"],
     ["None", 95000],
   ] as const) {
-    const play: RankedScore = { ...valid, effectiveScore, score: { ...valid.score, modifiers } }
+    const play: RankedScore = {
+      ...valid,
+      effectiveScore,
+      score: { ...valid.score, modifiers },
+    }
 
     assert.equal(getAccuracy(rankedMap, play), 95)
     assert.equal(formatAccuracy(rankedMap, play), "95.00%")
@@ -97,12 +121,20 @@ test("accuracy uses the matching difficulty and the raw score regardless of modi
 })
 
 test("unavailable accuracy is distinct from a real zero", () => {
-  for (const versions of [[], [version(11, 100000)], [version("12", 0)], [version(12, "NaN")]]) {
+  for (const versions of [
+    [],
+    [version(11, 100000)],
+    [version("12", 0)],
+    [version(12, "NaN")],
+  ]) {
     assert.equal(formatAccuracy({ ...rankedMap, versions }, valid), "–")
   }
 
   const accuracy = (baseScore: number | string) =>
-    formatAccuracy(rankedMap, { ...valid, score: { ...valid.score, baseScore } })
+    formatAccuracy(rankedMap, {
+      ...valid,
+      score: { ...valid.score, baseScore },
+    })
 
   assert.equal(accuracy(0), "0.00%")
   assert.equal(accuracy("100000"), "100.00%")
@@ -126,10 +158,20 @@ test("malformed scores and points are not displayed as a number", () => {
 test("only valid and accepted scores give points, including zero", () => {
   assert.equal(awardedPoints(valid), 75)
   assert.equal(awardedPoints({ ...valid, rawPoints: 0 }), 0)
-  assert.equal(awardedPoints({ ...valid, type: "Accepted", rawPoints: "0" }), "0")
+  assert.equal(
+    awardedPoints({ ...valid, type: "Accepted", rawPoints: "0" }),
+    "0",
+  )
   assert.equal(awardedPoints(pending), undefined)
   assert.equal(awardedPoints({ ...pending, type: "Refused" }), undefined)
-  assert.equal(awardedPoints({ ...pending, type: "Invalid", invalidReason: "PausedTooMuch" }), undefined)
+  assert.equal(
+    awardedPoints({
+      ...pending,
+      type: "Invalid",
+      invalidReason: "PausedTooMuch",
+    }),
+    undefined,
+  )
 })
 
 test("the guild row follows the map's leaderboard point order and keeps each filter's own play and replay", () => {
@@ -151,28 +193,56 @@ test("the guild row follows the map's leaderboard point order and keeps each fil
     [other, pending, valid],
     [valid, other, pending],
   ]) {
-    assert.equal(selectGuildMapScore(scores, contextPoints, "All")?.rankedScore, valid)
-    assert.equal(selectGuildMapScore(scores, contextPoints, "Passed")?.rankedScore, valid)
+    assert.equal(
+      selectGuildMapScore(scores, contextPoints, "All")?.rankedScore,
+      valid,
+    )
+    assert.equal(
+      selectGuildMapScore(scores, contextPoints, "Passed")?.rankedScore,
+      valid,
+    )
     assert.deepEqual(selectGuildMapScore(scores, contextPoints, "Pending"), {
       rankedScore: pending,
       point: guild.pointsLite[2],
     })
-    assert.equal(selectGuildMapScore(scores, contextPoints, "Unpassed"), undefined)
+    assert.equal(
+      selectGuildMapScore(scores, contextPoints, "Unpassed"),
+      undefined,
+    )
   }
 
   assert.equal(selectGuildMapScore([other], contextPoints, "All"), undefined)
-  assert.equal(selectGuildMapScore([{ ...valid, isSelected: false }], contextPoints, "All"), undefined)
+  assert.equal(
+    selectGuildMapScore(
+      [{ ...valid, isSelected: false }],
+      contextPoints,
+      "All",
+    ),
+    undefined,
+  )
   assert.equal(selectGuildMapScore([], contextPoints, "Unpassed"), undefined)
   assert.equal(
-    selectGuildMapScore([{ ...valid, type: "Accepted" }], contextPoints, "Passed")?.rankedScore.type,
+    selectGuildMapScore(
+      [{ ...valid, type: "Accepted" }],
+      contextPoints,
+      "Passed",
+    )?.rankedScore.type,
     "Accepted",
   )
 
   const refused: RankedScore = { ...pending, type: "Refused" }
-  const invalid: RankedScore = { ...pending, type: "Invalid", invalidReason: "NoFullCombo" }
+  const invalid: RankedScore = {
+    ...pending,
+    type: "Invalid",
+    invalidReason: "NoFullCombo",
+  }
 
   for (const score of [refused, invalid]) {
-    assert.equal(selectGuildMapScore([valid, score], contextPoints, "Unpassed")?.rankedScore, score)
+    assert.equal(
+      selectGuildMapScore([valid, score], contextPoints, "Unpassed")
+        ?.rankedScore,
+      score,
+    )
   }
 })
 
@@ -189,11 +259,28 @@ test("a response with another player's score or an expired session is rejected b
   }
 
   assert.equal(requireScoreOwner({ data: page }, 7, refresh), page)
-  assert.throws(() => requireScoreOwner({ response: new Response(null, { status: 503 }) }, 7, refresh))
+  assert.throws(() =>
+    requireScoreOwner(
+      { response: new Response(null, { status: 503 }) },
+      7,
+      refresh,
+    ),
+  )
   assert.equal(refreshes, 0)
-  const mixed = { data: [...page.data, { rankedMap, rankedScores: [valid, { ...pending, playerId: 8 }] }] }
+  const mixed = {
+    data: [
+      ...page.data,
+      { rankedMap, rankedScores: [valid, { ...pending, playerId: 8 }] },
+    ],
+  }
 
   assert.throws(() => requireScoreOwner({ data: mixed }, 7, refresh))
-  assert.throws(() => requireScoreOwner({ response: new Response(null, { status: 401 }) }, 7, refresh))
+  assert.throws(() =>
+    requireScoreOwner(
+      { response: new Response(null, { status: 401 }) },
+      7,
+      refresh,
+    ),
+  )
   assert.equal(refreshes, 2)
 })

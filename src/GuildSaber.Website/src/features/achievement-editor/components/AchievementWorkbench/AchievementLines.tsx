@@ -1,11 +1,25 @@
+import {
+  ChevronLeft,
+  ChevronRight,
+  Flag,
+  GitBranch,
+  Pencil,
+  Plus,
+  Route,
+} from "lucide-react"
+import type {
+  GraphAchievement,
+  GraphAchievementLine,
+} from "@/features/achievement-editor/graph/graphLayout"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
-import { AchievementEmblem, LineEmblem } from "@/features/achievement-editor/components/AchievementEmblem"
+import {
+  AchievementEmblem,
+  LineEmblem,
+} from "@/features/achievement-editor/components/AchievementEmblem"
 import { CheckpointSelect } from "@/features/achievement-editor/components/CheckpointSelect"
-import type { GraphAchievement, GraphAchievementLine } from "@/features/achievement-editor/graph/graphLayout"
 import { useCheckpointNavigation } from "@/features/achievement-editor/hooks/useCheckpointNavigation"
 import { cn } from "@/lib/utils"
-import { ChevronLeft, ChevronRight, Flag, GitBranch, Pencil, Plus, Route } from "lucide-react"
 
 interface Props {
   lines: readonly GraphAchievementLine[]
@@ -27,10 +41,15 @@ export function AchievementLines({ lines, onCreate, ...props }: Props) {
       <div className="flex h-full flex-col items-center justify-center gap-3 p-5 text-center">
         <Route className="size-7 text-(--graph-line)" aria-hidden="true" />
         <h2 className="font-semibold">No achievement lines yet</h2>
-        <p className="text-muted-foreground max-w-80 text-sm">
+        <p className="max-w-80 text-sm text-muted-foreground">
           Create a line to show a sequence of checkpoints on player profiles.
         </p>
-        <Button size="sm" className="max-lg:h-11" onClick={onCreate} disabled={props.busy}>
+        <Button
+          size="sm"
+          className="max-lg:h-11"
+          onClick={onCreate}
+          disabled={props.busy}
+        >
           <Plus /> New line
         </Button>
       </div>
@@ -67,15 +86,18 @@ function LineTrack({
   const editing = line.id === editingLineId
   const selected = checkpoints.findIndex(({ id }) => id === selectedId)
 
-  const { track, range, pageSize, measure, show, navigate, tabStop } = useCheckpointNavigation(
-    total,
-    selected,
-    editing ? addedId : undefined,
-  )
+  const { track, range, pageSize, measure, show, navigate, tabStop } =
+    useCheckpointNavigation(total, selected, editing ? addedId : undefined)
   const editLabel = `Edit line “${line.name}”`
 
   return (
-    <section className={cn("px-3 pt-1.5 pb-2 @max-[25rem]:px-1", editing && "bg-accent/50")} aria-label={line.name}>
+    <section
+      className={cn(
+        "px-3 pt-1.5 pb-2 @max-[25rem]:px-1",
+        editing && "bg-accent/50",
+      )}
+      aria-label={line.name}
+    >
       <header className="flex min-w-0 items-center gap-1">
         <Button
           type="button"
@@ -84,18 +106,32 @@ function LineTrack({
           data-line-id={line.id}
           aria-pressed={editing}
           title={editLabel}
-          aria-label={line.id === mainLineId ? `${editLabel}, main line` : editLabel}
+          aria-label={
+            line.id === mainLineId ? `${editLabel}, main line` : editLabel
+          }
           onClick={() => onEditLine(line.id)}
           disabled={busy}
         >
-          <LineEmblem coverUrl={line.coverUrl} className="@max-[25rem]:hidden" />
-          <span className="line-clamp-2 text-sm font-semibold wrap-anywhere @max-[20rem]:text-xs">{line.name}</span>
+          <LineEmblem
+            coverUrl={line.coverUrl}
+            className="@max-[25rem]:hidden"
+          />
+          <span className="line-clamp-2 text-sm font-semibold wrap-anywhere @max-[20rem]:text-xs">
+            {line.name}
+          </span>
           {line.id === mainLineId && (
-            <Flag className="text-primary size-3.5 shrink-0 fill-current" aria-label="Main line" role="img">
+            <Flag
+              className="size-3.5 shrink-0 fill-current text-primary"
+              aria-label="Main line"
+              role="img"
+            >
               <title>Main line</title>
             </Flag>
           )}
-          <Pencil className="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
+          <Pencil
+            className="size-3.5 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
         </Button>
         {total > 0 && (
           <>
@@ -112,11 +148,14 @@ function LineTrack({
               <GitBranch />
             </Button>
             {range.first === 0 && (range.last === 0 || range.last === total) ? (
-              <span className="text-muted-foreground ml-auto pr-2 text-xs tabular-nums">
+              <span className="ml-auto pr-2 text-xs text-muted-foreground tabular-nums">
                 {total} {total === 1 ? "checkpoint" : "checkpoints"}
               </span>
             ) : (
-              <ButtonGroup className="ml-auto shrink-0 items-center" aria-label={`Navigate ${line.name}`}>
+              <ButtonGroup
+                className="ml-auto shrink-0 items-center"
+                aria-label={`Navigate ${line.name}`}
+              >
                 <Button
                   variant="ghost"
                   size="icon-sm"
@@ -129,7 +168,7 @@ function LineTrack({
                 </Button>
                 <CheckpointSelect
                   aria-label={`Jump to checkpoint in ${line.name}`}
-                  className="text-muted-foreground hover:text-foreground max-w-32 border-0 bg-transparent text-center tabular-nums max-lg:h-10 @max-[25rem]:max-w-28 @max-[20rem]:max-w-24"
+                  className="max-w-32 border-0 bg-transparent text-center text-muted-foreground tabular-nums hover:text-foreground max-lg:h-10 @max-[25rem]:max-w-28 @max-[20rem]:max-w-24"
                   value=""
                   onChange={(event) => show(Number(event.target.value), true)}
                   checkpoints={checkpoints}
@@ -184,7 +223,12 @@ function LineTrack({
 
             return (
               <li key={achievement.id}>
-                {index > 0 && <ChevronRight className="achievement-connector" aria-hidden="true" />}
+                {index > 0 && (
+                  <ChevronRight
+                    className="achievement-connector"
+                    aria-hidden="true"
+                  />
+                )}
                 <Button
                   type="button"
                   variant="ghost"
@@ -202,7 +246,7 @@ function LineTrack({
                   <span className="mt-1.5 line-clamp-2 w-full text-xs font-medium wrap-anywhere">
                     {achievement.name}
                   </span>
-                  <span className="text-muted-foreground block w-full truncate text-[11px]">
+                  <span className="block w-full truncate text-[11px] text-muted-foreground">
                     {achievement.badgeLabel}
                   </span>
                 </Button>

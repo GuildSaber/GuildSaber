@@ -1,19 +1,38 @@
+import { useQuery } from "@tanstack/react-query"
+import { Info, Trophy } from "lucide-react"
+import { useState, type ReactNode, type TouchEvent } from "react"
 import type { AchievementSummary, Visible } from "@/client"
-import { getCategoriesOptions, getMemberAchievementsProgressOptions } from "@/client/@tanstack/react-query.gen"
+import {
+  getCategoriesOptions,
+  getMemberAchievementsProgressOptions,
+} from "@/client/@tanstack/react-query.gen"
 import { SidebarPortal } from "@/components/SideBar"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { isJoined } from "@/features/guilds/utils/membership"
 import { MapAchievementsItem } from "@/features/maps/components/MapAchievements/MapAchievementsItem"
 import { useMapContext } from "@/features/maps/contexts/mapContext"
-import { useQuery } from "@tanstack/react-query"
-import { Info, Trophy } from "lucide-react"
-import { useState, type ReactNode, type TouchEvent } from "react"
 
 const TYPE_GROUPS = [
-  { type: "RankedMapList", title: "Map pool", hint: "Passes on ranked maps matching the category filter count." },
-  { type: "DiffStar", title: "Difficulty", hint: "Passes on maps within a difficulty star range count." },
-  { type: "AccStar", title: "Accuracy", hint: "Passes on maps within an accuracy star range count." },
+  {
+    type: "RankedMapList",
+    title: "Map pool",
+    hint: "Passes on ranked maps matching the category filter count.",
+  },
+  {
+    type: "DiffStar",
+    title: "Difficulty",
+    hint: "Passes on maps within a difficulty star range count.",
+  },
+  {
+    type: "AccStar",
+    title: "Accuracy",
+    hint: "Passes on maps within an accuracy star range count.",
+  },
 ] as const
 
 const Hint = ({ hint, children }: { hint: string; children: ReactNode }) => {
@@ -34,15 +53,19 @@ const Hint = ({ hint, children }: { hint: string; children: ReactNode }) => {
   )
 }
 
-const byType = (type: string) => (achievement: AchievementSummary) => achievement.requirement.type === type
+const byType = (type: string) => (achievement: AchievementSummary) =>
+  achievement.requirement.type === type
 
-const byAchievementId = (id: number) => (item: Visible) => item.achievement.id === id
+const byAchievementId = (id: number) => (item: Visible) =>
+  item.achievement.id === id
 
 const MapAchievements = () => {
   const map = useMapContext()
   const { data: session } = useSession()
 
-  const membership = session?.members.find((member) => member.guildId === map?.guildId)
+  const membership = session?.members.find(
+    (member) => member.guildId === map?.guildId,
+  )
 
   const { data: categories } = useQuery({
     ...getCategoriesOptions({ path: { guildId: String(map?.guildId) } }),
@@ -52,7 +75,10 @@ const MapAchievements = () => {
 
   const { data: progress } = useQuery({
     ...getMemberAchievementsProgressOptions({
-      path: { contextId: String(map?.contextId), playerId: String(session?.player.id) },
+      path: {
+        contextId: String(map?.contextId),
+        playerId: String(session?.player.id),
+      },
     }),
     enabled: Boolean(map?.achievements.length) && isJoined(membership),
     placeholderData: undefined,
@@ -65,10 +91,13 @@ const MapAchievements = () => {
 
   return (
     <SidebarPortal title="Achievements" icon={Trophy}>
-      <section aria-labelledby="map-achievements" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="map-achievements"
+        className="flex flex-col gap-4"
+      >
         <h2
           id="map-achievements"
-          className="text-muted-foreground bg-background z-10 text-xs font-semibold tracking-wider uppercase max-lg:sr-only lg:sticky lg:-top-3 lg:-my-3 lg:py-3"
+          className="z-10 bg-background text-xs font-semibold tracking-wider text-muted-foreground uppercase max-lg:sr-only lg:sticky lg:-top-3 lg:-my-3 lg:py-3"
         >
           Achievements
         </h2>
@@ -82,7 +111,11 @@ const MapAchievements = () => {
                 <div className="flex items-center gap-1.5">
                   <h3 className="text-sm font-medium">{title}</h3>
                   <Hint hint={hint}>
-                    <button type="button" aria-label={hint} className="text-muted-foreground hover:text-foreground">
+                    <button
+                      type="button"
+                      aria-label={hint}
+                      className="text-muted-foreground hover:text-foreground"
+                    >
                       <Info className="size-3.5" />
                     </button>
                   </Hint>

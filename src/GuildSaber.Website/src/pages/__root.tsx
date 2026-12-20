@@ -1,13 +1,13 @@
-import ErrorState from "@/components/ErrorState"
-import SideBar, { SidebarPortalProvider } from "@/components/SideBar"
 import { createRootRoute, Outlet } from "@tanstack/react-router"
 import { Link2Off } from "lucide-react"
 import { NuqsAdapter } from "nuqs/adapters/tanstack-router"
+import ErrorState from "@/components/ErrorState"
+import SideBar, { SidebarPortalProvider } from "@/components/SideBar"
 
 const Layout = () => (
   <NuqsAdapter>
     <SidebarPortalProvider>
-      <div className="text-foreground flex min-h-svh w-full">
+      <div className="flex min-h-svh w-full text-foreground">
         <SideBar />
 
         <div className="flex min-w-0 flex-1 flex-col p-(--layout-padding) [--layout-padding:calc(var(--spacing)*3)]">

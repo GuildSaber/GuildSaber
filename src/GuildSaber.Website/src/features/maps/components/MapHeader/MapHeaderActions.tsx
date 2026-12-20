@@ -1,11 +1,11 @@
+import { DownloadCloud, Play } from "lucide-react"
+import { useCopyToClipboard } from "usehooks-ts"
 import type { RankedMap } from "@/client"
 import BeatSaver from "@/components/icons/BeatSaver"
 import Twitch from "@/components/icons/Twitch"
 import { Button } from "@/components/ui/button"
 import { useArcViewerStore } from "@/features/maps/stores/arcViewerStore"
 import { cn } from "@/lib/utils"
-import { DownloadCloud, Play } from "lucide-react"
-import { useCopyToClipboard } from "usehooks-ts"
 
 interface Props {
   map: RankedMap
@@ -18,7 +18,11 @@ export const MapHeaderActions = ({ map, className }: Props) => {
   const [, copy] = useCopyToClipboard()
 
   const handleBeatSaverLink = () => {
-    window.open(`https://beatsaver.com/maps/${song.key}`, "_blank", "noopener,noreferrer")
+    window.open(
+      `https://beatsaver.com/maps/${song.key}`,
+      "_blank",
+      "noopener,noreferrer",
+    )
   }
 
   const handleArcViewer = () => {

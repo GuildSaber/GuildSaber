@@ -1,8 +1,8 @@
+import { Link } from "@tanstack/react-router"
+import type { GuildShortcutInfo } from "@/features/guilds/hooks/useGuildShortcuts"
 import { Button } from "@/components/ui/button"
 import { GuildAvatar } from "@/features/guilds/components/GuildAvatar"
-import type { GuildShortcutInfo } from "@/features/guilds/hooks/useGuildShortcuts"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
-import { Link } from "@tanstack/react-router"
 
 interface Props {
   shortcut: GuildShortcutInfo
@@ -22,7 +22,11 @@ const GuildShortcut = ({ shortcut, showName = false, onSelect }: Props) => {
 
   if (showName) {
     return (
-      <Button asChild variant="ghost" className="w-full justify-start gap-2 px-2 py-5">
+      <Button
+        asChild
+        variant="ghost"
+        className="w-full justify-start gap-2 px-2 py-5"
+      >
         <Link {...link} title={name} onClick={handleSelect}>
           <GuildAvatar guildId={guildId} name={name} className="size-8" />
           <span className="truncate">{name}</span>
@@ -36,7 +40,7 @@ const GuildShortcut = ({ shortcut, showName = false, onSelect }: Props) => {
       {...link}
       title={name}
       aria-label={name}
-      className="focus-visible:outline-ring shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-1"
+      className="shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
       onClick={handleSelect}
     >
       <GuildAvatar guildId={guildId} name={name} className="max-lg:size-12" />

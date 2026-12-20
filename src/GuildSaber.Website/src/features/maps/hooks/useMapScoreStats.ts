@@ -1,6 +1,6 @@
+import { useQuery } from "@tanstack/react-query"
 import type { ScoreId } from "@/client"
 import { getScoreStatisticsOptions } from "@/client/@tanstack/react-query.gen"
-import { useQuery } from "@tanstack/react-query"
 
 interface Params {
   scoreId: ScoreId

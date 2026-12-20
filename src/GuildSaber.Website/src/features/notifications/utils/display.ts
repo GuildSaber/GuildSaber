@@ -1,14 +1,21 @@
 import type { GuildId, NotificationKind, NotificationSummary } from "@/client"
 
-export const unreadInGuild = (summary: NotificationSummary | undefined, guildId?: GuildId) => {
+export const unreadInGuild = (
+  summary: NotificationSummary | undefined,
+  guildId?: GuildId,
+) => {
   if (guildId === undefined) {
     return Number(summary?.unreadCount ?? 0)
   }
 
-  return Number(summary?.guilds.find((guild) => guild.guildId === guildId)?.unreadCount ?? 0)
+  return Number(
+    summary?.guilds.find((guild) => guild.guildId === guildId)?.unreadCount ??
+      0,
+  )
 }
 
-export const unreadLabel = (count: number) => `${count} unread notification${count === 1 ? "" : "s"}`
+export const unreadLabel = (count: number) =>
+  `${count} unread notification${count === 1 ? "" : "s"}`
 
 export const notificationTitle = (kind: NotificationKind) => {
   switch (kind) {

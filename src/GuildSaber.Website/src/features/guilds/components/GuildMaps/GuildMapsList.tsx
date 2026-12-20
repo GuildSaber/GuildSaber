@@ -1,3 +1,4 @@
+import { useMediaQuery } from "usehooks-ts"
 import Pagination from "@/components/Pagination"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -6,7 +7,6 @@ import { GuildMapRowSkeleton } from "@/features/guilds/components/GuildMaps/Guil
 import { useGuildMapFilters } from "@/features/guilds/hooks/useGuildMapFilters"
 import { useGuildMaps } from "@/features/guilds/hooks/useGuildMaps"
 import { useResponsivePageSize } from "@/hooks/useResponsivePageSize"
-import { useMediaQuery } from "usehooks-ts"
 
 const GuildMapsList = () => {
   const [filters, setFilters] = useGuildMapFilters()
@@ -20,7 +20,15 @@ const GuildMapsList = () => {
     columns: hasTwoColumns ? 2 : 1,
   })
 
-  const { scores, totalCount, totalPages, isLoading, isFetching, isError, retry } = useGuildMaps({
+  const {
+    scores,
+    totalCount,
+    totalPages,
+    isLoading,
+    isFetching,
+    isError,
+    retry,
+  } = useGuildMaps({
     ...filters,
     page,
     pageSize,
@@ -45,7 +53,7 @@ const GuildMapsList = () => {
     <div>
       <div className="mb-3">
         <div className="leading-none font-semibold">Ranked Maps</div>
-        <div className="text-muted-foreground text-sm">{totalCount} maps</div>
+        <div className="text-sm text-muted-foreground">{totalCount} maps</div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
@@ -62,7 +70,7 @@ const GuildMapsList = () => {
 const LoadingSkeleton = ({ pageSize }: { pageSize: number }) => (
   <div>
     <div className="leading-none font-semibold">Ranked Maps</div>
-    <div className="text-muted-foreground flex items-center gap-2 text-sm">
+    <div className="flex items-center gap-2 text-sm text-muted-foreground">
       <Skeleton className="mt-1 h-3 w-18 rounded-sm" />
     </div>
 

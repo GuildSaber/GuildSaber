@@ -1,5 +1,5 @@
-import { cn } from "@/lib/utils"
 import { useState, type ComponentProps } from "react"
+import { cn } from "@/lib/utils"
 
 interface Props extends ComponentProps<"img"> {
   banner?: boolean
@@ -32,7 +32,7 @@ const Image = ({ src, banner, className, onLoad, ...props }: Props) => {
       <div
         aria-hidden
         className={cn(
-          "bg-input pointer-events-none col-start-1 row-start-1 transition-opacity duration-100",
+          "pointer-events-none col-start-1 row-start-1 bg-input transition-opacity duration-100",
           isLoaded ? "opacity-0" : "animate-pulse opacity-100",
           className,
         )}

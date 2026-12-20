@@ -21,7 +21,9 @@ const MapHeader = () => {
     return (
       <div className="flex flex-col gap-3">
         <h1 className="font-bold">Map #{map.id}</h1>
-        <p className="text-muted-foreground text-sm">Map version unavailable.</p>
+        <p className="text-sm text-muted-foreground">
+          Map version unavailable.
+        </p>
         <MapHeaderRequirements map={map} />
       </div>
     )
@@ -38,20 +40,23 @@ const MapHeader = () => {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="xs:flex-row xs:gap-6 flex flex-col items-center gap-4">
+      <div className="flex flex-col items-center gap-4 xs:flex-row xs:gap-6">
         <div className="shrink-0">
-          <Image src={cover} className="xs:size-36 size-28 rounded-lg md:size-44" />
+          <Image
+            src={cover}
+            className="size-28 rounded-lg xs:size-36 md:size-44"
+          />
         </div>
 
-        <div className="xs:items-start flex flex-1 flex-col items-center gap-1">
+        <div className="flex flex-1 flex-col items-center gap-1 xs:items-start">
           <MapHeaderInfo map={map} />
-          <MapStats stats={stats} className="xs:flex mt-1 hidden" />
-          <MapHeaderActions map={map} className="xs:flex mt-1 hidden" />
+          <MapStats stats={stats} className="mt-1 hidden xs:flex" />
+          <MapHeaderActions map={map} className="mt-1 hidden xs:flex" />
         </div>
       </div>
 
-      <MapStats stats={stats} className="xs:hidden justify-center" />
-      <MapHeaderActions map={map} className="xs:hidden w-full *:flex-1" />
+      <MapStats stats={stats} className="justify-center xs:hidden" />
+      <MapHeaderActions map={map} className="w-full *:flex-1 xs:hidden" />
       <MapHeaderRequirements map={map} />
     </div>
   )

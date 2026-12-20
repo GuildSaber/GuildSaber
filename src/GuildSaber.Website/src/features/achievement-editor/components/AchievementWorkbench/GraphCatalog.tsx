@@ -1,17 +1,36 @@
+import {
+  Check,
+  ChevronRight,
+  Contact,
+  EyeOff,
+  Flag,
+  MapPinOff,
+  Medal,
+  Plus,
+  Route,
+  Search,
+} from "lucide-react"
+import { useEffect, useMemo, useRef } from "react"
 import type { AchievementLineDefinitionResponse } from "@/client"
+import type {
+  GraphAchievement,
+  GraphAchievementLine,
+} from "@/features/achievement-editor/graph/graphLayout"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { Input } from "@/components/ui/input"
 import { InspectorSelect } from "@/features/achievement-editor/components/InspectorControls"
-import type { GraphAchievement, GraphAchievementLine } from "@/features/achievement-editor/graph/graphLayout"
-import { byName, colorHex } from "@/features/achievement-editor/utils/achievementDisplay"
+import {
+  byName,
+  colorHex,
+} from "@/features/achievement-editor/utils/achievementDisplay"
 import { cn } from "@/lib/utils"
-import { Check, ChevronRight, Contact, EyeOff, Flag, MapPinOff, Medal, Plus, Route, Search } from "lucide-react"
-import { useEffect, useMemo, useRef } from "react"
 
 interface Props {
   inDrawer: boolean
-  achievements: ReadonlyArray<GraphAchievement & { color: number | string; requirementLabel: string }>
+  achievements: ReadonlyArray<
+    GraphAchievement & { color: number | string; requirementLabel: string }
+  >
   lines: readonly AchievementLineDefinitionResponse[]
   selectedLine?: GraphAchievementLine
   mainLineId: number | null
@@ -55,14 +74,23 @@ export const GraphCatalog = ({
   const list = useRef<HTMLUListElement>(null)
   const scopedLine = catalog === "achievement" ? selectedLine : undefined
   const picked = useMemo(() => pickedIds && new Set(pickedIds), [pickedIds])
-  const achievementsById = useMemo(() => new Map(achievements.map((item) => [item.id, item])), [achievements])
+  const achievementsById = useMemo(
+    () => new Map(achievements.map((item) => [item.id, item])),
+    [achievements],
+  )
   const outsideLine =
-    scopedLine && !picked && selectedId !== undefined && !scopedLine.achievementIds.includes(selectedId)
+    scopedLine &&
+    !picked &&
+    selectedId !== undefined &&
+    !scopedLine.achievementIds.includes(selectedId)
       ? achievementsById.get(selectedId)
       : undefined
-  const hasItems = catalog === "achievement" ? achievements.length > 0 : lines.length > 0
+  const hasItems =
+    catalog === "achievement" ? achievements.length > 0 : lines.length > 0
   const catalogAchievements = scopedLine
-    ? scopedLine.achievementIds.flatMap((achievementId) => achievementsById.get(achievementId) ?? [])
+    ? scopedLine.achievementIds.flatMap(
+        (achievementId) => achievementsById.get(achievementId) ?? [],
+      )
     : achievements
   const query = search.trim().toLowerCase()
   const idFilter = query.replace(/^#/, "")
@@ -74,7 +102,9 @@ export const GraphCatalog = ({
           detail:
             achievement.nameQualifier &&
             achievement.nameQualifier !== scopedLine?.name &&
-            !achievement.requirementLabel.endsWith(` · ${achievement.nameQualifier}`)
+            !achievement.requirementLabel.endsWith(
+              ` · ${achievement.nameQualifier}`,
+            )
               ? `${achievement.nameQualifier} · ${achievement.requirementLabel}`
               : achievement.requirementLabel,
           color: colorHex(achievement.color),
@@ -113,7 +143,9 @@ export const GraphCatalog = ({
 
   const label = scopedLine && !outsideLine ? "checkpoint" : catalog
   const catalogCount = catalogItems.length === 1 ? label : `${label}s`
-  const emptyLabel = scopedLine ? "No checkpoints in this line yet" : `No ${catalog}s yet`
+  const emptyLabel = scopedLine
+    ? "No checkpoints in this line yet"
+    : `No ${catalog}s yet`
 
   useEffect(() => {
     const results = list.current
@@ -126,11 +158,15 @@ export const GraphCatalog = ({
     // Reveal the row without moving focus or scrolling the editor behind the catalog.
     const row = selected.getBoundingClientRect()
     const bounds = results.getBoundingClientRect()
-    results.scrollTop += Math.min(0, row.top - bounds.top) + Math.max(0, row.bottom - bounds.bottom)
+    results.scrollTop +=
+      Math.min(0, row.top - bounds.top) +
+      Math.max(0, row.bottom - bounds.bottom)
   }, [catalog, pickedIds, selectedId, scopedLine?.id])
 
   const profileDefaults = !picked && (
-    <div className={inDrawer ? "shrink-0 border-b pb-1" : "shrink-0 border-t pt-2"}>
+    <div
+      className={inDrawer ? "shrink-0 border-b pb-1" : "shrink-0 border-t pt-2"}
+    >
       <Button
         type="button"
         variant={viewingProfile ? "secondary" : "ghost"}
@@ -141,7 +177,9 @@ export const GraphCatalog = ({
         onClick={onOpenProfile}
       >
         <Contact aria-hidden /> Profile defaults
-        {inDrawer && <ChevronRight className="text-muted-foreground ml-auto" aria-hidden />}
+        {inDrawer && (
+          <ChevronRight className="ml-auto text-muted-foreground" aria-hidden />
+        )}
       </Button>
     </div>
   )
@@ -153,7 +191,7 @@ export const GraphCatalog = ({
     >
       {!picked && (
         <ButtonGroup
-          className="bg-muted/60 grid w-full shrink-0 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] rounded-lg p-1"
+          className="grid w-full shrink-0 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] rounded-lg bg-muted/60 p-1"
           aria-label="Catalog item type"
         >
           <Button
@@ -187,7 +225,10 @@ export const GraphCatalog = ({
               value={selectedLine?.id ?? ""}
               disabled={busy}
               onChange={({ currentTarget }) =>
-                onFocusLine(lines.find(({ id }) => String(id) === currentTarget.value) ?? null)
+                onFocusLine(
+                  lines.find(({ id }) => String(id) === currentTarget.value) ??
+                    null,
+                )
               }
               className="truncate max-lg:min-h-10 max-lg:text-base"
             >
@@ -205,10 +246,14 @@ export const GraphCatalog = ({
             </InspectorSelect>
           )}
           <div className="relative">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
-              aria-label={catalog === "achievement" ? "Search achievements" : "Search lines"}
+              aria-label={
+                catalog === "achievement"
+                  ? "Search achievements"
+                  : "Search lines"
+              }
               className="pl-8 text-base max-lg:min-h-10 lg:text-sm"
               placeholder="Name or ID"
               value={search}
@@ -219,7 +264,7 @@ export const GraphCatalog = ({
       )}
       {(hasItems || onCreate || picked) && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b pb-2">
-          <span className="text-muted-foreground text-xs" role="status">
+          <span className="text-xs text-muted-foreground" role="status">
             {catalogItems.length} {catalogCount}
             {picked && ` · ${picked.size} picked`}
           </span>
@@ -229,7 +274,13 @@ export const GraphCatalog = ({
             </Button>
           )}
           {!picked && onCreate && (
-            <Button size="sm" variant="outline" className="max-lg:min-h-10" disabled={busy} onClick={onCreate}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="max-lg:min-h-10"
+              disabled={busy}
+              onClick={onCreate}
+            >
               <Plus aria-hidden />
               {catalog === "achievement" ? "New achievement" : "New line"}
             </Button>
@@ -239,7 +290,9 @@ export const GraphCatalog = ({
       <ul
         ref={list}
         className="min-h-22 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-1"
-        aria-label={catalog === "achievement" ? "Achievements" : "Achievement lines"}
+        aria-label={
+          catalog === "achievement" ? "Achievements" : "Achievement lines"
+        }
       >
         {catalogItems.map((item) => {
           const isSelected = picked?.has(item.id) ?? selectedId === item.id
@@ -259,28 +312,49 @@ export const GraphCatalog = ({
                 onClick={() => onSelect(item.id)}
               >
                 {item.color ? (
-                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+                  <span
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: item.color }}
+                  />
                 ) : (
-                  <Route className="text-muted-foreground size-3.5 shrink-0" />
+                  <Route className="size-3.5 shrink-0 text-muted-foreground" />
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-medium">{item.name}</span>
-                  <span className="text-muted-foreground mt-0.5 block truncate text-[11px]">{item.detail}</span>
+                  <span className="block truncate text-xs font-medium">
+                    {item.name}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+                    {item.detail}
+                  </span>
                 </span>
-                {picked && isSelected && <Check className="text-primary size-4 shrink-0" aria-hidden="true" />}
+                {picked && isSelected && (
+                  <Check
+                    className="size-4 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                )}
                 {item.hidden && (
                   <span title="Hidden until earned">
-                    <EyeOff className="text-muted-foreground size-3.5 shrink-0" aria-label="Hidden until earned" />
+                    <EyeOff
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                      aria-label="Hidden until earned"
+                    />
                   </span>
                 )}
                 {item.excluded && (
                   <span title="Hidden on ranked maps">
-                    <MapPinOff className="text-muted-foreground size-3.5 shrink-0" aria-label="Hidden on ranked maps" />
+                    <MapPinOff
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                      aria-label="Hidden on ranked maps"
+                    />
                   </span>
                 )}
                 {catalog === "line" && item.id === mainLineId && (
                   <span title="Main line">
-                    <Flag className="text-primary size-3.5 shrink-0" aria-label="Main line" />
+                    <Flag
+                      className="size-3.5 shrink-0 text-primary"
+                      aria-label="Main line"
+                    />
                   </span>
                 )}
               </Button>
@@ -288,7 +362,7 @@ export const GraphCatalog = ({
           )
         })}
         {!catalogItems.length && (
-          <li className="text-muted-foreground p-3 text-center text-xs">
+          <li className="p-3 text-center text-xs text-muted-foreground">
             {hasItems && query ? "No matches" : emptyLabel}
           </li>
         )}

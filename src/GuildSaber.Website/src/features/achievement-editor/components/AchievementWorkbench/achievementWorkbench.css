@@ -11,7 +11,9 @@
 }
 
 .achievement-editor-page {
-  --workspace-height: calc(var(--editor-height, 100dvh) - var(--layout-padding) * 2);
+  --workspace-height: calc(
+    var(--editor-height, 100dvh) - var(--layout-padding) * 2
+  );
   height: var(--workspace-height);
 }
 
@@ -29,8 +31,12 @@
   }
 
   .achievement-editor-page {
-    --workspace-height: calc(var(--editor-height, 100dvh) - var(--layout-padding));
-    --editor-actions-bottom: calc(var(--editor-nav-height) + var(--keyboard-inset, 0px));
+    --workspace-height: calc(
+      var(--editor-height, 100dvh) - var(--layout-padding)
+    );
+    --editor-actions-bottom: calc(
+      var(--editor-nav-height) + var(--keyboard-inset, 0px)
+    );
     margin-bottom: calc(-1 * var(--layout-padding));
   }
 
@@ -65,7 +71,9 @@
     min-height: 40px;
   }
 
-  .achievement-editor-inspector fieldset :is(button, input, select, textarea, [tabindex]) {
+  .achievement-editor-inspector
+    fieldset
+    :is(button, input, select, textarea, [tabindex]) {
     scroll-margin-bottom: calc(4.25rem + var(--editor-actions-bottom));
   }
 
@@ -119,7 +127,8 @@
   top: 28px;
   left: calc(50% + 28px);
   width: calc(100% - 56px);
-  border-top: 2px solid color-mix(in oklch, var(--graph-line) 55%, var(--border));
+  border-top: 2px solid
+    color-mix(in oklch, var(--graph-line) 55%, var(--border));
   pointer-events: none;
 }
 

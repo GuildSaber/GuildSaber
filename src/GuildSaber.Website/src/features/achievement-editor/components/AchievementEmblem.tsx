@@ -1,8 +1,18 @@
+import {
+  Crosshair,
+  EyeOff,
+  Flag,
+  ListMusic,
+  MapPinOff,
+  Mountain,
+  Route,
+  Trophy,
+  Zap,
+} from "lucide-react"
+import { memo, useState, type CSSProperties } from "react"
 import type { GraphAchievement } from "@/features/achievement-editor/graph/graphLayout"
 import { cn } from "@/lib/utils"
 import { decimalToHex } from "@/utils/color"
-import { Crosshair, EyeOff, Flag, ListMusic, MapPinOff, Mountain, Route, Trophy, Zap } from "lucide-react"
-import { memo, useState, type CSSProperties } from "react"
 import "./achievementEmblem.css"
 
 const requirementIcons = {
@@ -11,7 +21,10 @@ const requirementIcons = {
   Milestone: Flag,
   RankedMapList: ListMusic,
   XpThreshold: Zap,
-} satisfies Record<NonNullable<GraphAchievement["requirementType"]>, typeof Trophy>
+} satisfies Record<
+  NonNullable<GraphAchievement["requirementType"]>,
+  typeof Trophy
+>
 
 export const AchievementEmblem = memo(function AchievementEmblem({
   achievement,
@@ -28,7 +41,9 @@ export const AchievementEmblem = memo(function AchievementEmblem({
 }) {
   const source = coverAvailability ? coverUrl : achievement.coverUrl
   const color = Number(achievement.color)
-  const Icon = achievement.requirementType ? requirementIcons[achievement.requirementType] : Trophy
+  const Icon = achievement.requirementType
+    ? requirementIcons[achievement.requirementType]
+    : Trophy
 
   return (
     <span
@@ -36,7 +51,9 @@ export const AchievementEmblem = memo(function AchievementEmblem({
       data-milestone={achievement.requirementType === "Milestone"}
       style={
         {
-          "--achievement-color": Number.isInteger(color) ? decimalToHex(color) : undefined,
+          "--achievement-color": Number.isInteger(color)
+            ? decimalToHex(color)
+            : undefined,
           "--graph-emblem-size": `${size}px`,
         } as CSSProperties
       }
@@ -46,7 +63,13 @@ export const AchievementEmblem = memo(function AchievementEmblem({
           <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
         </span>
       </span>
-      {source && <GraphCover key={source} source={source} availability={coverAvailability} />}
+      {source && (
+        <GraphCover
+          key={source}
+          source={source}
+          availability={coverAvailability}
+        />
+      )}
       {achievement.hidden && (
         <span
           className="achievement-graph-hidden"
@@ -67,7 +90,9 @@ export const AchievementEmblem = memo(function AchievementEmblem({
           <MapPinOff className="size-2.5" />
         </span>
       )}
-      {checkpoint !== undefined && <span className="achievement-graph-checkpoint">{checkpoint}</span>}
+      {checkpoint !== undefined && (
+        <span className="achievement-graph-checkpoint">{checkpoint}</span>
+      )}
     </span>
   )
 })
@@ -90,13 +115,27 @@ export function LineEmblem({
       aria-hidden="true"
     >
       <Route className="size-5" />
-      {coverUrl && <GraphCover key={coverUrl} source={coverUrl} availability={coverAvailability} />}
+      {coverUrl && (
+        <GraphCover
+          key={coverUrl}
+          source={coverUrl}
+          availability={coverAvailability}
+        />
+      )}
     </span>
   )
 }
 
-function GraphCover({ source, availability }: { source: string; availability?: Map<string, boolean> }) {
-  const [status, setStatus] = useState(() => (availability?.get(source) === false ? "failed" : "loading"))
+function GraphCover({
+  source,
+  availability,
+}: {
+  source: string
+  availability?: Map<string, boolean>
+}) {
+  const [status, setStatus] = useState(() =>
+    availability?.get(source) === false ? "failed" : "loading",
+  )
 
   function showFallback() {
     availability?.set(source, false)

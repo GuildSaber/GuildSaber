@@ -1,5 +1,5 @@
-import type { GuildContext } from "@/client"
 import { Layers, Trophy } from "lucide-react"
+import type { GuildContext } from "@/client"
 
 interface Props {
   context: GuildContext

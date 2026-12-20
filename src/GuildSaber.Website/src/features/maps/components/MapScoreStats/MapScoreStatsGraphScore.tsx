@@ -1,9 +1,17 @@
-import type { ScoreStatistics } from "@/client"
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
-import { accuracyGraph, type AccuracySample } from "@/features/maps/utils/scoreStatistics"
-import { formatTime } from "@/utils/time"
 import { useId, useMemo } from "react"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
+import type { ScoreStatistics } from "@/client"
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart"
+import {
+  accuracyGraph,
+  type AccuracySample,
+} from "@/features/maps/utils/scoreStatistics"
+import { formatTime } from "@/utils/time"
 
 interface Props {
   data: ScoreStatistics
@@ -18,19 +26,31 @@ const chartConfig = {
 
 const formatPercentTick = (value: number) => `${value.toFixed(0)}%`
 
-const formatTooltipLabel = (_: unknown, payload: ReadonlyArray<{ payload?: AccuracySample }>) => {
+const formatTooltipLabel = (
+  _: unknown,
+  payload: ReadonlyArray<{ payload?: AccuracySample }>,
+) => {
   const time = payload.at(0)?.payload?.time
 
   return typeof time === "number" ? formatTime(time, "milliseconds") : null
 }
 
-const renderTooltipValue = (value: unknown, _name: unknown, item: { color?: string }) => (
+const renderTooltipValue = (
+  value: unknown,
+  _name: unknown,
+  item: { color?: string },
+) => (
   <div className="flex w-full items-center justify-between gap-3">
-    <span className="text-muted-foreground flex items-center gap-1.5">
-      <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+    <span className="flex items-center gap-1.5 text-muted-foreground">
+      <span
+        className="size-2 shrink-0 rounded-full"
+        style={{ backgroundColor: item.color }}
+      />
       Accuracy
     </span>
-    <span className="text-foreground font-mono font-medium tabular-nums">{Number(value).toFixed(1)}%</span>
+    <span className="font-mono font-medium text-foreground tabular-nums">
+      {Number(value).toFixed(1)}%
+    </span>
   </div>
 )
 
@@ -41,19 +61,40 @@ export const MapScoreStatsGraphScore = ({ data: statistics }: Props) => {
   } = statistics
   const gradientId = useId()
   const durationSeconds = Number(winTracker.endTime)
-  const data = useMemo(() => accuracyGraph(graph, durationSeconds), [graph, durationSeconds])
+  const data = useMemo(
+    () => accuracyGraph(graph, durationSeconds),
+    [graph, durationSeconds],
+  )
 
   if (!data) {
-    return <p className="text-muted-foreground self-center text-center text-xs">Accuracy chart unavailable.</p>
+    return (
+      <p className="self-center text-center text-xs text-muted-foreground">
+        Accuracy chart unavailable.
+      </p>
+    )
   }
 
   return (
-    <ChartContainer config={chartConfig} className="aspect-auto h-48 w-full min-w-0">
-      <AreaChart data={data.points} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
+    <ChartContainer
+      config={chartConfig}
+      className="aspect-auto h-48 w-full min-w-0"
+    >
+      <AreaChart
+        data={data.points}
+        margin={{ left: 0, right: 8, top: 8, bottom: 0 }}
+      >
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor="var(--color-accuracy)" stopOpacity={0.4} />
-            <stop offset="95%" stopColor="var(--color-accuracy)" stopOpacity={0} />
+            <stop
+              offset="5%"
+              stopColor="var(--color-accuracy)"
+              stopOpacity={0.4}
+            />
+            <stop
+              offset="95%"
+              stopColor="var(--color-accuracy)"
+              stopOpacity={0}
+            />
           </linearGradient>
         </defs>
 

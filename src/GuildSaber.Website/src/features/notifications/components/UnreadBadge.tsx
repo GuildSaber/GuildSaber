@@ -14,8 +14,9 @@ export const UnreadBadge = ({ count, floating = false }: Props) => {
   return (
     <span
       className={cn(
-        "bg-primary text-primary-foreground inline-flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[11px] leading-none font-semibold tabular-nums",
-        floating && "ring-background pointer-events-none absolute -top-1 -right-1 min-h-4 min-w-4 text-[10px] ring-2",
+        "inline-flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[11px] leading-none font-semibold text-primary-foreground tabular-nums",
+        floating &&
+          "pointer-events-none absolute -top-1 -right-1 min-h-4 min-w-4 text-[10px] ring-2 ring-background",
       )}
     >
       <span aria-hidden="true">{count > 99 ? "99+" : count}</span>

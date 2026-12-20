@@ -1,3 +1,4 @@
+import { useMemo } from "react"
 import type { AchievementLineDefinition } from "@/client"
 import type { GraphAchievementLine } from "@/features/achievement-editor/graph/graphLayout"
 import type { AchievementGraphConfiguration } from "@/features/achievement-editor/hooks/useAchievementGraph"
@@ -8,7 +9,6 @@ import {
   colorHex,
   describeRequirement,
 } from "@/features/achievement-editor/utils/achievementDisplay"
-import { useMemo } from "react"
 
 interface GraphPreview {
   editingLineId?: GraphAchievementLine["id"]
@@ -19,7 +19,12 @@ interface GraphPreview {
 
 export const useAchievementGraphModel = (
   graph: AchievementGraphConfiguration,
-  { editingLineId, linePreview, coverRevisions, lineCoverRevisions }: GraphPreview,
+  {
+    editingLineId,
+    linePreview,
+    coverRevisions,
+    lineCoverRevisions,
+  }: GraphPreview,
 ) => {
   const nameQualifiers = useMemo(
     () => achievementNameQualifiers(graph.achievements, graph.lines),
@@ -32,24 +37,38 @@ export const useAchievementGraphModel = (
         name: achievement.info.name,
         color: achievement.info.color,
         nameQualifier: nameQualifiers.get(achievement.id),
-        coverUrl: getEditorCoverUrl("achievement", achievement.id, coverRevisions[achievement.id]),
+        coverUrl: getEditorCoverUrl(
+          "achievement",
+          achievement.id,
+          coverRevisions[achievement.id],
+        ),
         hidden: achievement.hideUntilEarned,
         excludeFromRankedMaps: achievement.excludeFromRankedMaps,
         requirementType: achievement.requirement.type,
-        requirementLabel: describeRequirement(achievement.requirement, graph.categories),
-        badgeLabel: describeRequirement(achievement.requirement, graph.categories, true),
+        requirementLabel: describeRequirement(
+          achievement.requirement,
+          graph.categories,
+        ),
+        badgeLabel: describeRequirement(
+          achievement.requirement,
+          graph.categories,
+          true,
+        ),
         prerequisiteGroups: achievement.prerequisiteGroups,
       })),
     [graph.achievements, graph.categories, nameQualifiers, coverRevisions],
   )
-  const editingLineName = graph.lines.find(({ id }) => id === editingLineId)?.name
+  const editingLineName = graph.lines.find(
+    ({ id }) => id === editingLineId,
+  )?.name
   const achievementChoices = useMemo(
     () =>
       achievements
         .map((achievement) => ({
           id: achievement.id,
           name:
-            achievement.nameQualifier && achievement.nameQualifier !== editingLineName
+            achievement.nameQualifier &&
+            achievement.nameQualifier !== editingLineName
               ? `${achievement.name} · ${achievement.nameQualifier}`
               : achievement.name,
           color: colorHex(achievement.color),
@@ -85,7 +104,11 @@ export const useAchievementGraphModel = (
         ...line,
         name: preview && previewName ? previewName : line.name,
         achievementIds: preview?.achievementIds ?? line.achievementIds,
-        coverUrl: getEditorCoverUrl("line", line.id, lineCoverRevisions[line.id]),
+        coverUrl: getEditorCoverUrl(
+          "line",
+          line.id,
+          lineCoverRevisions[line.id],
+        ),
       }
     })
 

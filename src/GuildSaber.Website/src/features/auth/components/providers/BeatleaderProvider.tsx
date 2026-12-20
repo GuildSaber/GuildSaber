@@ -8,7 +8,10 @@ const BeatleaderProvider = () => {
   }
 
   return (
-    <Button onClick={handleSignin} className="bg-[#c001c0] hover:bg-[#c001c0]/80">
+    <Button
+      onClick={handleSignin}
+      className="bg-[#c001c0] hover:bg-[#c001c0]/80"
+    >
       <BeatLeader className="h-5 w-5" />
       Signin with Beatleader
     </Button>

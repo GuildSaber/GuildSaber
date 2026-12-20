@@ -20,15 +20,22 @@ export default defineConfig(({ command, mode }) => {
       host === "[::1]" ||
       (isIPv4(host) && host.startsWith("127."))
     ) {
-      throw new Error("VITE_API_URL must be a same-origin path or a non-loopback HTTPS URL for a build.")
+      throw new Error(
+        "VITE_API_URL must be a same-origin path or a non-loopback HTTPS URL for a build.",
+      )
     }
   }
 
-  const target = apiUrl && URL.canParse(apiUrl) ? apiUrl : "http://localhost:5042"
+  const target =
+    apiUrl && URL.canParse(apiUrl) ? apiUrl : "http://localhost:5042"
 
   return {
     plugins: [
-      tanstackRouter({ routesDirectory: "./src/pages", autoCodeSplitting: true, quoteStyle: "double" }),
+      tanstackRouter({
+        routesDirectory: "./src/pages",
+        autoCodeSplitting: true,
+        quoteStyle: "double",
+      }),
       react(),
       tailwindcss(),
     ],
@@ -37,7 +44,12 @@ export default defineConfig(({ command, mode }) => {
         output: {
           codeSplitting: {
             // Keep the shared React runtime cacheable across page updates.
-            groups: [{ name: "react", test: /node_modules[\\/](?:react|react-dom)[\\/]/ }],
+            groups: [
+              {
+                name: "react",
+                test: /node_modules[\\/](?:react|react-dom)[\\/]/,
+              },
+            ],
           },
         },
       },
@@ -52,7 +64,9 @@ export default defineConfig(({ command, mode }) => {
       host: "0.0.0.0",
       proxy: {
         "^/api(?:/|$)": { target, rewrite: (url) => url.slice(4) },
-        "^/(signin-beatleader|signin-discord|auth/callback)(?:[/?]|$)": { target },
+        "^/(signin-beatleader|signin-discord|auth/callback)(?:[/?]|$)": {
+          target,
+        },
       },
     },
     preview: {

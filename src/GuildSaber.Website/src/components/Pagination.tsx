@@ -1,5 +1,8 @@
 "use client"
 
+import { Loader2 } from "lucide-react"
+import { parseAsInteger, useQueryState } from "nuqs"
+import { useMediaQuery } from "usehooks-ts"
 import {
   Pagination as PaginationComponent,
   PaginationContent,
@@ -10,9 +13,6 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination"
 import { cn } from "@/lib/utils"
-import { Loader2 } from "lucide-react"
-import { parseAsInteger, useQueryState } from "nuqs"
-import { useMediaQuery } from "usehooks-ts"
 
 interface Props {
   totalPages: number
@@ -21,10 +21,18 @@ interface Props {
   className?: string
 }
 
-const Pagination = ({ totalPages, showEllipsis = true, isLoading, className }: Props) => {
+const Pagination = ({
+  totalPages,
+  showEllipsis = true,
+  isLoading,
+  className,
+}: Props) => {
   const isMobile = useMediaQuery("(max-width: 639px)")
   const maxVisiblePages = isMobile ? 1 : 5
-  const [currentPage, setCurrentPage] = useQueryState("page", parseAsInteger.withDefault(1))
+  const [currentPage, setCurrentPage] = useQueryState(
+    "page",
+    parseAsInteger.withDefault(1),
+  )
 
   if (totalPages <= 1) {
     return null
@@ -60,11 +68,17 @@ const Pagination = ({ totalPages, showEllipsis = true, isLoading, className }: P
 
   const visiblePages = getVisiblePages()
   const showStartEllipsis = showEllipsis && visiblePages[0] > 1
-  const showEndEllipsis = showEllipsis && visiblePages[visiblePages.length - 1] < totalPages
+  const showEndEllipsis =
+    showEllipsis && visiblePages[visiblePages.length - 1] < totalPages
 
   return (
-    <PaginationComponent className={cn("sticky bottom-6 mt-6 -ml-6 sm:ml-0 md:bottom-3", className)}>
-      <PaginationContent className="bg-background rounded-lg border p-[0.2rem] select-none">
+    <PaginationComponent
+      className={cn(
+        "sticky bottom-6 mt-6 -ml-6 sm:ml-0 md:bottom-3",
+        className,
+      )}
+    >
+      <PaginationContent className="rounded-lg border bg-background p-[0.2rem] select-none">
         <PaginationItem>
           <PaginationPrevious
             onClick={() => {
@@ -108,7 +122,11 @@ const Pagination = ({ totalPages, showEllipsis = true, isLoading, className }: P
                 "pointer-events-none": currentPage === page || isLoading,
               })}
             >
-              {isLoading && currentPage === page ? <Loader2 className="animate-spin" /> : page}
+              {isLoading && currentPage === page ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                page
+              )}
             </PaginationLink>
           </PaginationItem>
         ))}
@@ -140,7 +158,8 @@ const Pagination = ({ totalPages, showEllipsis = true, isLoading, className }: P
             }}
             aria-disabled={currentPage === totalPages}
             className={cn({
-              "pointer-events-none opacity-50": currentPage === totalPages || isLoading,
+              "pointer-events-none opacity-50":
+                currentPage === totalPages || isLoading,
             })}
           />
         </PaginationItem>

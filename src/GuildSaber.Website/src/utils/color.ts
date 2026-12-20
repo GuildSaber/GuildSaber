@@ -13,7 +13,9 @@ export const decimalToHex = (argbInt?: number | string) => {
   return `#${rgb.toString(16).padStart(6, "0").toUpperCase()}`
 }
 
-export const decimalToRgba = (argbInt: number): [number, number, number, number] => {
+export const decimalToRgba = (
+  argbInt: number,
+): [number, number, number, number] => {
   const unsigned = (argbInt & 0xffffffff) >>> 0
 
   const a = ((unsigned >> 24) & 0xff) / 255

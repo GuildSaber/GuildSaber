@@ -1,9 +1,12 @@
+import { useMediaQuery } from "usehooks-ts"
 import type { AccuracyTracker } from "@/client"
 import { Badge } from "@/components/Badge"
 import { GaugeChart } from "@/components/CircleGaugeChart"
-import { handStatistics, type Hand } from "@/features/maps/utils/scoreStatistics"
+import {
+  handStatistics,
+  type Hand,
+} from "@/features/maps/utils/scoreStatistics"
 import { cn } from "@/lib/utils"
-import { useMediaQuery } from "usehooks-ts"
 
 const GAUGE_SIZE = 80
 const GAUGE_SIZE_MD = 88
@@ -22,14 +25,24 @@ export const MapScoreStatsHandStats = ({ accuracyTracker }: Props) => (
   </div>
 )
 
-const AccuracyRing = ({ tracker, hand }: { tracker: AccuracyTracker; hand: Hand }) => {
+const AccuracyRing = ({
+  tracker,
+  hand,
+}: {
+  tracker: AccuracyTracker
+  hand: Hand
+}) => {
   const data = handStatistics(tracker, hand)
   const isLeft = hand === "left"
   const label = isLeft ? "Left hand" : "Right hand"
   const isMdUp = useMediaQuery("(min-width: 768px)")
 
   if (!data) {
-    return <p className="text-muted-foreground self-center text-xs">{label} statistics unavailable.</p>
+    return (
+      <p className="self-center text-xs text-muted-foreground">
+        {label} statistics unavailable.
+      </p>
+    )
   }
 
   const colorClass = isLeft ? RED : BLUE
@@ -41,11 +54,13 @@ const AccuracyRing = ({ tracker, hand }: { tracker: AccuracyTracker; hand: Hand 
 
   return (
     <div className="flex flex-col items-center gap-1.5">
-      <span className="text-muted-foreground flex h-4 items-center text-[11px] font-medium tracking-wide uppercase">
+      <span className="flex h-4 items-center text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
         {label}
       </span>
 
-      <div className={cn("flex items-center gap-3", !isLeft && "flex-row-reverse")}>
+      <div
+        className={cn("flex items-center gap-3", !isLeft && "flex-row-reverse")}
+      >
         <div className="hidden flex-col gap-1 sm:flex">
           {pills.map((pill) => (
             <Badge
@@ -61,14 +76,29 @@ const AccuracyRing = ({ tracker, hand }: { tracker: AccuracyTracker; hand: Hand 
           ))}
         </div>
 
-        <div className={cn("flex items-center gap-2", !isLeft && "flex-row-reverse")}>
-          <div className={cn("flex flex-col items-center gap-0.5 text-sm tabular-nums", colorClass)}>
+        <div
+          className={cn(
+            "flex items-center gap-2",
+            !isLeft && "flex-row-reverse",
+          )}
+        >
+          <div
+            className={cn(
+              "flex flex-col items-center gap-0.5 text-sm tabular-nums",
+              colorClass,
+            )}
+          >
             {data.grid.map((part) => (
               <span key={part.name}>{part.value.toFixed(2)}</span>
             ))}
           </div>
 
-          <div className={cn("flex size-20 shrink-0 items-center justify-center md:size-22", colorClass)}>
+          <div
+            className={cn(
+              "flex size-20 shrink-0 items-center justify-center md:size-22",
+              colorClass,
+            )}
+          >
             <GaugeChart
               color="currentColor"
               data={data.grid}

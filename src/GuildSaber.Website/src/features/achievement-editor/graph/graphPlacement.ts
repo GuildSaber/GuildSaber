@@ -1,4 +1,7 @@
-import type { GraphAchievement, GraphAchievementLine } from "@/features/achievement-editor/graph/graphLayout"
+import type {
+  GraphAchievement,
+  GraphAchievementLine,
+} from "@/features/achievement-editor/graph/graphLayout"
 
 interface PrerequisiteGraph {
   requirements: ReadonlyMap<number, ReadonlySet<number>>
@@ -21,7 +24,9 @@ export function arrangeAchievementGraph(
 
   for (const achievement of achievements) {
     const sources = new Set(
-      achievement.prerequisiteGroups.flatMap((group) => group.achievementIds).filter((id) => ids.has(id)),
+      achievement.prerequisiteGroups
+        .flatMap((group) => group.achievementIds)
+        .filter((id) => ids.has(id)),
     )
     requirements.set(achievement.id, sources)
 
@@ -42,7 +47,9 @@ export function arrangeAchievementGraph(
   }
 
   const isConnected = (achievement: GraphAchievement) =>
-    checkpointSteps.has(achievement.id) || achievement.prerequisiteGroups.length > 0 || dependants.has(achievement.id)
+    checkpointSteps.has(achievement.id) ||
+    achievement.prerequisiteGroups.length > 0 ||
+    dependants.has(achievement.id)
   const connected = achievements.filter(isConnected)
   const prerequisites = { requirements, dependants }
   const ranks = dependencyRanks(connected, prerequisites, checkpointSteps)
@@ -93,7 +100,10 @@ function dependencyRanks(
     let highestSource = -1
 
     for (const member of component) {
-      checkpointStep = Math.max(checkpointStep, checkpointSteps.get(member) ?? 0)
+      checkpointStep = Math.max(
+        checkpointStep,
+        checkpointSteps.get(member) ?? 0,
+      )
 
       for (const source of requirements.get(member) ?? []) {
         const sourceRank = ranks.get(source)
@@ -108,16 +118,25 @@ function dependencyRanks(
     }
 
     // Finish joins above their inputs before parallel paths advance to their next step.
-    const nextRow = sources.size > 1 ? highestSource + 1 : (Math.floor(highestSource / tierSize) + 1) * tierSize
+    const nextRow =
+      sources.size > 1
+        ? highestSource + 1
+        : (Math.floor(highestSource / tierSize) + 1) * tierSize
     const rank = Math.max(checkpointStep * tierSize, nextRow)
     for (const member of component) {
       ranks.set(member, rank)
     }
   }
 
-  const rows = new Map([...new Set(ranks.values())].sort((a, b) => a - b).map((rank, index) => [rank, index]))
+  const rows = new Map(
+    [...new Set(ranks.values())]
+      .sort((a, b) => a - b)
+      .map((rank, index) => [rank, index]),
+  )
 
-  const rowById = new Map([...ranks].map(([id, rank]) => [id, rows.get(rank) ?? 0]))
+  const rowById = new Map(
+    [...ranks].map(([id, rank]) => [id, rows.get(rank) ?? 0]),
+  )
 
   // A free-standing prerequisite can sit just below its first consumer without moving an entire path.
   for (const [id, row] of rowById) {
@@ -125,7 +144,14 @@ function dependencyRanks(
       const targets = dependants.get(id) ?? []
 
       if (targets.length) {
-        rowById.set(id, Math.max(row, Math.min(...targets.map((target) => rowById.get(target) ?? row)) - 1))
+        rowById.set(
+          id,
+          Math.max(
+            row,
+            Math.min(...targets.map((target) => rowById.get(target) ?? row)) -
+              1,
+          ),
+        )
       }
     }
   }
@@ -142,7 +168,11 @@ function achievementTracks(
   const previous = new Set<number>()
   const next = new Map<number, number>()
   const link = (source: number, target: number) => {
-    if ((ranks.get(source) ?? Infinity) < (ranks.get(target) ?? -1) && !next.has(source) && !previous.has(target)) {
+    if (
+      (ranks.get(source) ?? Infinity) < (ranks.get(target) ?? -1) &&
+      !next.has(source) &&
+      !previous.has(target)
+    ) {
       next.set(source, target)
       previous.add(target)
     }
@@ -176,10 +206,15 @@ function achievementTracks(
         .map((source) => ({
           source,
           target,
-          branches: (dependants.get(source)?.length ?? 0) + (requirements.get(target)?.size ?? 0),
+          branches:
+            (dependants.get(source)?.length ?? 0) +
+            (requirements.get(target)?.size ?? 0),
         })),
     )
-  edges.sort((a, b) => a.branches - b.branches || a.source - b.source || a.target - b.target)
+  edges.sort(
+    (a, b) =>
+      a.branches - b.branches || a.source - b.source || a.target - b.target,
+  )
   for (const { source, target } of edges) {
     link(source, target)
   }
@@ -197,23 +232,43 @@ function achievementTracks(
     }
   }
 
-  paths.sort((a, b) => b.ids.length - a.ids.length || b.top - b.bottom - (a.top - a.bottom) || a.ids[0] - b.ids[0])
+  paths.sort(
+    (a, b) =>
+      b.ids.length - a.ids.length ||
+      b.top - b.bottom - (a.top - a.bottom) ||
+      a.ids[0] - b.ids[0],
+  )
   const tracks: Path[][] = []
   const trackById = new Map<number, Path[]>()
   const neighborTracks = (ids: Iterable<number> | undefined) =>
-    Array.from(ids ?? [], (id) => trackById.get(id)).filter((track) => track !== undefined)
+    Array.from(ids ?? [], (id) => trackById.get(id)).filter(
+      (track) => track !== undefined,
+    )
   const fits = (track: Path[], path: Path) =>
-    track.every((occupied) => occupied === path || occupied.top < path.bottom || occupied.bottom > path.top)
+    track.every(
+      (occupied) =>
+        occupied === path ||
+        occupied.top < path.bottom ||
+        occupied.bottom > path.top,
+    )
 
   for (const path of paths) {
     const targets = path.ids.flatMap((id) => neighborTracks(dependants.get(id)))
-    const neighbors = targets.length ? targets : path.ids.flatMap((id) => neighborTracks(requirements.get(id)))
-    const indices = neighbors.map((track) => tracks.indexOf(track)).sort((a, b) => a - b)
-    const anchor = indices[Math.floor(indices.length / 2)] ?? (tracks.length - 1) / 2
+    const neighbors = targets.length
+      ? targets
+      : path.ids.flatMap((id) => neighborTracks(requirements.get(id)))
+    const indices = neighbors
+      .map((track) => tracks.indexOf(track))
+      .sort((a, b) => a - b)
+    const anchor =
+      indices[Math.floor(indices.length / 2)] ?? (tracks.length - 1) / 2
     let nearest = -1
 
     for (const [index, track] of tracks.entries()) {
-      if (nearest !== -1 && Math.abs(index - anchor) >= Math.abs(nearest - anchor)) {
+      if (
+        nearest !== -1 &&
+        Math.abs(index - anchor) >= Math.abs(nearest - anchor)
+      ) {
         continue
       }
 
@@ -241,15 +296,20 @@ function achievementTracks(
     const current = trackById.get(path.ids[0])
     const members = new Set(path.ids)
     const neighbors = path.ids.flatMap((id) =>
-      [...(requirements.get(id) ?? []), ...(dependants.get(id) ?? [])].filter((other) => !members.has(other)),
+      [...(requirements.get(id) ?? []), ...(dependants.get(id) ?? [])].filter(
+        (other) => !members.has(other),
+      ),
     )
 
     if (!current || !neighbors.length) {
       continue
     }
 
-    const indices = neighborTracks(neighbors).map((track) => tracks.indexOf(track))
-    const travel = (index: number) => indices.reduce((sum, neighbor) => sum + Math.abs(neighbor - index), 0)
+    const indices = neighborTracks(neighbors).map((track) =>
+      tracks.indexOf(track),
+    )
+    const travel = (index: number) =>
+      indices.reduce((sum, neighbor) => sum + Math.abs(neighbor - index), 0)
     let best = tracks.indexOf(current)
     let bestTravel = travel(best)
 
@@ -265,7 +325,11 @@ function achievementTracks(
     // Opening a gap shifts the columns on its right. Prefer reuse unless the average
     // connection saves more than one column of travel by widening the graph.
     const gap = indices.sort((a, b) => a - b)[Math.floor(indices.length / 2)]
-    const gapTravel = indices.reduce((sum, neighbor) => sum + (neighbor < gap ? gap - neighbor : neighbor + 1 - gap), 0)
+    const gapTravel = indices.reduce(
+      (sum, neighbor) =>
+        sum + (neighbor < gap ? gap - neighbor : neighbor + 1 - gap),
+      0,
+    )
 
     if (current.length > 1 && gapTravel + indices.length < bestTravel) {
       best = gap
@@ -283,5 +347,7 @@ function achievementTracks(
     }
   }
 
-  return tracks.filter((track) => track.length).map((track) => track.flatMap(({ ids }) => ids))
+  return tracks
+    .filter((track) => track.length)
+    .map((track) => track.flatMap(({ ids }) => ids))
 }

@@ -1,5 +1,13 @@
+import { memo, useMemo, useState, type KeyboardEvent } from "react"
+import type {
+  GraphNodeId,
+  ViewportNode,
+} from "@/features/achievement-editor/graph/graphViewport"
 import { Button } from "@/components/ui/button"
-import { AchievementEmblem, LineEmblem } from "@/features/achievement-editor/components/AchievementEmblem"
+import {
+  AchievementEmblem,
+  LineEmblem,
+} from "@/features/achievement-editor/components/AchievementEmblem"
 import { GraphEdges } from "@/features/achievement-editor/components/GraphCanvas/GraphEdges"
 import {
   achievementEmblemSize,
@@ -12,12 +20,13 @@ import {
   type GraphLayout,
   type Point,
 } from "@/features/achievement-editor/graph/graphLayout"
-import type { GraphNodeId, ViewportNode } from "@/features/achievement-editor/graph/graphViewport"
-import { memo, useMemo, useState, type KeyboardEvent } from "react"
 
 export type GraphPickKind = "prerequisite" | "checkpoint"
 
-type GraphNeighbor = "Prerequisite of selected achievement" | "Depends on selected achievement" | "Adjacent checkpoint"
+type GraphNeighbor =
+  | "Prerequisite of selected achievement"
+  | "Depends on selected achievement"
+  | "Adjacent checkpoint"
 
 interface CoverBounds {
   loadCovers: boolean
@@ -42,7 +51,10 @@ interface GraphSceneProps {
   onEditLine: (id: GraphAchievementLine["id"], focus?: "checkpoints") => void
   onSelectAchievement: (id: number) => void
   onNodeFocus: (id: GraphNodeId, position: ViewportNode) => void
-  onNodeKeyDown: (event: KeyboardEvent<HTMLButtonElement>, position: ViewportNode) => void
+  onNodeKeyDown: (
+    event: KeyboardEvent<HTMLButtonElement>,
+    position: ViewportNode,
+  ) => void
 }
 
 export const GraphScene = memo(function AchievementGraphScene({
@@ -62,19 +74,26 @@ export const GraphScene = memo(function AchievementGraphScene({
   onNodeFocus,
   onNodeKeyDown,
 }: GraphSceneProps) {
-  const checkpointNumbers = useMemo(() => new Map(line?.achievementIds.map((id, index) => [id, index + 1])), [line])
+  const checkpointNumbers = useMemo(
+    () => new Map(line?.achievementIds.map((id, index) => [id, index + 1])),
+    [line],
+  )
   const [coverAvailability] = useState(() => new Map<string, boolean>())
   const selectedNeighbors = useMemo(() => {
     const neighbors = new Map<number, GraphNeighbor>()
 
-    if (selectedAchievementId === null || !graph.positions.has(selectedAchievementId)) {
+    if (
+      selectedAchievementId === null ||
+      !graph.positions.has(selectedAchievementId)
+    ) {
       return neighbors
     }
 
     const checkpoint = checkpointNumbers.get(selectedAchievementId)
 
     if (line && checkpoint !== undefined) {
-      const previous = checkpoint > 1 ? line.achievementIds.at(checkpoint - 2) : undefined
+      const previous =
+        checkpoint > 1 ? line.achievementIds.at(checkpoint - 2) : undefined
       const next = line.achievementIds.at(checkpoint)
 
       for (const id of [previous, next]) {
@@ -84,7 +103,10 @@ export const GraphScene = memo(function AchievementGraphScene({
       }
     }
 
-    if (!prerequisiteTargetIds || prerequisiteTargetIds.has(selectedAchievementId)) {
+    if (
+      !prerequisiteTargetIds ||
+      prerequisiteTargetIds.has(selectedAchievementId)
+    ) {
       const selected = graph.achievementsById.get(selectedAchievementId)
 
       for (const group of selected?.prerequisiteGroups ?? []) {
@@ -98,7 +120,9 @@ export const GraphScene = memo(function AchievementGraphScene({
       if (
         graph.achievementsById
           .get(id)
-          ?.prerequisiteGroups.some(({ achievementIds }) => achievementIds.includes(selectedAchievementId))
+          ?.prerequisiteGroups.some(({ achievementIds }) =>
+            achievementIds.includes(selectedAchievementId),
+          )
       ) {
         neighbors.set(id, "Depends on selected achievement")
       }
@@ -107,9 +131,18 @@ export const GraphScene = memo(function AchievementGraphScene({
     neighbors.delete(selectedAchievementId)
 
     return neighbors
-  }, [graph, line, checkpointNumbers, prerequisiteTargetIds, selectedAchievementId])
+  }, [
+    graph,
+    line,
+    checkpointNumbers,
+    prerequisiteTargetIds,
+    selectedAchievementId,
+  ])
 
-  function visibleCover(source: string | undefined, { x, y, width = nodeWidth, height = nodeHeight }: ViewportNode) {
+  function visibleCover(
+    source: string | undefined,
+    { x, y, width = nodeWidth, height = nodeHeight }: ViewportNode,
+  ) {
     if (
       source &&
       coverBounds &&
@@ -134,44 +167,74 @@ export const GraphScene = memo(function AchievementGraphScene({
         prerequisiteTargetIds={prerequisiteTargetIds}
         selectedAchievementId={selectedAchievementId}
       />
-      {Array.from(graph.lineOrigins.values(), ({ line: origin, position, firstCheckpointId }) => {
-        const id: GraphNodeId = `line-${origin.id}`
-        const bounds = { ...position, width: lineOriginWidth, height: lineOriginHeight }
-        const coverUrl = visibleCover(origin.coverUrl, bounds)
-        const first = firstCheckpointId === undefined ? undefined : graph.achievementsById.get(firstCheckpointId)
-        const canAddFirst = !first && achievements.length > 0
-        const emptyCaption = canAddFirst ? "Add first checkpoint" : "Empty line"
-        const label = canAddFirst ? `Add first checkpoint to “${origin.name}”` : `Edit line “${origin.name}”`
+      {Array.from(
+        graph.lineOrigins.values(),
+        ({ line: origin, position, firstCheckpointId }) => {
+          const id: GraphNodeId = `line-${origin.id}`
+          const bounds = {
+            ...position,
+            width: lineOriginWidth,
+            height: lineOriginHeight,
+          }
+          const coverUrl = visibleCover(origin.coverUrl, bounds)
+          const first =
+            firstCheckpointId === undefined
+              ? undefined
+              : graph.achievementsById.get(firstCheckpointId)
+          const canAddFirst = !first && achievements.length > 0
+          const emptyCaption = canAddFirst
+            ? "Add first checkpoint"
+            : "Empty line"
+          const label = canAddFirst
+            ? `Add first checkpoint to “${origin.name}”`
+            : `Edit line “${origin.name}”`
 
-        return (
-          <Button
-            key={id}
-            type="button"
-            variant="ghost"
-            className="achievement-graph-line-origin pointer-events-auto absolute justify-start rounded-lg px-2 py-1.5 text-left whitespace-normal transition-colors select-none"
-            data-line-id={origin.id}
-            data-graph-node={id}
-            aria-label={first ? `${label}. First checkpoint: ${first.name}` : label}
-            title={first ? `${label} · Starts at ${first.name}` : label}
-            aria-pressed={editingLineId === origin.id}
-            tabIndex={tabStop === id ? 0 : -1}
-            style={{ left: position.x, top: position.y, width: lineOriginWidth, height: lineOriginHeight }}
-            onClick={() => onEditLine(origin.id, canAddFirst ? "checkpoints" : undefined)}
-            onKeyDown={(event) => onNodeKeyDown(event, bounds)}
-            onFocus={(event) => {
-              if (event.currentTarget.matches(":focus-visible")) {
-                onNodeFocus(id, bounds)
+          return (
+            <Button
+              key={id}
+              type="button"
+              variant="ghost"
+              className="achievement-graph-line-origin pointer-events-auto absolute justify-start rounded-lg px-2 py-1.5 text-left whitespace-normal transition-colors select-none"
+              data-line-id={origin.id}
+              data-graph-node={id}
+              aria-label={
+                first ? `${label}. First checkpoint: ${first.name}` : label
               }
-            }}
-          >
-            <LineEmblem coverUrl={coverUrl} coverAvailability={coverAvailability} />
-            <span className="min-w-0">
-              <span className="achievement-graph-line-name">{origin.name}</span>
-              <span className="achievement-graph-line-caption">{first ? "Line start" : emptyCaption}</span>
-            </span>
-          </Button>
-        )
-      })}
+              title={first ? `${label} · Starts at ${first.name}` : label}
+              aria-pressed={editingLineId === origin.id}
+              tabIndex={tabStop === id ? 0 : -1}
+              style={{
+                left: position.x,
+                top: position.y,
+                width: lineOriginWidth,
+                height: lineOriginHeight,
+              }}
+              onClick={() =>
+                onEditLine(origin.id, canAddFirst ? "checkpoints" : undefined)
+              }
+              onKeyDown={(event) => onNodeKeyDown(event, bounds)}
+              onFocus={(event) => {
+                if (event.currentTarget.matches(":focus-visible")) {
+                  onNodeFocus(id, bounds)
+                }
+              }}
+            >
+              <LineEmblem
+                coverUrl={coverUrl}
+                coverAvailability={coverAvailability}
+              />
+              <span className="min-w-0">
+                <span className="achievement-graph-line-name">
+                  {origin.name}
+                </span>
+                <span className="achievement-graph-line-caption">
+                  {first ? "Line start" : emptyCaption}
+                </span>
+              </span>
+            </Button>
+          )
+        },
+      )}
       {Array.from(graph.positions, ([id, position]) => {
         const achievement = graph.achievementsById.get(id)
 
@@ -219,7 +282,10 @@ interface AchievementNodeProps {
   coverAvailability: Map<string, boolean>
   onSelectAchievement: (id: number) => void
   onNodeFocus: (id: number, position: Point) => void
-  onNodeKeyDown: (event: KeyboardEvent<HTMLButtonElement>, position: Point) => void
+  onNodeKeyDown: (
+    event: KeyboardEvent<HTMLButtonElement>,
+    position: Point,
+  ) => void
 }
 
 const AchievementNode = memo(function AchievementGraphNode({
@@ -250,7 +316,8 @@ const AchievementNode = memo(function AchievementGraphNode({
     label,
     achievement.hidden && "Hidden until earned",
     achievement.excludeFromRankedMaps && "Hidden on ranked maps",
-    checkpoint !== undefined && `Checkpoint ${checkpoint} in ${checkpointLineName}`,
+    checkpoint !== undefined &&
+      `Checkpoint ${checkpoint} in ${checkpointLineName}`,
     groups,
     neighbor,
   ]
@@ -266,13 +333,22 @@ const AchievementNode = memo(function AchievementGraphNode({
       aria-pressed={disabled ? undefined : selected}
       data-achievement-id={achievement.id}
       data-graph-node={achievement.id}
-      data-neighbor={neighbor === "Adjacent checkpoint" ? "checkpoint" : neighbor && "prerequisite"}
+      data-neighbor={
+        neighbor === "Adjacent checkpoint"
+          ? "checkpoint"
+          : neighbor && "prerequisite"
+      }
       data-picking={Boolean(pickingAchievement)}
       data-selected={selected}
       disabled={disabled}
       tabIndex={tabbable ? 0 : -1}
       title={accessibleLabel}
-      style={{ left: position.x, top: position.y, width: nodeWidth, height: nodeHeight }}
+      style={{
+        left: position.x,
+        top: position.y,
+        width: nodeWidth,
+        height: nodeHeight,
+      }}
       onClick={() => onSelectAchievement(achievement.id)}
       onKeyDown={(event) => onNodeKeyDown(event, position)}
       onFocus={(event) => {

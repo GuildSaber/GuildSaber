@@ -1,8 +1,21 @@
+import { useParams } from "@tanstack/react-router"
+import { useContext, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import type { Member, NotificationSummary, PlayerId } from "@/client"
-import { SidebarFooter, SidebarJoinLink, SidebarModLink, SidebarUserLink } from "@/components/SideBar/SidebarLinks"
+import {
+  SidebarFooter,
+  SidebarJoinLink,
+  SidebarModLink,
+  SidebarUserLink,
+} from "@/components/SideBar/SidebarLinks"
 import { SidebarPortalContext } from "@/components/SideBar/SidebarPortal"
 import { Button } from "@/components/ui/button"
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 import ContextSelectorMobile from "@/features/guilds/components/ContextSelector/ContextSelectorMobile"
 import { GuildAvatar } from "@/features/guilds/components/GuildAvatar"
 import GuildsSelectorMobile from "@/features/guilds/components/GuildSelector/GuildsSelectorMobile"
@@ -10,11 +23,11 @@ import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
 import NotificationButton from "@/features/notifications/components/NotificationButton"
 import NotificationInbox from "@/features/notifications/components/NotificationInbox"
 import { UnreadBadge } from "@/features/notifications/components/UnreadBadge"
-import { unreadInGuild, unreadLabel } from "@/features/notifications/utils/display"
+import {
+  unreadInGuild,
+  unreadLabel,
+} from "@/features/notifications/utils/display"
 import { cn } from "@/lib/utils"
-import { useParams } from "@tanstack/react-router"
-import { useContext, useRef, useState } from "react"
-import { createPortal } from "react-dom"
 import "./mobileMenu.css"
 
 interface TriggerProps {
@@ -24,10 +37,14 @@ interface TriggerProps {
 
 const MobileMenuTrigger = ({ members, count }: TriggerProps) => {
   const slot = useContext(SidebarPortalContext)?.menuSlot
-  const routeGuildId = useParams({ strict: false, select: (params) => params.guildId })
+  const routeGuildId = useParams({
+    strict: false,
+    select: (params) => params.guildId,
+  })
   const selectedGuild = useGuildsStore((state) => state.selectedGuild)
 
-  const selected = members.find((guild) => guild.guildId === selectedGuild) ?? members[0]
+  const selected =
+    members.find((guild) => guild.guildId === selectedGuild) ?? members[0]
   const activeGuildId = Number(routeGuildId) || selected?.guildId
   const activeGuild = members.find((guild) => guild.guildId === activeGuildId)
 
@@ -39,12 +56,18 @@ const MobileMenuTrigger = ({ members, count }: TriggerProps) => {
         size="icon-lg"
         aria-label={count ? `Open menu, ${unreadLabel(count)}` : "Open menu"}
         className={cn(
-          "bg-background hover:bg-background dark:bg-background dark:hover:bg-background size-11 rounded-lg p-1 aria-expanded:opacity-0 motion-reduce:transition-none",
-          slot ? "relative" : "fixed right-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-40 md:bottom-3",
+          "size-11 rounded-lg bg-background p-1 hover:bg-background aria-expanded:opacity-0 motion-reduce:transition-none dark:bg-background dark:hover:bg-background",
+          slot
+            ? "relative"
+            : "fixed right-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-40 md:bottom-3",
         )}
       >
         {activeGuildId ? (
-          <GuildAvatar guildId={activeGuildId} name={activeGuild?.guildName} className="size-8.5 rounded-md" />
+          <GuildAvatar
+            guildId={activeGuildId}
+            name={activeGuild?.guildName}
+            className="size-8.5 rounded-md"
+          />
         ) : (
           <img src="/gsLogo.svg" alt="" className="size-8" />
         )}
@@ -125,9 +148,14 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
               <div className="flex flex-col gap-4 px-3 pb-3">
                 <div className="flex flex-col gap-1 empty:hidden">
                   {members.length > 0 ? (
-                    <GuildsSelectorMobile members={members} onSelect={closeMenu} />
+                    <GuildsSelectorMobile
+                      members={members}
+                      onSelect={closeMenu}
+                    />
                   ) : (
-                    playerId !== undefined && <SidebarJoinLink onClick={closeMenu} />
+                    playerId !== undefined && (
+                      <SidebarJoinLink onClick={closeMenu} />
+                    )
                   )}
 
                   <ContextSelectorMobile onSelect={closeMenu} />
@@ -137,7 +165,10 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
                   <SidebarModLink onClick={closeMenu} />
 
                   {playerId !== undefined && (
-                    <NotificationButton count={count} onClick={() => changeView("notifications")} />
+                    <NotificationButton
+                      count={count}
+                      onClick={() => changeView("notifications")}
+                    />
                   )}
                 </div>
               </div>

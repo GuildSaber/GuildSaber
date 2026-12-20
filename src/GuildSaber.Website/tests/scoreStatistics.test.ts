@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { accuracyGraph, handStatistics } from "../src/features/maps/utils/scoreStatistics.ts"
+import {
+  accuracyGraph,
+  handStatistics,
+} from "../src/features/maps/utils/scoreStatistics.ts"
 
 const tracker = {
   accLeft: 91,
@@ -17,7 +20,14 @@ const tracker = {
 }
 
 test("a missing or invalid cut grid leaves the other hand available", () => {
-  for (const cut of [[], [55, 11], [55, 11, 25, 0], [55, "", 25], [55, "NaN", 25], [55, 11, Infinity]]) {
+  for (const cut of [
+    [],
+    [55, 11],
+    [55, 11, 25, 0],
+    [55, "", 25],
+    [55, "NaN", 25],
+    [55, 11, Infinity],
+  ]) {
     const stats = { ...tracker, leftAverageCutGraphGrid: cut }
 
     assert.equal(handStatistics(stats, "left"), undefined)
@@ -32,8 +42,17 @@ test("hand statistics preserve zero cuts and reject invalid measurements", () =>
   const zero = { ...tracker, accLeft: 0, leftAverageCutGraphGrid: [0, 0, 0] }
 
   assert.equal(handStatistics(zero, "left")?.value, 0)
-  assert.equal(handStatistics({ ...tracker, leftAverageCutGraphGrid: [70, 16, 30] }, "left"), undefined)
-  assert.equal(handStatistics({ ...tracker, rightTimeDependence: "NaN" }, "right"), undefined)
+  assert.equal(
+    handStatistics(
+      { ...tracker, leftAverageCutGraphGrid: [70, 16, 30] },
+      "left",
+    ),
+    undefined,
+  )
+  assert.equal(
+    handStatistics({ ...tracker, rightTimeDependence: "NaN" }, "right"),
+    undefined,
+  )
   assert.equal(handStatistics({ ...tracker, accRight: "" }, "right"), undefined)
 })
 

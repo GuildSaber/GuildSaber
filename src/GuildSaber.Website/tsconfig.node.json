@@ -22,5 +22,10 @@
     "noUncheckedSideEffectImports": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "openapi-ts.config.ts", "oxlint.config.ts"]
+  "include": [
+    "vite.config.ts",
+    "openapi-ts.config.ts",
+    "oxfmt.config.ts",
+    "oxlint.config.ts"
+  ]
 }

@@ -1,7 +1,7 @@
-import { pageAnchor } from "@/utils/pageAnchor"
 import { parseAsInteger, useQueryState } from "nuqs"
 import { useEffect, useState } from "react"
 import { useWindowSize } from "usehooks-ts"
+import { pageAnchor } from "@/utils/pageAnchor"
 
 interface RowSizeByDensity {
   normal: number
@@ -35,7 +35,10 @@ export const useResponsivePageSize = ({
   maxPageSize = DEFAULT_MAX_PAGE_SIZE,
 }: UseResponsivePageSizeOptions) => {
   const { height } = useWindowSize({ debounceDelay: 200 })
-  const [urlPageSize, setUrlPageSize] = useQueryState("pageSize", parseAsInteger)
+  const [urlPageSize, setUrlPageSize] = useQueryState(
+    "pageSize",
+    parseAsInteger,
+  )
 
   const estimatedRowHeight = isCompact ? rowHeight.compact : rowHeight.normal
   const estimatedMinRows = isCompact ? minRows.compact : minRows.normal
@@ -43,7 +46,10 @@ export const useResponsivePageSize = ({
 
   const rowCount = Math.ceil(availableHeight / estimatedRowHeight)
 
-  const pageSize = Math.min(maxPageSize, Math.max(estimatedMinRows, rowCount) * columns)
+  const pageSize = Math.min(
+    maxPageSize,
+    Math.max(estimatedMinRows, rowCount) * columns,
+  )
 
   const [anchor, setAnchor] = useState(0)
   const index = pageAnchor(anchor, currentPage, urlPageSize ?? pageSize)

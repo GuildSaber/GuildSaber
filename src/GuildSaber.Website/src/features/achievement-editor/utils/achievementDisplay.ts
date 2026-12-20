@@ -9,17 +9,28 @@ import type { AchievementCoverTarget } from "@/features/achievement-editor/api"
 import { decimalToHex } from "@/utils/color"
 import { getCdnUrl } from "@/utils/url"
 
-export const getEditorCoverUrl = (kind: AchievementCoverTarget["kind"], id: number, revision?: number) => {
-  const directory = kind === "achievement" ? "achievements" : "achievement-lines"
+export const getEditorCoverUrl = (
+  kind: AchievementCoverTarget["kind"],
+  id: number,
+  revision?: number,
+) => {
+  const directory =
+    kind === "achievement" ? "achievements" : "achievement-lines"
 
-  return getCdnUrl(`${directory}/${id}/cover.png${revision === undefined ? "" : `?v=${revision}`}`)
+  return getCdnUrl(
+    `${directory}/${id}/cover.png${revision === undefined ? "" : `?v=${revision}`}`,
+  )
 }
 
-const nameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" })
+const nameCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+})
 
 export const colorHex = (color: number | string) => decimalToHex(Number(color))
 
-export const byName = (a: { name: string }, b: { name: string }) => nameCollator.compare(a.name, b.name)
+export const byName = (a: { name: string }, b: { name: string }) =>
+  nameCollator.compare(a.name, b.name)
 
 export function achievementNameQualifiers(
   achievements: readonly AchievementEdit[],
@@ -54,7 +65,9 @@ export function achievementNameQualifiers(
     const unique = qualifiedCounts.get(label.key) === 1
     qualifiers.set(
       label.id,
-      label.lineNames && unique ? label.lineNames : [`#${label.id}`, label.lineNames].filter(Boolean).join(" · "),
+      label.lineNames && unique
+        ? label.lineNames
+        : [`#${label.id}`, label.lineNames].filter(Boolean).join(" · "),
     )
   }
 
@@ -92,12 +105,17 @@ export function describeRequirement(
 
   const count = Number(requirement.requiredPassCount)
   const passes = `${count} ${count === 1 ? "pass" : "passes"}`
-  const reward = requirement.perPassXp ? `${requirement.perPassXp.toLocaleString()} XP/pass` : ""
+  const reward = requirement.perPassXp
+    ? `${requirement.perPassXp.toLocaleString()} XP/pass`
+    : ""
   const parts = count === 0 && reward ? [] : [passes]
 
   if (requirement.type !== "RankedMapList") {
     const { minStar, maxStar } = requirement
-    const range = maxStar === undefined || maxStar === null ? `≥${minStar}` : `${minStar}–<${maxStar}`
+    const range =
+      maxStar === undefined || maxStar === null
+        ? `≥${minStar}`
+        : `${minStar}–<${maxStar}`
     parts.push(
       compact && requirement.type === "DiffStar"
         ? `${range}★`
@@ -114,7 +132,9 @@ export function describeRequirement(
 
     if (filter && "categoryIds" in filter) {
       const names = filter.categoryIds.map(
-        (id) => categories.find((category) => category.id === id)?.info?.name ?? `Category #${id}`,
+        (id) =>
+          categories.find((category) => category.id === id)?.info?.name ??
+          `Category #${id}`,
       )
       parts.push(names.join(filter.type === "AllSelected" ? " and " : " or "))
     } else {

@@ -5,11 +5,19 @@ import { achievementViews } from "../src/features/achievement-editor/graph/achie
 const achievement = (id: number, ...sources: number[]) => ({
   id,
   name: "Lvl 1",
-  prerequisiteGroups: sources.length ? [{ requiredCount: 1, achievementIds: sources }] : [],
+  prerequisiteGroups: sources.length
+    ? [{ requiredCount: 1, achievementIds: sources }]
+    : [],
 })
 
 test("line membership and prerequisite links describe different sets of achievements", () => {
-  const nodes = [achievement(1), achievement(2), achievement(3, 1, 4), achievement(4), achievement(5)]
+  const nodes = [
+    achievement(1),
+    achievement(2),
+    achievement(3, 1, 4),
+    achievement(4),
+    achievement(5),
+  ]
   const { standalone, prerequisites, viewFor } = achievementViews(nodes, [
     { id: 1, name: "Main", achievementIds: [1, 2] },
     { id: 2, name: "Secondary", achievementIds: [2] },
@@ -36,7 +44,9 @@ test("previewing a line moves checkpoints out of standalone without changing the
     { ...achievement(2), hidden: true },
   ]
   const saved = achievementViews(nodes, [])
-  const preview = achievementViews(nodes, [{ id: "draft", name: "Prestige", achievementIds: [2, 1] }])
+  const preview = achievementViews(nodes, [
+    { id: "draft", name: "Prestige", achievementIds: [2, 1] },
+  ])
 
   assert.deepEqual(saved.standalone, nodes)
   assert.deepEqual(preview.standalone, [])
@@ -47,7 +57,9 @@ test("previewing a line moves checkpoints out of standalone without changing the
 
 test("an empty line and a missing prerequisite cannot create a phantom connection", () => {
   const nodes = [achievement(1, 99)]
-  const views = achievementViews(nodes, [{ id: 1, name: "Empty", achievementIds: [] }])
+  const views = achievementViews(nodes, [
+    { id: 1, name: "Empty", achievementIds: [] },
+  ])
 
   assert.deepEqual(views.standalone, nodes)
   assert.deepEqual(views.prerequisites, [])
@@ -55,7 +67,10 @@ test("an empty line and a missing prerequisite cannot create a phantom connectio
 
 test("leaving a line preview uses the saved membership of added and removed checkpoints", () => {
   const saved = [{ id: 1, name: "Main", achievementIds: [1] }]
-  const preview = achievementViews([achievement(1), achievement(2)], [{ ...saved[0], achievementIds: [2] }])
+  const preview = achievementViews(
+    [achievement(1), achievement(2)],
+    [{ ...saved[0], achievementIds: [2] }],
+  )
 
   assert.equal(preview.viewFor(1, "lines", saved), "lines")
   assert.equal(preview.viewFor(2, "lines", saved), "standalone")

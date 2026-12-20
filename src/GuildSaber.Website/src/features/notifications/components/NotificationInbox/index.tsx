@@ -1,3 +1,5 @@
+import { ArrowLeft, Bell, CheckCheck, RefreshCw } from "lucide-react"
+import { useState } from "react"
 import type { GuildId, NotificationSummary, PlayerId } from "@/client"
 import { Button } from "@/components/ui/button"
 import NotificationFilters from "@/features/notifications/components/NotificationInbox/NotificationFilters"
@@ -8,8 +10,6 @@ import { useNotificationRead } from "@/features/notifications/hooks/useNotificat
 import { useNotifications } from "@/features/notifications/hooks/useNotifications"
 import { unreadInGuild } from "@/features/notifications/utils/display"
 import { cn } from "@/lib/utils"
-import { ArrowLeft, Bell, CheckCheck, RefreshCw } from "lucide-react"
-import { useState } from "react"
 
 interface Props {
   playerId: PlayerId
@@ -22,7 +22,11 @@ const NotificationInbox = ({ playerId, summary, onClose, onBack }: Props) => {
   const [guildId, setGuildId] = useState<GuildId>()
   const [unreadOnly, setUnreadOnly] = useState(false)
 
-  const { feed, refresh } = useNotifications(playerId, { guildId, unreadOnly, pageSize: 20 })
+  const { feed, refresh } = useNotifications(playerId, {
+    guildId,
+    unreadOnly,
+    pageSize: 20,
+  })
   const change = useNotificationRead(playerId)
   const count = unreadInGuild(summary, guildId)
 
@@ -39,7 +43,12 @@ const NotificationInbox = ({ playerId, summary, onClose, onBack }: Props) => {
     <section className="flex h-[min(36rem,calc(100dvh-3rem))] min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 p-4 pb-3 max-lg:pr-14 max-lg:pl-2">
         {onBack && (
-          <Button variant="ghost" size="icon-lg" aria-label="Back to menu" onClick={onBack}>
+          <Button
+            variant="ghost"
+            size="icon-lg"
+            aria-label="Back to menu"
+            onClick={onBack}
+          >
             <ArrowLeft />
           </Button>
         )}
@@ -59,7 +68,12 @@ const NotificationInbox = ({ playerId, summary, onClose, onBack }: Props) => {
         onUnreadChange={setUnreadOnly}
       />
 
-      <NotificationList key={`${guildId}-${unreadOnly}`} feed={feed} onRetry={refresh} unreadOnly={unreadOnly}>
+      <NotificationList
+        key={`${guildId}-${unreadOnly}`}
+        feed={feed}
+        onRetry={refresh}
+        unreadOnly={unreadOnly}
+      >
         {feed.data?.map((item) => (
           <NotificationRow
             key={item.id}

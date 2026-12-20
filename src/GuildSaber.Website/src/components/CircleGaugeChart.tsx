@@ -1,6 +1,6 @@
-import { cn } from "@/lib/utils"
 import { useState } from "react"
 import { Pie, PieChart, ResponsiveContainer } from "recharts"
+import { cn } from "@/lib/utils"
 
 const GAP_DEG = 6
 const START_ANGLE = -90
@@ -27,7 +27,12 @@ interface CornerRadiusParams {
   maxCorner: number
 }
 
-const safeCornerRadius = ({ sweepDeg, midRadius, ringWidth, maxCorner }: CornerRadiusParams) => {
+const safeCornerRadius = ({
+  sweepDeg,
+  midRadius,
+  ringWidth,
+  maxCorner,
+}: CornerRadiusParams) => {
   const arcLength = (Math.abs(sweepDeg) * Math.PI * midRadius) / 180
 
   return Math.max(0, Math.min(maxCorner, arcLength / 2, ringWidth / 2))
@@ -116,7 +121,8 @@ export const GaugeChart = ({
           cx,
           cy,
           radius: resolvedOuter + TOOLTIP_OFFSET,
-          angleDeg: (angles[activeIndex].startAngle + angles[activeIndex].endAngle) / 2,
+          angleDeg:
+            (angles[activeIndex].startAngle + angles[activeIndex].endAngle) / 2,
         })
   const tooltipTransform = tooltipAnchor
     ? `translate(${tooltipAnchor.x}px, ${tooltipAnchor.y}px) translate(${tooltipAnchor.x < cx ? "-100%" : "0%"}, ${tooltipAnchor.y < cy ? "-100%" : "0%"})`
@@ -124,12 +130,17 @@ export const GaugeChart = ({
 
   const handleMouseEnter = (index: number) => () => setActiveIndex(index)
   const handleMouseLeave = () => setActiveIndex(null)
-  const handleClick = (index: number) => () => setActiveIndex((current) => (current === index ? null : index))
+  const handleClick = (index: number) => () =>
+    setActiveIndex((current) => (current === index ? null : index))
 
   return (
     <div
       className={cn("relative", className)}
-      style={{ width: size, height: size, transform: mirror ? "scaleX(-1)" : "none" }}
+      style={{
+        width: size,
+        height: size,
+        transform: mirror ? "scaleX(-1)" : "none",
+      }}
     >
       <ResponsiveContainer width="100%" height="100%">
         <PieChart margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
@@ -203,7 +214,10 @@ export const GaugeChart = ({
         style={{ transform: mirror ? "scaleX(-1)" : "none" }}
       >
         <span
-          className={cn("text-foreground font-sans", valueClassName ?? "font-bold")}
+          className={cn(
+            "font-sans text-foreground",
+            valueClassName ?? "font-bold",
+          )}
           style={valueClassName ? undefined : { fontSize }}
         >
           {Number((centerValue ?? totalFill).toFixed(2))}
@@ -211,12 +225,17 @@ export const GaugeChart = ({
       </div>
 
       {activeIndex !== null && (
-        <div className="pointer-events-none absolute top-0 left-0 z-50" style={{ transform: tooltipTransform }}>
+        <div
+          className="pointer-events-none absolute top-0 left-0 z-50"
+          style={{ transform: tooltipTransform }}
+        >
           <div
-            className="bg-foreground text-background rounded-md px-3 py-1.5 text-xs"
+            className="rounded-md bg-foreground px-3 py-1.5 text-xs text-background"
             style={{ transform: mirror ? "scaleX(-1)" : "none" }}
           >
-            <div className="font-semibold">{data[activeIndex].name ?? `Gauge ${activeIndex + 1}`}</div>
+            <div className="font-semibold">
+              {data[activeIndex].name ?? `Gauge ${activeIndex + 1}`}
+            </div>
             <div className="opacity-70">{`${Number(fills[activeIndex].toFixed(2))} / ${sizes[activeIndex]}`}</div>
           </div>
         </div>

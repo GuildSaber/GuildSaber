@@ -1,3 +1,4 @@
+import { LockKeyhole } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import {
   ChoicePicker,
@@ -6,9 +7,14 @@ import {
   SelectedChoices,
   type Choice,
 } from "@/features/achievement-editor/components/InspectorControls"
-import { categoryFilterNames, requirementNames } from "@/features/achievement-editor/utils/achievementDisplay"
-import { hasPassRequirement, type AchievementDraft } from "@/features/achievement-editor/utils/achievementDraft"
-import { LockKeyhole } from "lucide-react"
+import {
+  categoryFilterNames,
+  requirementNames,
+} from "@/features/achievement-editor/utils/achievementDisplay"
+import {
+  hasPassRequirement,
+  type AchievementDraft,
+} from "@/features/achievement-editor/utils/achievementDraft"
 
 export const RequirementFields = ({
   draft,
@@ -21,20 +27,30 @@ export const RequirementFields = ({
   categories: Choice[]
   onChange: (next: AchievementDraft["requirement"]) => void
 }) => {
-  const update = (partial: Partial<AchievementDraft["requirement"]>) => onChange({ ...draft, ...partial })
+  const update = (partial: Partial<AchievementDraft["requirement"]>) =>
+    onChange({ ...draft, ...partial })
   const isStarRange = draft.type === "DiffStar" || draft.type === "AccStar"
   const hasPassCount = hasPassRequirement(draft.type)
-  const hasCategoryList = draft.filter === "AnySelected" || draft.filter === "AllSelected"
+  const hasCategoryList =
+    draft.filter === "AnySelected" || draft.filter === "AllSelected"
 
   return (
     <>
       {creating ? (
-        <InspectorField label="Requirement" hint="You can’t change the type after creation.">
+        <InspectorField
+          label="Requirement"
+          hint="You can’t change the type after creation."
+        >
           {(field) => (
             <InspectorSelect
               {...field}
               value={draft.type}
-              onChange={(event) => update({ type: event.target.value as AchievementDraft["requirement"]["type"] })}
+              onChange={(event) =>
+                update({
+                  type: event.target
+                    .value as AchievementDraft["requirement"]["type"],
+                })
+              }
             >
               {Object.entries(requirementNames).map(([value, label]) => (
                 <option value={value} key={value}>
@@ -51,11 +67,16 @@ export const RequirementFields = ({
         >
           <span className="sr-only">Requirement</span>
           {requirementNames[draft.type]}
-          <LockKeyhole className="text-muted-foreground size-3.5" aria-label="Fixed after creation" />
+          <LockKeyhole
+            className="size-3.5 text-muted-foreground"
+            aria-label="Fixed after creation"
+          />
         </h3>
       )}
       {draft.type === "RankedMapList" && (
-        <p className="text-muted-foreground text-xs">Choose eligible maps when ranking them.</p>
+        <p className="text-xs text-muted-foreground">
+          Choose eligible maps when ranking them.
+        </p>
       )}
       {hasPassCount && (
         <div className="grid grid-cols-2 gap-3">
@@ -118,7 +139,10 @@ export const RequirementFields = ({
                 {...field}
                 value={draft.filter}
                 onChange={(event) =>
-                  update({ filter: event.target.value as AchievementDraft["requirement"]["filter"] })
+                  update({
+                    filter: event.target
+                      .value as AchievementDraft["requirement"]["filter"],
+                  })
                 }
               >
                 {Object.entries(categoryFilterNames).map(([value, label]) => (
@@ -135,17 +159,29 @@ export const RequirementFields = ({
                 <SelectedChoices
                   choices={categories}
                   ids={draft.categoryIds}
-                  onRemove={(id) => update({ categoryIds: draft.categoryIds.filter((candidate) => candidate !== id) })}
+                  onRemove={(id) =>
+                    update({
+                      categoryIds: draft.categoryIds.filter(
+                        (candidate) => candidate !== id,
+                      ),
+                    })
+                  }
                 />
               </div>
               <ChoicePicker
                 label="Add category"
                 searchLabel="Find a map category"
-                choices={categories.filter((category) => !draft.categoryIds.includes(category.id))}
-                onChoose={(id) => update({ categoryIds: [...draft.categoryIds, id] })}
+                choices={categories.filter(
+                  (category) => !draft.categoryIds.includes(category.id),
+                )}
+                onChoose={(id) =>
+                  update({ categoryIds: [...draft.categoryIds, id] })
+                }
               />
               {!categories.length && (
-                <p className="text-muted-foreground text-xs">This context has no map categories.</p>
+                <p className="text-xs text-muted-foreground">
+                  This context has no map categories.
+                </p>
               )}
             </>
           )}
@@ -168,7 +204,9 @@ export const RequirementFields = ({
             label="XP balance"
             emptyLabel="Whole context"
             value={draft.requiredXpCategoryId}
-            onChange={(requiredXpCategoryId) => update({ requiredXpCategoryId })}
+            onChange={(requiredXpCategoryId) =>
+              update({ requiredXpCategoryId })
+            }
           />
         </>
       )}
@@ -195,12 +233,17 @@ export const CategoryBalance = ({
         <InspectorSelect
           {...field}
           value={value ?? ""}
-          onChange={(event) => onChange(event.target.value === "" ? null : Number(event.target.value))}
+          onChange={(event) =>
+            onChange(
+              event.target.value === "" ? null : Number(event.target.value),
+            )
+          }
         >
           <option value="">{emptyLabel}</option>
-          {value !== null && !categories.some((category) => category.id === value) && (
-            <option value={value}>Category #{value}</option>
-          )}
+          {value !== null &&
+            !categories.some((category) => category.id === value) && (
+              <option value={value}>Category #{value}</option>
+            )}
           {categories.map((category) => (
             <option value={category.id} key={category.id}>
               {category.name}

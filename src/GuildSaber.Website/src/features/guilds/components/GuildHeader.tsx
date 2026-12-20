@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router"
+import { Medal } from "lucide-react"
 import Image from "@/components/Image"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -7,8 +9,6 @@ import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
 import { hasPermission, isJoined } from "@/features/guilds/utils/membership"
 import { decimalToHex, getTextColor } from "@/utils/color"
 import { getCdnUrl } from "@/utils/url"
-import { Link } from "@tanstack/react-router"
-import { Medal } from "lucide-react"
 
 const GuildHeader = () => {
   const { data: session } = useSession()
@@ -25,12 +25,17 @@ const GuildHeader = () => {
 
   const member = session?.members.find((candidate) => candidate.guildId === id)
   const canEditAchievements =
-    session?.player.isManager || (isJoined(member) && hasPermission(member, "GuildLeader", "RankingTeam"))
+    session?.player.isManager ||
+    (isJoined(member) && hasPermission(member, "GuildLeader", "RankingTeam"))
 
   return (
     <div className="flex flex-col gap-4 overflow-hidden">
       {guildBanner && (
-        <Image className="z-0 h-20 w-full rounded-xl object-cover md:h-40" src={guildBanner} banner={true} />
+        <Image
+          className="z-0 h-20 w-full rounded-xl object-cover md:h-40"
+          src={guildBanner}
+          banner={true}
+        />
       )}
 
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:gap-6">
@@ -38,24 +43,31 @@ const GuildHeader = () => {
           <Image
             src={getCdnUrl(`guilds/${id}/logo.jpg`)}
             alt={info.name}
-            className="bg-card border-background z-10 -mt-10 size-20 rounded-lg border-4 md:ml-4 md:size-34"
+            className="z-10 -mt-10 size-20 rounded-lg border-4 border-background bg-card md:ml-4 md:size-34"
           />
 
           <div className="min-w-0 text-center md:text-left">
             <div className="flex items-center justify-center gap-2 md:justify-start">
-              <h1 className="line-clamp-2 text-xl font-bold wrap-anywhere md:text-3xl">{info.name}</h1>
+              <h1 className="line-clamp-2 text-xl font-bold wrap-anywhere md:text-3xl">
+                {info.name}
+              </h1>
 
               {info.smallName && info.smallName !== info.name && (
                 <span
                   className="shrink-0 rounded px-1.5 py-0.5 text-xs font-bold"
-                  style={{ backgroundColor: guildColor, color: getTextColor(guildColor) }}
+                  style={{
+                    backgroundColor: guildColor,
+                    color: getTextColor(guildColor),
+                  }}
                 >
                   {info.smallName}
                 </span>
               )}
             </div>
 
-            <p className="text-muted-foreground line-clamp-3 wrap-anywhere">{info.description}</p>
+            <p className="line-clamp-3 wrap-anywhere text-muted-foreground">
+              {info.description}
+            </p>
           </div>
         </div>
 
@@ -85,7 +97,7 @@ const LoadingSkeleton = () => (
 
     <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:gap-6">
       <div className="flex min-w-0 flex-col items-center gap-2 md:flex-row md:items-start md:gap-4">
-        <div className="bg-card z-10 -mt-10 size-20 shrink-0 rounded-lg md:size-34">
+        <div className="z-10 -mt-10 size-20 shrink-0 rounded-lg bg-card md:size-34">
           <Skeleton className="size-full rounded-lg" />
         </div>
 

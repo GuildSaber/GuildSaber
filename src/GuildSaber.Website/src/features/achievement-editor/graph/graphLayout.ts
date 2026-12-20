@@ -88,7 +88,9 @@ export function layoutGraph(
 ): GraphLayout {
   const horizontalGap = compact ? 8 : 56
   const ordered = [...achievements].sort((left, right) => left.id - right.id)
-  const achievementsById = new Map(ordered.map((achievement) => [achievement.id, achievement]))
+  const achievementsById = new Map(
+    ordered.map((achievement) => [achievement.id, achievement]),
+  )
   const { ranks, tracks } = arrangeAchievementGraph(ordered, lines)
   const positions = new Map<number, Point>()
   const gatedRanks = new Set<number>()
@@ -97,15 +99,26 @@ export function layoutGraph(
   for (const achievement of ordered) {
     const rank = ranks.get(achievement.id)
 
-    if (rank !== undefined && hasPrerequisiteGates(achievement.prerequisiteGroups, achievementsById)) {
+    if (
+      rank !== undefined &&
+      hasPrerequisiteGates(achievement.prerequisiteGroups, achievementsById)
+    ) {
       gatedRanks.add(rank)
     }
 
-    widths.set(achievement.id, Math.max(nodeWidth, prerequisiteGroupsWidth(achievement.prerequisiteGroups)))
+    widths.set(
+      achievement.id,
+      Math.max(
+        nodeWidth,
+        prerequisiteGroupsWidth(achievement.prerequisiteGroups),
+      ),
+    )
   }
 
   const rows = new Map<number, number>()
-  const rowRanks = [...new Set(ranks.values())].sort((left, right) => right - left)
+  const rowRanks = [...new Set(ranks.values())].sort(
+    (left, right) => right - left,
+  )
   let y = graphPadding
 
   for (const rank of rowRanks) {
@@ -115,10 +128,19 @@ export function layoutGraph(
 
   // The graph picker also offers achievements with no edges, in a compact grid below the paths.
   const isolated = ordered.filter(({ id }) => !ranks.has(id))
-  const columns = Math.min(5, isolated.length, Math.ceil(Math.sqrt(isolated.length * 1.65)))
+  const columns = Math.min(
+    5,
+    isolated.length,
+    Math.ceil(Math.sqrt(isolated.length * 1.65)),
+  )
   const gridWidth = columns * (nodeWidth + horizontalGap) - horizontalGap
-  const trackWidths = tracks.map((ids) => Math.max(nodeWidth, ...ids.map((id) => widths.get(id) ?? nodeWidth)))
-  const trackWidth = trackWidths.reduce((sum, width) => sum + width + horizontalGap, -horizontalGap)
+  const trackWidths = tracks.map((ids) =>
+    Math.max(nodeWidth, ...ids.map((id) => widths.get(id) ?? nodeWidth)),
+  )
+  const trackWidth = trackWidths.reduce(
+    (sum, width) => sum + width + horizontalGap,
+    -horizontalGap,
+  )
   const contentWidth = Math.max(0, gridWidth, trackWidth)
   let x = graphPadding + (contentWidth - trackWidth) / 2
 
@@ -126,7 +148,10 @@ export function layoutGraph(
     const width = trackWidths[index]
 
     for (const id of ids) {
-      positions.set(id, { x: x + (width - nodeWidth) / 2, y: rows.get(ranks.get(id) ?? 0) ?? graphPadding })
+      positions.set(id, {
+        x: x + (width - nodeWidth) / 2,
+        y: rows.get(ranks.get(id) ?? 0) ?? graphPadding,
+      })
     }
 
     x += width + horizontalGap
@@ -137,16 +162,24 @@ export function layoutGraph(
 
   if (lowest !== undefined) {
     bottom =
-      (rows.get(lowest) ?? graphPadding) + nodeHeight + (gatedRanks.has(lowest) ? gateOffset + gateHeight / 2 : 0)
+      (rows.get(lowest) ?? graphPadding) +
+      nodeHeight +
+      (gatedRanks.has(lowest) ? gateOffset + gateHeight / 2 : 0)
   }
 
   const gridTop = bottom + (ranks.size ? 72 : 0)
 
   for (const [index, achievement] of isolated.entries()) {
     const column = index % columns
-    const rowWidth = Math.min(columns, isolated.length - index + column) * (nodeWidth + horizontalGap) - horizontalGap
+    const rowWidth =
+      Math.min(columns, isolated.length - index + column) *
+        (nodeWidth + horizontalGap) -
+      horizontalGap
     const position = {
-      x: graphPadding + (contentWidth - rowWidth) / 2 + column * (nodeWidth + horizontalGap),
+      x:
+        graphPadding +
+        (contentWidth - rowWidth) / 2 +
+        column * (nodeWidth + horizontalGap),
       y: gridTop + Math.floor(index / columns) * gridRowPitch,
     }
     positions.set(achievement.id, position)
@@ -157,13 +190,19 @@ export function layoutGraph(
     achievementsById,
     positions,
     lineOrigins: new Map(),
-    size: { width: graphPadding * 2 + contentWidth, height: bottom + graphPadding },
+    size: {
+      width: graphPadding * 2 + contentWidth,
+      height: bottom + graphPadding,
+    },
   }
 }
 
 function sideLineOrigin(
   line: GraphAchievementLine,
-  { id: firstCheckpointId, position: checkpoint }: { id: number; position: Point },
+  {
+    id: firstCheckpointId,
+    position: checkpoint,
+  }: { id: number; position: Point },
   width: number,
 ): GraphLineOrigin {
   const center = checkpoint.x + nodeWidth / 2
@@ -186,7 +225,10 @@ function sideLineOrigin(
   }
 }
 
-function belowLineOrigin(line: GraphAchievementLine, { id, position: checkpoint }: { id: number; position: Point }) {
+function belowLineOrigin(
+  line: GraphAchievementLine,
+  { id, position: checkpoint }: { id: number; position: Point },
+) {
   const anchor = nodeBottomAnchor(checkpoint)
   const position = { x: anchor.x - lineOriginWidth / 2, y: anchor.y + 44 }
 
@@ -223,16 +265,22 @@ export function layoutAchievementLine(
   })
   const groupWidth = Math.max(
     nodeWidth,
-    ...checkpoints.map(({ prerequisiteGroups }) => prerequisiteGroupsWidth(prerequisiteGroups)),
+    ...checkpoints.map(({ prerequisiteGroups }) =>
+      prerequisiteGroupsWidth(prerequisiteGroups),
+    ),
   )
   const sideOffset = Math.max(220, groupWidth / 2 + nodeWidth / 2 + 68)
   const mostSources = Math.max(0, ...steps.map(({ sources }) => sources.length))
-  const leftSpace = mostSources === 0 ? 0 : sideOffset + (mostSources > 2 ? lineSidePitch : 0)
-  const rightSpace = mostSources < 2 ? 0 : sideOffset + (mostSources > 3 ? lineSidePitch : 0)
+  const leftSpace =
+    mostSources === 0 ? 0 : sideOffset + (mostSources > 2 ? lineSidePitch : 0)
+  const rightSpace =
+    mostSources < 2 ? 0 : sideOffset + (mostSources > 3 ? lineSidePitch : 0)
   const first = checkpoints.at(0)
   const hasSideOrigin = Boolean(first?.prerequisiteGroups.length)
   const originInset = hasSideOrigin ? 0 : (lineOriginWidth - nodeWidth) / 2
-  const checkpointX = graphPadding + Math.max(leftSpace, (groupWidth - nodeWidth) / 2, originInset)
+  const checkpointX =
+    graphPadding +
+    Math.max(leftSpace, (groupWidth - nodeWidth) / 2, originInset)
   const positions = new Map<number, Point>()
   const sourcePositions = new Map<number, Point>()
   let y = graphPadding
@@ -241,42 +289,68 @@ export function layoutAchievementLine(
   for (let index = steps.length - 1; index >= 0; index -= 1) {
     const { achievement, sources } = steps[index]
     positions.set(achievement.id, { x: checkpointX, y })
-    const lastSourceRow = Math.max(0, Math.ceil(sources.length / sideNodesPerRow) - 1)
-    const hasGates = hasPrerequisiteGates(achievement.prerequisiteGroups, achievementsById)
+    const lastSourceRow = Math.max(
+      0,
+      Math.ceil(sources.length / sideNodesPerRow) - 1,
+    )
+    const hasGates = hasPrerequisiteGates(
+      achievement.prerequisiteGroups,
+      achievementsById,
+    )
     const gateRoom = hasGates ? gateOffset + gateHeight / 2 : 0
-    const sourceOffset = hasGates ? lineGatedPrerequisiteOffset : linePrerequisiteOffset
+    const sourceOffset = hasGates
+      ? lineGatedPrerequisiteOffset
+      : linePrerequisiteOffset
     bottom = Math.max(bottom, y + nodeHeight + gateRoom)
 
     for (const [sourceIndex, id] of sources.entries()) {
       const side = sourceIndex % 2 ? 1 : -1
       const lane = Math.floor((sourceIndex % sideNodesPerRow) / 2)
-      const sourceY = y + sourceOffset + Math.floor(sourceIndex / sideNodesPerRow) * lineSideRowPitch
-      sourcePositions.set(id, { x: checkpointX + side * (sideOffset + lane * lineSidePitch), y: sourceY })
+      const sourceY =
+        y +
+        sourceOffset +
+        Math.floor(sourceIndex / sideNodesPerRow) * lineSideRowPitch
+      sourcePositions.set(id, {
+        x: checkpointX + side * (sideOffset + lane * lineSidePitch),
+        y: sourceY,
+      })
       bottom = Math.max(bottom, sourceY + nodeHeight)
     }
 
-    const sideSourcePitch = sources.length ? sourceOffset + 24 + lastSourceRow * lineSideRowPitch : 0
+    const sideSourcePitch = sources.length
+      ? sourceOffset + 24 + lastSourceRow * lineSideRowPitch
+      : 0
     y += Math.max(hasGates ? gatedRowPitch : simpleRowPitch, sideSourcePitch)
   }
 
-  let origin: GraphLineOrigin = { line, position: { x: graphPadding, y: graphPadding } }
+  let origin: GraphLineOrigin = {
+    line,
+    position: { x: graphPadding, y: graphPadding },
+  }
   const firstPosition = first && positions.get(first.id)
 
   if (first && firstPosition) {
     const checkpoint = { id: first.id, position: firstPosition }
-    origin = hasSideOrigin ? sideLineOrigin(line, checkpoint, nodeWidth) : belowLineOrigin(line, checkpoint)
+    origin = hasSideOrigin
+      ? sideLineOrigin(line, checkpoint, nodeWidth)
+      : belowLineOrigin(line, checkpoint)
   }
 
-  const right = checkpointX + nodeWidth + Math.max(rightSpace, (groupWidth - nodeWidth) / 2)
+  const right =
+    checkpointX + nodeWidth + Math.max(rightSpace, (groupWidth - nodeWidth) / 2)
 
   return {
     achievementsById,
-    positions: new Map([...positions].reverse().concat([...sourcePositions].reverse())),
+    positions: new Map(
+      [...positions].reverse().concat([...sourcePositions].reverse()),
+    ),
     lineOrigins: new Map([[line.id, origin]]),
     checkpointIds,
     size: {
-      width: Math.max(right, origin.position.x + lineOriginWidth) + graphPadding,
-      height: Math.max(bottom, origin.position.y + lineOriginHeight) + graphPadding,
+      width:
+        Math.max(right, origin.position.x + lineOriginWidth) + graphPadding,
+      height:
+        Math.max(bottom, origin.position.y + lineOriginHeight) + graphPadding,
     },
   }
 }
@@ -294,15 +368,22 @@ function gateWidth(label: string) {
 }
 
 function prerequisiteGroupsWidth(groups: readonly GraphPrerequisiteGroup[]) {
-  const badges = groups.reduce((width, group) => width + gateWidth(prerequisiteGroupLabel(group)), 0)
+  const badges = groups.reduce(
+    (width, group) => width + gateWidth(prerequisiteGroupLabel(group)),
+    0,
+  )
 
   return badges + Math.max(0, groups.length - 1) * gateGap
 }
 
-export function singlePrerequisiteId(groups: readonly GraphPrerequisiteGroup[]) {
+export function singlePrerequisiteId(
+  groups: readonly GraphPrerequisiteGroup[],
+) {
   const [group] = groups
 
-  return groups.length === 1 && group.achievementIds.length === 1 && Number(group.requiredCount) === 1
+  return groups.length === 1 &&
+    group.achievementIds.length === 1 &&
+    Number(group.requiredCount) === 1
     ? group.achievementIds[0]
     : undefined
 }
@@ -313,17 +394,29 @@ function hasPrerequisiteGates(
 ) {
   const singleSourceId = singlePrerequisiteId(groups)
 
-  return groups.length > 0 && (singleSourceId === undefined || !achievementsById.has(singleSourceId))
+  return (
+    groups.length > 0 &&
+    (singleSourceId === undefined || !achievementsById.has(singleSourceId))
+  )
 }
 
-export function prerequisiteGates(position: Point, groups: readonly GraphPrerequisiteGroup[]) {
+export function prerequisiteGates(
+  position: Point,
+  groups: readonly GraphPrerequisiteGroup[],
+) {
   const anchor = nodeBottomAnchor(position)
   let left = anchor.x - prerequisiteGroupsWidth(groups) / 2
 
   return groups.map((group) => {
     const label = prerequisiteGroupLabel(group)
     const width = gateWidth(label)
-    const gate = { group, label, width, x: left + width / 2, y: anchor.y + gateOffset }
+    const gate = {
+      group,
+      label,
+      width,
+      x: left + width / 2,
+      y: anchor.y + gateOffset,
+    }
     left += width + gateGap
 
     return gate

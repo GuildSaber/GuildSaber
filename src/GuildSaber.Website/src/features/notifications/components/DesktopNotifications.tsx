@@ -1,9 +1,13 @@
+import { useState } from "react"
 import type { NotificationSummary, PlayerId } from "@/client"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import NotificationButton from "@/features/notifications/components/NotificationButton"
 import NotificationInbox from "@/features/notifications/components/NotificationInbox"
 import { unreadInGuild } from "@/features/notifications/utils/display"
-import { useState } from "react"
 
 interface Props {
   playerId: PlayerId
@@ -39,7 +43,11 @@ const DesktopNotifications = ({ playerId, summary, onRefresh }: Props) => {
         collisionPadding={16}
         className="w-[26rem] overflow-hidden rounded-xl p-0"
       >
-        <NotificationInbox playerId={playerId} summary={summary} onClose={() => setOpen(false)} />
+        <NotificationInbox
+          playerId={playerId}
+          summary={summary}
+          onClose={() => setOpen(false)}
+        />
       </PopoverContent>
     </Popover>
   )

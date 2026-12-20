@@ -1,4 +1,9 @@
-import type { GetRankedMapsWithScoresAtMeResponse, PlayerId, PointLite, RankedScore } from "@/client"
+import type {
+  GetRankedMapsWithScoresAtMeResponse,
+  PlayerId,
+  PointLite,
+  RankedScore,
+} from "@/client"
 import type { GuildMapFilters } from "@/features/guilds/hooks/useGuildMapFilters"
 
 type ScoreStatus = GuildMapFilters["scoreStatus"]
@@ -12,7 +17,11 @@ const scoreStatus: Record<RankedScore["type"], Exclude<ScoreStatus, "All">> = {
 }
 
 // The API filters maps, but returns the selected play for every point on each matching map.
-export const selectGuildMapScore = (scores: RankedScore[], points: PointLite[], filter: ScoreStatus) => {
+export const selectGuildMapScore = (
+  scores: RankedScore[],
+  points: PointLite[],
+  filter: ScoreStatus,
+) => {
   for (const point of points) {
     const rankedScore = scores.find(
       (score) =>
@@ -32,7 +41,9 @@ export const requireScoreOwner = (
   playerId: PlayerId | undefined,
   refreshSession: () => void,
 ) => {
-  const mismatch = result.data?.data?.some((map) => map.rankedScores.some((score) => score.playerId !== playerId))
+  const mismatch = result.data?.data?.some((map) =>
+    map.rankedScores.some((score) => score.playerId !== playerId),
+  )
 
   if (mismatch || result.response?.status === 401) {
     refreshSession()

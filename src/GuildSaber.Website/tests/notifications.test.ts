@@ -1,27 +1,32 @@
+import { QueryClient, QueryObserver } from "@tanstack/react-query"
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { QueryClient, QueryObserver } from "@tanstack/react-query"
 import type { NotificationSummary } from "../src/client/types.gen.ts"
 import { resetStaleSession } from "../src/features/auth/utils/sessionCache.ts"
-import {
-  notificationFeedKey,
-  notificationsKey,
-  notificationSummaryKey,
-  requireInboxOwner,
-} from "../src/features/notifications/utils/queries.ts"
 import {
   notificationGuidance,
   notificationTitle,
   unreadInGuild,
   unreadLabel,
 } from "../src/features/notifications/utils/display.ts"
+import {
+  notificationFeedKey,
+  notificationsKey,
+  notificationSummaryKey,
+  requireInboxOwner,
+} from "../src/features/notifications/utils/queries.ts"
 
 const summary: NotificationSummary = {
   playerId: 7,
   unreadCount: "4",
   latestId: "9007199254740993",
   guilds: [
-    { guildId: 1, guildName: "Challenge Saber", unreadCount: 1, latestId: "9007199254740993" },
+    {
+      guildId: 1,
+      guildName: "Challenge Saber",
+      unreadCount: 1,
+      latestId: "9007199254740993",
+    },
     { guildId: 2, guildName: "Tech Clan", unreadCount: "3", latestId: "1" },
   ],
 }
@@ -36,16 +41,28 @@ test("the inbox counts all guilds, including a refusal outside the joined guild 
   assert.equal(unreadLabel(1), "1 unread notification")
   assert.equal(unreadLabel(4), "4 unread notifications")
 
-  assert.equal(notificationTitle("GuildApplicationRefused"), "Application refused")
-  assert.equal(notificationTitle("GuildApplicationAccepted"), "Application accepted")
+  assert.equal(
+    notificationTitle("GuildApplicationRefused"),
+    "Application refused",
+  )
+  assert.equal(
+    notificationTitle("GuildApplicationAccepted"),
+    "Application accepted",
+  )
 })
 
 test("moderation notifications explain when players can return to the guild", () => {
-  assert.equal(notificationTitle("GuildMemberKicked"), "Removed from this guild")
+  assert.equal(
+    notificationTitle("GuildMemberKicked"),
+    "Removed from this guild",
+  )
   assert.equal(notificationTitle("GuildMemberBanned"), "Banned from this guild")
   assert.equal(notificationTitle("GuildMemberUnbanned"), "Guild ban lifted")
 
-  assert.match(notificationGuidance("GuildMemberBanned") ?? "", /can’t join or apply while the ban is in effect/)
+  assert.match(
+    notificationGuidance("GuildMemberBanned") ?? "",
+    /can’t join or apply while the ban is in effect/,
+  )
 
   for (const kind of ["GuildMemberKicked", "GuildMemberUnbanned"] as const) {
     assert.match(notificationGuidance(kind) ?? "", /join or apply again/)
@@ -57,8 +74,14 @@ test("moderation notifications explain when players can return to the guild", ()
 test("refreshing the inbox covers every filter and the summary for the current player only", async () => {
   const client = new QueryClient()
   const all = [...notificationFeedKey(7), { unreadOnly: false, pageSize: 20 }]
-  const unread = [...notificationFeedKey(7), { guildId: 1, unreadOnly: true, pageSize: 20 }]
-  const otherPlayer = [...notificationFeedKey(8), { unreadOnly: false, pageSize: 20 }]
+  const unread = [
+    ...notificationFeedKey(7),
+    { guildId: 1, unreadOnly: true, pageSize: 20 },
+  ]
+  const otherPlayer = [
+    ...notificationFeedKey(8),
+    { unreadOnly: false, pageSize: 20 },
+  ]
 
   try {
     client.setQueryData(notificationSummaryKey(7), summary)
@@ -68,7 +91,10 @@ test("refreshing the inbox covers every filter and the summary for the current p
 
     await client.invalidateQueries({ queryKey: notificationsKey(7) })
 
-    assert.equal(client.getQueryState(notificationSummaryKey(7))?.isInvalidated, true)
+    assert.equal(
+      client.getQueryState(notificationSummaryKey(7))?.isInvalidated,
+      true,
+    )
     assert.equal(client.getQueryState(all)?.isInvalidated, true)
     assert.equal(client.getQueryState(unread)?.isInvalidated, true)
     assert.equal(client.getQueryState(otherPlayer)?.isInvalidated, false)
@@ -88,10 +114,22 @@ test("a session change in another tab cannot put a different player's inbox in t
   assert.equal(refreshes, 0)
 
   assert.throws(() => requireInboxOwner({ data: summary }, 8, refresh))
-  assert.throws(() => requireInboxOwner({ response: new Response(null, { status: 401 }) }, 7, refresh))
+  assert.throws(() =>
+    requireInboxOwner(
+      { response: new Response(null, { status: 401 }) },
+      7,
+      refresh,
+    ),
+  )
   assert.equal(refreshes, 2)
 
-  assert.throws(() => requireInboxOwner({ response: new Response(null, { status: 500 }) }, 7, refresh))
+  assert.throws(() =>
+    requireInboxOwner(
+      { response: new Response(null, { status: 500 }) },
+      7,
+      refresh,
+    ),
+  )
   assert.equal(refreshes, 2)
 })
 

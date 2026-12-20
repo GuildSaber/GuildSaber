@@ -1,9 +1,9 @@
+import type { ReactNode } from "react"
 import type { HitTracker, Score, WinTracker } from "@/client"
 import { Badge } from "@/components/Badge"
 import { statNumber } from "@/features/maps/utils/scoreStatistics"
 import { cn } from "@/lib/utils"
 import { formatTime } from "@/utils/time"
-import type { ReactNode } from "react"
 
 const RED = "text-red-600 dark:text-red-400"
 const BLUE = "text-blue-600 dark:text-blue-400"
@@ -15,14 +15,20 @@ interface Props {
   accuracy: string
 }
 
-export const MapScoreStatsBadgeStats = ({ winTracker, hitTracker, maxCombo, accuracy }: Props) => {
+export const MapScoreStatsBadgeStats = ({
+  winTracker,
+  hitTracker,
+  maxCombo,
+  accuracy,
+}: Props) => {
   const { pauseStatistics } = winTracker
   const jumpDistance = statNumber(winTracker.jumpDistance)
   const max115Streak = statNumber(hitTracker.max115Streak)
 
   const totals = {
     leftMistakes: Number(hitTracker.leftMiss) + Number(hitTracker.leftBadCuts),
-    rightMistakes: Number(hitTracker.rightMiss) + Number(hitTracker.rightBadCuts),
+    rightMistakes:
+      Number(hitTracker.rightMiss) + Number(hitTracker.rightBadCuts),
     missedNotes: Number(hitTracker.leftMiss) + Number(hitTracker.rightMiss),
     badCuts: Number(hitTracker.leftBadCuts) + Number(hitTracker.rightBadCuts),
     bombs: Number(hitTracker.leftBombs) + Number(hitTracker.rightBombs),
@@ -57,19 +63,33 @@ export const MapScoreStatsBadgeStats = ({ winTracker, hitTracker, maxCombo, accu
       <StatPill stat={{ label: "Bomb hit", value: totals.bombs }} />
       <StatPill stat={{ label: "Max combo", value: maxCombo ?? "–" }} />
 
-      {Number.isFinite(max115Streak) && <StatPill stat={{ label: "115 streak", value: max115Streak }} />}
+      {Number.isFinite(max115Streak) && (
+        <StatPill stat={{ label: "115 streak", value: max115Streak }} />
+      )}
 
-      {pauseStatistics && <StatPill stat={{ label: "Pauses", value: pauseStatistics.pauseCount }} />}
+      {pauseStatistics && (
+        <StatPill
+          stat={{ label: "Pauses", value: pauseStatistics.pauseCount }}
+        />
+      )}
 
       {pauseStatistics && Number(pauseStatistics.pauseCount) > 0 && (
         <StatPill
-          stat={{ label: "Pause time", value: formatTime(Number(pauseStatistics.totalPauseDuration), "milliseconds") }}
+          stat={{
+            label: "Pause time",
+            value: formatTime(
+              Number(pauseStatistics.totalPauseDuration),
+              "milliseconds",
+            ),
+          }}
         />
       )}
 
       <StatPill stat={{ label: "Accuracy", value: accuracy }} />
 
-      {Number.isFinite(jumpDistance) && <StatPill stat={{ label: "JD", value: jumpDistance.toFixed(2) }} />}
+      {Number.isFinite(jumpDistance) && (
+        <StatPill stat={{ label: "JD", value: jumpDistance.toFixed(2) }} />
+      )}
     </div>
   )
 }
@@ -87,8 +107,10 @@ interface StatPillData {
 
 const StatPill = ({ stat }: { stat: StatPillData }) => (
   <Badge className="gap-1.5">
-    <span className="text-muted-foreground font-medium">{stat.label}</span>
-    {stat.value !== undefined && <span className="tabular-nums">{stat.value}</span>}
+    <span className="font-medium text-muted-foreground">{stat.label}</span>
+    {stat.value !== undefined && (
+      <span className="tabular-nums">{stat.value}</span>
+    )}
 
     {stat.parts?.map((part, index) => (
       <span

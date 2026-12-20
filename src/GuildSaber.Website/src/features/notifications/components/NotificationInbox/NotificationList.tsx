@@ -1,7 +1,7 @@
-import { Button } from "@/components/ui/button"
-import type { useNotifications } from "@/features/notifications/hooks/useNotifications"
-import { BellOff, LoaderCircle } from "lucide-react"
 import type { ReactNode } from "react"
+import { BellOff, LoaderCircle } from "lucide-react"
+import type { useNotifications } from "@/features/notifications/hooks/useNotifications"
+import { Button } from "@/components/ui/button"
 
 interface Props {
   feed: ReturnType<typeof useNotifications>["feed"]
@@ -13,7 +13,10 @@ interface Props {
 const NotificationList = ({ feed, onRetry, children, unreadOnly }: Props) => (
   <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
     {feed.isPending && (
-      <p role="status" className="text-muted-foreground flex items-center justify-center gap-2 p-5 text-sm">
+      <p
+        role="status"
+        className="flex items-center justify-center gap-2 p-5 text-sm text-muted-foreground"
+      >
         <LoaderCircle aria-hidden className="size-4 animate-spin" />
         Loading notifications…
       </p>
@@ -32,7 +35,7 @@ const NotificationList = ({ feed, onRetry, children, unreadOnly }: Props) => (
     {feed.isSuccess && feed.data.length === 0 && (
       <div
         role="status"
-        className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 px-4 py-6 text-center text-sm"
+        className="flex h-full flex-col items-center justify-center gap-2 px-4 py-6 text-center text-sm text-muted-foreground"
       >
         <BellOff aria-hidden className="size-6" />
         <p>{unreadOnly ? "You’re all caught up." : "No notifications yet."}</p>

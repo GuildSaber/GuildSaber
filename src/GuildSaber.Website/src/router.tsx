@@ -1,13 +1,13 @@
+import { createRouter, stringifySearchWith } from "@tanstack/react-router"
 import ErrorBoundary from "@/components/ErrorBoundary"
 import { routeTree } from "@/routeTree.gen"
-import { createRouter, stringifySearchWith } from "@tanstack/react-router"
 
 export const router = createRouter({
   routeTree,
   scrollRestoration: true,
   defaultErrorComponent: ErrorBoundary,
   defaultPendingComponent: () => (
-    <p role="status" className="text-muted-foreground p-6 text-sm">
+    <p role="status" className="p-6 text-sm text-muted-foreground">
       Loading…
     </p>
   ),

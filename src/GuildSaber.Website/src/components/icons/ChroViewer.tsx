@@ -13,27 +13,69 @@ const ChroViewer = ({ className }: { className?: string }) => {
       fill="none"
     >
       <defs>
-        <linearGradient id={`${id}-red`} x1="106" y1="142" x2="256" y2="378" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${id}-red`}
+          x1="106"
+          y1="142"
+          x2="256"
+          y2="378"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor="#ff493d" />
           <stop offset="1" stopColor="#ff2d2d" />
         </linearGradient>
-        <linearGradient id={`${id}-orange`} x1="155" y1="139" x2="279" y2="337" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${id}-orange`}
+          x1="155"
+          y1="139"
+          x2="279"
+          y2="337"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor="#ff9b27" />
           <stop offset="1" stopColor="#ffb52d" />
         </linearGradient>
-        <linearGradient id={`${id}-yellow`} x1="179" y1="151" x2="310" y2="347" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${id}-yellow`}
+          x1="179"
+          y1="151"
+          x2="310"
+          y2="347"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor="#ffd63d" />
           <stop offset="1" stopColor="#d3df45" />
         </linearGradient>
-        <linearGradient id={`${id}-green`} x1="202" y1="164" x2="340" y2="356" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${id}-green`}
+          x1="202"
+          y1="164"
+          x2="340"
+          y2="356"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor="#55d9a5" />
           <stop offset="1" stopColor="#23c6b4" />
         </linearGradient>
-        <linearGradient id={`${id}-cyan`} x1="225" y1="176" x2="371" y2="367" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${id}-cyan`}
+          x1="225"
+          y1="176"
+          x2="371"
+          y2="367"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor="#28c8d9" />
           <stop offset="1" stopColor="#168fe9" />
         </linearGradient>
-        <linearGradient id={`${id}-blue`} x1="249" y1="188" x2="402" y2="377" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${id}-blue`}
+          x1="249"
+          y1="188"
+          x2="402"
+          y2="377"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor="#20c8bd" />
           <stop offset="1" stopColor="#3538e8" />
         </linearGradient>
@@ -68,7 +110,10 @@ const ChroViewer = ({ className }: { className?: string }) => {
         fill={`url(#${id}-blue)`}
         fillOpacity=".78"
       />
-      <path d="M155 240Q150 237 150 242V320Q150 325 154 327L256 384Q260 387 260 391V283Z" fill="#111319" />
+      <path
+        d="M155 240Q150 237 150 242V320Q150 325 154 327L256 384Q260 387 260 391V283Z"
+        fill="#111319"
+      />
       <path
         d="M116 171Q112 169 112 176V354Q112 359 116 361L260 433V391Q260 387 256 384L154 327Q150 325 150 320V242Q150 237 155 240L254 287Q260 290 260 283V246Q260 241 255 239Z"
         fill="white"

@@ -1,4 +1,17 @@
-import type { AchievementLineDefinition, AchievementLineDefinitionResponse } from "@/client"
+import { ArrowDown, ArrowUp, Flag, Route, X } from "lucide-react"
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useState,
+  type Ref,
+  type SubmitEvent,
+} from "react"
+import type {
+  AchievementLineDefinition,
+  AchievementLineDefinitionResponse,
+} from "@/client"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { Input } from "@/components/ui/input"
@@ -11,9 +24,10 @@ import {
   type Choice,
   type GraphPick,
 } from "@/features/achievement-editor/components/InspectorControls"
-import { useInspectorDraft, type InspectorDraft } from "@/features/achievement-editor/hooks/useInspectorDraft"
-import { ArrowDown, ArrowUp, Flag, Route, X } from "lucide-react"
-import { useEffect, useId, useImperativeHandle, useMemo, useState, type Ref, type SubmitEvent } from "react"
+import {
+  useInspectorDraft,
+  type InspectorDraft,
+} from "@/features/achievement-editor/hooks/useInspectorDraft"
 
 const LINE_NAME_MAX_LENGTH = 64
 
@@ -36,7 +50,9 @@ interface Props {
   onClose: () => void
   onDiscard: () => void
   initialDraft?: InspectorDraft<AchievementLineDefinition>
-  onDraftChange: (draft: InspectorDraft<AchievementLineDefinition> | null) => void
+  onDraftChange: (
+    draft: InspectorDraft<AchievementLineDefinition> | null,
+  ) => void
   onSave: (body: AchievementLineDefinition) => Promise<void>
   coverRevision?: number
   onCoverUploaded: (id: number, revision: number) => void
@@ -75,15 +91,18 @@ export const LineInspector = ({
     }),
     [line],
   )
-  const { draft, baseline, dirty, changedRemotely, setDraft } = useInspectorDraft(incoming, {
-    initialDraft,
-    picking: Boolean(pick),
-    onDraftChange,
-  })
+  const { draft, baseline, dirty, changedRemotely, setDraft } =
+    useInspectorDraft(incoming, {
+      initialDraft,
+      picking: Boolean(pick),
+      onDraftChange,
+    })
   const [error, setError] = useState<string | null>(null)
   const checkpointsHeading = useId()
   const creating = !line
-  const available = choices.filter((choice) => !draft.achievementIds.includes(choice.id))
+  const available = choices.filter(
+    (choice) => !draft.achievementIds.includes(choice.id),
+  )
   const choicesById = new Map(choices.map((choice) => [choice.id, choice]))
   const empty = draft.achievementIds.length === 0
   const firstCheckpointHint = choices.length
@@ -102,7 +121,10 @@ export const LineInspector = ({
   }
 
   const updateCheckpoints = (update: (ids: number[]) => number[]) => {
-    setDraft((previous) => ({ ...previous, achievementIds: update(previous.achievementIds) }))
+    setDraft((previous) => ({
+      ...previous,
+      achievementIds: update(previous.achievementIds),
+    }))
     setError(null)
   }
 
@@ -147,7 +169,9 @@ export const LineInspector = ({
     }
 
     if (name.length > LINE_NAME_MAX_LENGTH) {
-      setError(`The line name must be at most ${LINE_NAME_MAX_LENGTH} characters.`)
+      setError(
+        `The line name must be at most ${LINE_NAME_MAX_LENGTH} characters.`,
+      )
 
       return
     }
@@ -157,7 +181,11 @@ export const LineInspector = ({
     try {
       await onSave({ name, achievementIds: draft.achievementIds })
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "The achievement line could not be saved.")
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "The achievement line could not be saved.",
+      )
     }
   }
 
@@ -180,7 +208,14 @@ export const LineInspector = ({
         busy={busy}
         onClose={onClose}
       >
-        <Button type="button" variant="outline" size="sm" className="lg:hidden" disabled={busy} onClick={onViewLine}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="lg:hidden"
+          disabled={busy}
+          onClick={onViewLine}
+        >
           Preview
         </Button>
       </InspectorHeader>
@@ -206,15 +241,25 @@ export const LineInspector = ({
           >
             <h3 id={checkpointsHeading} className="text-sm font-semibold">
               Checkpoints{" "}
-              <span className="text-muted-foreground ml-1 text-xs font-normal tabular-nums">
+              <span className="ml-1 text-xs font-normal text-muted-foreground tabular-nums">
                 {draft.achievementIds.length}
               </span>
             </h3>
-            {empty && <p className="text-muted-foreground text-xs">{firstCheckpointHint}</p>}
-            {draft.achievementIds.length > 1 && (
-              <p className="text-muted-foreground text-xs">Reorder with the arrows or edit a position.</p>
+            {empty && (
+              <p className="text-xs text-muted-foreground">
+                {firstCheckpointHint}
+              </p>
             )}
-            <ol hidden={empty} className="min-w-0 space-y-1.5" aria-label="Ordered checkpoints">
+            {draft.achievementIds.length > 1 && (
+              <p className="text-xs text-muted-foreground">
+                Reorder with the arrows or edit a position.
+              </p>
+            )}
+            <ol
+              hidden={empty}
+              className="min-w-0 space-y-1.5"
+              aria-label="Ordered checkpoints"
+            >
               {draft.achievementIds.map((id, index) => {
                 const choice = choicesById.get(id)
                 const name = choice?.name ?? `Achievement #${id}`
@@ -233,12 +278,14 @@ export const LineInspector = ({
                       aria-label={`Position of ${name}`}
                       title={`Move to position 1–${draft.achievementIds.length}`}
                       defaultValue={index + 1}
-                      className="text-muted-foreground hover:bg-accent h-7 w-8 shrink-0 px-0 text-center font-mono max-lg:size-10 lg:text-xs @max-[15rem]:w-9"
+                      className="h-7 w-8 shrink-0 px-0 text-center font-mono text-muted-foreground hover:bg-accent max-lg:size-10 lg:text-xs @max-[15rem]:w-9"
                       onFocus={(event) => event.currentTarget.select()}
                       onBlur={({ currentTarget }) => {
                         const position = Number(currentTarget.value)
                         const next =
-                          Number.isInteger(position) && position >= 1 && position <= draft.achievementIds.length
+                          Number.isInteger(position) &&
+                          position >= 1 &&
+                          position <= draft.achievementIds.length
                             ? position
                             : index + 1
                         currentTarget.value = String(next)
@@ -265,12 +312,17 @@ export const LineInspector = ({
                       type="button"
                       variant="ghost"
                       onClick={() => onSelectAchievement(id)}
-                      className="hover:text-primary h-auto min-w-0 flex-1 justify-start px-1 py-1 text-left text-xs font-normal whitespace-normal"
+                      className="h-auto min-w-0 flex-1 justify-start px-1 py-1 text-left text-xs font-normal whitespace-normal hover:text-primary"
                       title={name}
                     >
-                      <span className="line-clamp-2 min-w-0 wrap-anywhere">{name}</span>
+                      <span className="line-clamp-2 min-w-0 wrap-anywhere">
+                        {name}
+                      </span>
                     </Button>
-                    <ButtonGroup className="shrink-0" aria-label={`Reorder ${name}`}>
+                    <ButtonGroup
+                      className="shrink-0"
+                      aria-label={`Reorder ${name}`}
+                    >
                       <Button
                         type="button"
                         size="icon-sm"
@@ -278,7 +330,9 @@ export const LineInspector = ({
                         className="size-10 lg:size-7 @max-[15rem]:w-9"
                         aria-label={`Move ${name} up`}
                         disabled={index === 0}
-                        onClick={() => moveCheckpoint(id, (position) => position - 1)}
+                        onClick={() =>
+                          moveCheckpoint(id, (position) => position - 1)
+                        }
                       >
                         <ArrowUp className="size-3.5" />
                       </Button>
@@ -289,7 +343,9 @@ export const LineInspector = ({
                         className="size-10 lg:size-7 @max-[15rem]:w-9"
                         aria-label={`Move ${name} down`}
                         disabled={index === draft.achievementIds.length - 1}
-                        onClick={() => moveCheckpoint(id, (position) => position + 1)}
+                        onClick={() =>
+                          moveCheckpoint(id, (position) => position + 1)
+                        }
                       >
                         <ArrowDown className="size-3.5" />
                       </Button>
@@ -298,11 +354,13 @@ export const LineInspector = ({
                       type="button"
                       size="icon-sm"
                       variant="ghost"
-                      className="text-muted-foreground hover:text-destructive size-10 lg:size-7 @max-[15rem]:w-9"
+                      className="size-10 text-muted-foreground hover:text-destructive lg:size-7 @max-[15rem]:w-9"
                       aria-label={`Remove ${name}`}
                       onClick={() => {
                         onPick(null)
-                        updateCheckpoints((ids) => ids.filter((candidate) => candidate !== id))
+                        updateCheckpoints((ids) =>
+                          ids.filter((candidate) => candidate !== id),
+                        )
                       }}
                     >
                       <X className="size-3.5" />
@@ -324,13 +382,16 @@ export const LineInspector = ({
                   onPick({
                     kind: "checkpoint",
                     ids: draft.achievementIds,
-                    onChange: (achievementIds) => updateCheckpoints(() => achievementIds),
+                    onChange: (achievementIds) =>
+                      updateCheckpoints(() => achievementIds),
                   })
                 }
               />
             )}
             {!available.length && !empty && (
-              <p className="text-muted-foreground text-xs">All achievements are on this line.</p>
+              <p className="text-xs text-muted-foreground">
+                All achievements are on this line.
+              </p>
             )}
           </section>
           {onToggleMain && (
@@ -340,12 +401,20 @@ export const LineInspector = ({
                 variant="outline"
                 size="sm"
                 className="w-full"
-                onClick={() => void run(onToggleMain, "The main line could not be changed.")}
+                onClick={() =>
+                  void run(onToggleMain, "The main line could not be changed.")
+                }
               >
-                <Flag className={isMain ? "text-primary fill-current" : "text-muted-foreground"} />
+                <Flag
+                  className={
+                    isMain
+                      ? "fill-current text-primary"
+                      : "text-muted-foreground"
+                  }
+                />
                 {isMain ? "Unset main line" : "Set as main line"}
               </Button>
-              <p className="text-muted-foreground text-xs leading-relaxed">
+              <p className="text-xs leading-relaxed text-muted-foreground">
                 Changes the headline on player cards immediately.
               </p>
             </section>
@@ -372,7 +441,12 @@ export const LineInspector = ({
         creating={creating}
         dirty={dirty}
         busy={busy}
-        onDelete={onDelete ? () => void run(onDelete, "The achievement line could not be deleted.") : undefined}
+        onDelete={
+          onDelete
+            ? () =>
+                void run(onDelete, "The achievement line could not be deleted.")
+            : undefined
+        }
         onDiscard={onDiscard}
       />
     </form>

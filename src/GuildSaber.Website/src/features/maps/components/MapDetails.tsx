@@ -1,3 +1,5 @@
+import { Navigate, useMatch, useRouter } from "@tanstack/react-router"
+import { SearchX } from "lucide-react"
 import ErrorState from "@/components/ErrorState"
 import { Separator } from "@/components/ui/separator"
 import { defaultContextId, mapLink } from "@/features/guilds/utils/navigation"
@@ -6,14 +8,15 @@ import MapHeader from "@/features/maps/components/MapHeader"
 import MapLeaderboard from "@/features/maps/components/MapLeaderboard"
 import { MapContextProvider } from "@/features/maps/contexts/mapContext"
 import { useRankedMap } from "@/features/maps/hooks/useRankedMap"
-import { Navigate, useMatch, useRouter } from "@tanstack/react-router"
-import { SearchX } from "lucide-react"
 
 const MapDetails = () => {
   // During a navigation the global location already points to the next page.
   const { pathname, mapId } = useMatch({
     strict: false,
-    select: (match) => ({ pathname: match.pathname, mapId: match.params.mapId }),
+    select: (match) => ({
+      pathname: match.pathname,
+      mapId: match.params.mapId,
+    }),
   })
   const router = useRouter()
   const { map, guild, isLoading, isGuildError } = useRankedMap(mapId)

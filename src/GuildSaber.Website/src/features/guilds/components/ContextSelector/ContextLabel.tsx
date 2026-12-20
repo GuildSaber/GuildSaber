@@ -9,7 +9,12 @@ interface Props {
 }
 
 const ContextLabel = ({ context, className }: Props) => (
-  <span className={cn("inline-flex min-w-0 items-center gap-1.5 text-orange-700 dark:text-[#FFA666]", className)}>
+  <span
+    className={cn(
+      "inline-flex min-w-0 items-center gap-1.5 text-orange-700 dark:text-[#FFA666]",
+      className,
+    )}
+  >
     <ContextIcon context={context} className="size-4 shrink-0" />
     <span className="truncate">{contextName(context)}</span>
   </span>

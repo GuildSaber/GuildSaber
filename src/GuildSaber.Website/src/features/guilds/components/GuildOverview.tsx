@@ -1,9 +1,9 @@
+import { SearchX } from "lucide-react"
 import ErrorState from "@/components/ErrorState"
 import { Separator } from "@/components/ui/separator"
 import GuildHeader from "@/features/guilds/components/GuildHeader"
 import GuildMaps from "@/features/guilds/components/GuildMaps"
 import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
-import { SearchX } from "lucide-react"
 
 const GuildOverview = () => {
   const { guild, isLoading } = useGuildRoute()
@@ -25,7 +25,7 @@ const GuildOverview = () => {
       <Separator className="my-6 h-0.5!" />
 
       {guild?.contexts.length === 0 ? (
-        <p className="text-muted-foreground text-sm" role="status">
+        <p className="text-sm text-muted-foreground" role="status">
           No ranking contexts yet.
         </p>
       ) : (

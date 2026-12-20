@@ -1,9 +1,9 @@
+import { Clock } from "lucide-react"
 import { Badge } from "@/components/Badge"
 import Bpm from "@/components/icons/Bpm"
 import Njs from "@/components/icons/Njs"
 import Nps from "@/components/icons/Nps"
 import { cn } from "@/lib/utils"
-import { Clock } from "lucide-react"
 
 export interface MapStatsData {
   bpm: number | string
@@ -26,7 +26,8 @@ export const MapStats = ({ stats, className }: MapStatsProps) => (
       <Njs className="size-3 md:size-4" /> {stats.njs} NJS
     </Badge>
     <Badge>
-      <Nps className="size-3 md:size-4" /> {parseFloat(stats.nps as string).toFixed(2)} NPS
+      <Nps className="size-3 md:size-4" />{" "}
+      {parseFloat(stats.nps as string).toFixed(2)} NPS
     </Badge>
     <Badge>
       <Clock className="size-3 md:size-4" /> {stats.duration}

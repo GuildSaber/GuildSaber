@@ -1,6 +1,6 @@
+import { useLayoutEffect, useState } from "react"
 import type { AchievementLineDefinition, Item } from "@/client"
 import type { AchievementDraft } from "@/features/achievement-editor/utils/achievementDraft"
-import { useLayoutEffect, useState } from "react"
 
 export type AchievementSection = "details" | "prerequisites"
 
@@ -10,8 +10,17 @@ export interface InspectorDraft<T> {
 }
 
 export type EditorDraft =
-  | { kind: "achievement"; id?: number; section: AchievementSection; state: InspectorDraft<AchievementDraft> }
-  | { kind: "line"; id?: number; state: InspectorDraft<AchievementLineDefinition> }
+  | {
+      kind: "achievement"
+      id?: number
+      section: AchievementSection
+      state: InspectorDraft<AchievementDraft>
+    }
+  | {
+      kind: "line"
+      id?: number
+      state: InspectorDraft<AchievementLineDefinition>
+    }
   | { kind: "profile"; state: InspectorDraft<Item[]> }
 
 export function useInspectorDraft<T>(
@@ -27,9 +36,12 @@ export function useInspectorDraft<T>(
   },
 ) {
   const [lastIncoming, setLastIncoming] = useState(incoming)
-  const [state, setState] = useState(() => initialDraft ?? { baseline: incoming, value: incoming })
+  const [state, setState] = useState(
+    () => initialDraft ?? { baseline: incoming, value: incoming },
+  )
   const dirty = JSON.stringify(state.value) !== JSON.stringify(state.baseline)
-  const changedRemotely = dirty && JSON.stringify(incoming) !== JSON.stringify(state.baseline)
+  const changedRemotely =
+    dirty && JSON.stringify(incoming) !== JSON.stringify(state.baseline)
 
   if (!picking && !dirty && incoming !== lastIncoming) {
     setLastIncoming(incoming)
@@ -44,5 +56,11 @@ export function useInspectorDraft<T>(
     setState((previous) => ({ ...previous, value: update(previous.value) }))
   }
 
-  return { draft: state.value, baseline: state.baseline, dirty, changedRemotely, setDraft }
+  return {
+    draft: state.value,
+    baseline: state.baseline,
+    dirty,
+    changedRemotely,
+    setDraft,
+  }
 }

@@ -1,5 +1,12 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { DoorOpen, LoaderCircle } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
 import type { DepartGuild, Guild } from "@/client"
-import { departGuildAtMeMutation, getPlayerExtendedAtMeQueryKey } from "@/client/@tanstack/react-query.gen"
+import {
+  departGuildAtMeMutation,
+  getPlayerExtendedAtMeQueryKey,
+} from "@/client/@tanstack/react-query.gen"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -11,10 +18,6 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { DoorOpen, LoaderCircle } from "lucide-react"
-import { useState } from "react"
-import { toast } from "sonner"
 
 interface Props {
   guild: Guild
@@ -29,14 +32,25 @@ const GuildDeparture = ({ guild, body, destructive }: Props) => {
   const guildName = guild.info.name
   const withdraw = body.type === "Withdraw"
   const action = withdraw ? "Withdraw" : "Leave"
-  const label = withdraw ? `Withdraw application to ${guildName}` : `Leave ${guildName}`
-  const title = withdraw ? `Withdraw your application to ${guildName}?` : `Leave ${guildName}?`
+  const label = withdraw
+    ? `Withdraw application to ${guildName}`
+    : `Leave ${guildName}`
+  const title = withdraw
+    ? `Withdraw your application to ${guildName}?`
+    : `Leave ${guildName}?`
 
   const { mutate, isPending } = useMutation({
     // Let the generated client read the error body before Ky consumes it.
-    ...departGuildAtMeMutation({ retry: 0, kyOptions: { throwHttpErrors: false } }),
+    ...departGuildAtMeMutation({
+      retry: 0,
+      kyOptions: { throwHttpErrors: false },
+    }),
     onSuccess: () => {
-      toast.success(withdraw ? `Application to ${guildName} withdrawn` : `You left ${guildName}`)
+      toast.success(
+        withdraw
+          ? `Application to ${guildName} withdrawn`
+          : `You left ${guildName}`,
+      )
     },
     onError: (error) => {
       const status = Number(error?.status)
@@ -47,12 +61,17 @@ const GuildDeparture = ({ guild, body, destructive }: Props) => {
         return
       }
 
-      toast.error(error?.detail || "Could not confirm the change. Check your membership before trying again.")
+      toast.error(
+        error?.detail ||
+          "Could not confirm the change. Check your membership before trying again.",
+      )
     },
     onSettled: () => {
       setOpen(false)
 
-      return queryClient.invalidateQueries({ queryKey: getPlayerExtendedAtMeQueryKey() })
+      return queryClient.invalidateQueries({
+        queryKey: getPlayerExtendedAtMeQueryKey(),
+      })
     },
   })
 
@@ -74,8 +93,8 @@ const GuildDeparture = ({ guild, body, destructive }: Props) => {
           size={destructive ? "default" : "sm"}
           className={
             destructive
-              ? "hover:bg-destructive/10 focus-visible:ring-destructive/40 dark:hover:bg-destructive/15 min-w-20 gap-1.5 text-red-700 hover:text-red-700 max-lg:h-11 dark:text-red-400 dark:hover:text-red-400"
-              : "text-muted-foreground hover:text-destructive min-w-11 px-2 max-lg:h-11 @max-[20rem]:px-1 @max-[20rem]:text-xs"
+              ? "min-w-20 gap-1.5 text-red-700 hover:bg-destructive/10 hover:text-red-700 focus-visible:ring-destructive/40 max-lg:h-11 dark:text-red-400 dark:hover:bg-destructive/15 dark:hover:text-red-400"
+              : "min-w-11 px-2 text-muted-foreground hover:text-destructive max-lg:h-11 @max-[20rem]:px-1 @max-[20rem]:text-xs"
           }
           disabled={isPending}
           aria-label={label}
@@ -85,7 +104,10 @@ const GuildDeparture = ({ guild, body, destructive }: Props) => {
         </Button>
       </AlertDialogTrigger>
 
-      <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" onEscapeKeyDown={handleEscape}>
+      <AlertDialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        onEscapeKeyDown={handleEscape}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">{title}</AlertDialogTitle>
           <AlertDialogDescription>
@@ -93,9 +115,10 @@ const GuildDeparture = ({ guild, body, destructive }: Props) => {
               "This deletes your pending application and introduction. You can apply again."
             ) : (
               <>
-                You’ll lose your team roles, rankings, points, achievement progress and card choices in every context of
-                this guild. Your scores and score decisions stay on record. To return, you’ll need to join or apply
-                again.
+                You’ll lose your team roles, rankings, points, achievement
+                progress and card choices in every context of this guild. Your
+                scores and score decisions stay on record. To return, you’ll
+                need to join or apply again.
               </>
             )}
           </AlertDialogDescription>

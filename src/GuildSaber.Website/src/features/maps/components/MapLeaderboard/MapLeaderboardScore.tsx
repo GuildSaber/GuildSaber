@@ -1,12 +1,24 @@
+import { Info, Pause, X } from "lucide-react"
 import type { RankedScore } from "@/client"
 import { Badge } from "@/components/Badge"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { getModifierByLong } from "@/features/maps/utils/modifiers"
-import { awardedPoints, formatPoints, formatScore } from "@/features/maps/utils/score"
+import {
+  awardedPoints,
+  formatPoints,
+  formatScore,
+} from "@/features/maps/utils/score"
 import { cn } from "@/lib/utils"
 import { formatTime } from "@/utils/time"
-import { Info, Pause, X } from "lucide-react"
 
 interface Props {
   accuracy: string
@@ -24,7 +36,10 @@ const invalidReasons: Record<string, string> = {
   Unspecified: "No reason provided",
 }
 
-const ScoreResult = ({ rankedScore, pointName }: Pick<Props, "rankedScore" | "pointName">) => {
+const ScoreResult = ({
+  rankedScore,
+  pointName,
+}: Pick<Props, "rankedScore" | "pointName">) => {
   const points = awardedPoints(rankedScore)
 
   if (points !== undefined) {
@@ -36,11 +51,13 @@ const ScoreResult = ({ rankedScore, pointName }: Pick<Props, "rankedScore" | "po
   }
 
   if (rankedScore.type === "Invalid") {
-    const reasons = rankedScore.invalidReason.split(",").map((reason) => reason.trim())
+    const reasons = rankedScore.invalidReason
+      .split(",")
+      .map((reason) => reason.trim())
 
     return (
       <Popover>
-        <PopoverTrigger className="text-destructive hover:bg-muted flex items-center justify-center gap-1 rounded border text-xs">
+        <PopoverTrigger className="flex items-center justify-center gap-1 rounded border text-xs text-destructive hover:bg-muted">
           Invalid <Info aria-hidden className="size-3.5" />
         </PopoverTrigger>
         <PopoverContent className="w-fit max-w-64 text-sm">
@@ -54,11 +71,26 @@ const ScoreResult = ({ rankedScore, pointName }: Pick<Props, "rankedScore" | "po
     )
   }
 
-  return <Badge className="text-muted-foreground justify-center text-xs">{rankedScore.type}</Badge>
+  return (
+    <Badge className="justify-center text-xs text-muted-foreground">
+      {rankedScore.type}
+    </Badge>
+  )
 }
 
-export const MapLeaderboardScore = ({ accuracy, rankedScore, pointName }: Props) => {
-  const { baseScore, modifiers, isFullCombo, missedNotes, badCuts, pauseStatistics } = rankedScore.score
+export const MapLeaderboardScore = ({
+  accuracy,
+  rankedScore,
+  pointName,
+}: Props) => {
+  const {
+    baseScore,
+    modifiers,
+    isFullCombo,
+    missedNotes,
+    badCuts,
+    pauseStatistics,
+  } = rankedScore.score
 
   const missCount = Number(missedNotes) + Number(badCuts)
 
@@ -76,7 +108,7 @@ export const MapLeaderboardScore = ({ accuracy, rankedScore, pointName }: Props)
         {formatScore(rankedScore.effectiveScore)}
 
         {modifiers && modifiers.toLowerCase() !== "none" && (
-          <span className="text-muted-foreground text-xs">
+          <span className="text-xs text-muted-foreground">
             {modifiers
               .split(",")
               .map((modifier) => getModifierByLong(modifier.trim()))
@@ -84,7 +116,9 @@ export const MapLeaderboardScore = ({ accuracy, rankedScore, pointName }: Props)
           </span>
         )}
         {Number(rankedScore.effectiveScore) !== Number(baseScore) && (
-          <span className="text-muted-foreground basis-full text-center text-xs">Base {formatScore(baseScore)}</span>
+          <span className="basis-full text-center text-xs text-muted-foreground">
+            Base {formatScore(baseScore)}
+          </span>
         )}
       </Badge>
 
@@ -93,11 +127,16 @@ export const MapLeaderboardScore = ({ accuracy, rankedScore, pointName }: Props)
           <Tooltip>
             <TooltipTrigger asChild>
               <Badge className="flex-1 justify-center border-red-800 bg-red-800/10 text-red-900 tabular-nums sm:hidden dark:border-red-400 dark:bg-red-400/20 dark:text-red-400">
-                {formatTime(Number(pauseStatistics?.totalPauseDuration), "milliseconds")}
+                {formatTime(
+                  Number(pauseStatistics?.totalPauseDuration),
+                  "milliseconds",
+                )}
                 <Pause className="ml-1 size-3" />
               </Badge>
             </TooltipTrigger>
-            <TooltipContent>{pauseStatistics?.pauseCount} pauses</TooltipContent>
+            <TooltipContent>
+              {pauseStatistics?.pauseCount} pauses
+            </TooltipContent>
           </Tooltip>
         )}
 

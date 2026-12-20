@@ -1,6 +1,15 @@
-import type { CloseSidebarPortal, SidebarPortalMeta } from "@/components/SideBar/SidebarPortal"
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useImperativeHandle, useRef, useState, type RefObject } from "react"
+import type {
+  CloseSidebarPortal,
+  SidebarPortalMeta,
+} from "@/components/SideBar/SidebarPortal"
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 
 const preventAutoFocus = (event: Event) => event.preventDefault()
 
@@ -59,8 +68,10 @@ const SidebarPortalSheet = ({ meta, setContainer, closeRef }: Props) => {
       <SheetTrigger asChild>
         <button
           type="button"
-          aria-label={typeof meta.title === "string" ? `Open ${meta.title}` : "Open panel"}
-          className="bg-background/80 focus-visible:outline-ring fixed top-1/2 right-0 z-40 flex min-h-16 min-w-11 -translate-y-1/2 items-center justify-center rounded-l-lg border border-r-0 p-2 pr-3 shadow-lg focus-visible:outline-2 focus-visible:-outline-offset-2 lg:hidden"
+          aria-label={
+            typeof meta.title === "string" ? `Open ${meta.title}` : "Open panel"
+          }
+          className="fixed top-1/2 right-0 z-40 flex min-h-16 min-w-11 -translate-y-1/2 items-center justify-center rounded-l-lg border border-r-0 bg-background/80 p-2 pr-3 shadow-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:hidden"
         >
           <meta.icon aria-hidden="true" className="size-5" />
         </button>
@@ -85,7 +96,10 @@ const SidebarPortalSheet = ({ meta, setContainer, closeRef }: Props) => {
           <SheetTitle>{meta.title ?? "Panel"}</SheetTitle>
         </SheetHeader>
 
-        <div ref={setContainer} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4" />
+        <div
+          ref={setContainer}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4"
+        />
       </SheetContent>
     </Sheet>
   )

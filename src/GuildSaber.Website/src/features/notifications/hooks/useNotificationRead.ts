@@ -1,3 +1,5 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 import {
   markNotificationsRead,
   setNotificationRead,
@@ -6,10 +8,10 @@ import {
   type PlayerNotification,
 } from "@/client"
 import { notificationsKey } from "@/features/notifications/utils/queries"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { toast } from "sonner"
 
-type ReadChange = Pick<PlayerNotification, "id" | "read"> | MarkNotificationsRead
+type ReadChange =
+  | Pick<PlayerNotification, "id" | "read">
+  | MarkNotificationsRead
 
 const updateReadStatus = async (change: ReadChange) => {
   if ("id" in change) {
@@ -32,7 +34,8 @@ export const useNotificationRead = (playerId: PlayerId) => {
 
   return useMutation({
     mutationFn: updateReadStatus,
-    onSuccess: () => client.invalidateQueries({ queryKey: notificationsKey(playerId) }),
+    onSuccess: () =>
+      client.invalidateQueries({ queryKey: notificationsKey(playerId) }),
     onError: () => toast.error("Could not update notifications. Try again."),
   })
 }

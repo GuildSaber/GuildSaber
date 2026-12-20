@@ -1,8 +1,8 @@
+import { ArrowLeft, GitBranch, Medal, Route, Plus } from "lucide-react"
+import type { AchievementView } from "@/features/achievement-editor/graph/achievementViews"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
-import type { AchievementView } from "@/features/achievement-editor/graph/achievementViews"
 import { cn } from "@/lib/utils"
-import { ArrowLeft, GitBranch, Medal, Route, Plus } from "lucide-react"
 
 interface Props {
   view: AchievementView
@@ -29,11 +29,23 @@ export function EditorHeader({
 }: Props) {
   const modes = [
     { id: "lines", label: "Lines", icon: Route, count: lineCount },
-    { id: "standalone", label: "Standalone", icon: Medal, count: standaloneCount },
-    { id: "prerequisites", label: "Prerequisites", icon: GitBranch, count: undefined },
+    {
+      id: "standalone",
+      label: "Standalone",
+      icon: Medal,
+      count: standaloneCount,
+    },
+    {
+      id: "prerequisites",
+      label: "Prerequisites",
+      icon: GitBranch,
+      count: undefined,
+    },
   ] as const
 
-  const empty = (view === "lines" && !lineCount) || (view === "standalone" && !standaloneCount)
+  const empty =
+    (view === "lines" && !lineCount) ||
+    (view === "standalone" && !standaloneCount)
   const createLabel = view === "lines" ? "New line" : "New achievement"
 
   return (
@@ -43,17 +55,23 @@ export function EditorHeader({
         hideOnMobile && "max-lg:hidden",
       )}
     >
-      <h1 className="text-xl font-semibold tracking-tight max-lg:sr-only xl:text-2xl">Achievement editor</h1>
+      <h1 className="text-xl font-semibold tracking-tight max-lg:sr-only xl:text-2xl">
+        Achievement editor
+      </h1>
       {!picking && (
         <div className="flex items-center gap-2 max-lg:w-full">
           {onReturnToLine && (
-            <Button variant="outline" className="h-10 lg:hidden" onClick={onReturnToLine}>
+            <Button
+              variant="outline"
+              className="h-10 lg:hidden"
+              onClick={onReturnToLine}
+            >
               <ArrowLeft /> Back to line editor
             </Button>
           )}
           <ButtonGroup
             className={cn(
-              "bg-muted min-w-0 items-center rounded-lg border p-1 max-lg:flex-1",
+              "min-w-0 items-center rounded-lg border bg-muted p-1 max-lg:flex-1",
               onReturnToLine && "max-lg:hidden",
             )}
             aria-label="Achievement view"
@@ -76,7 +94,9 @@ export function EditorHeader({
                 <Icon className="max-sm:hidden lg:max-xl:hidden" />
                 {label}
                 {count !== undefined && (
-                  <span className="text-[11px] tabular-nums max-[380px]:hidden lg:max-xl:hidden">{count}</span>
+                  <span className="text-[11px] tabular-nums max-[380px]:hidden lg:max-xl:hidden">
+                    {count}
+                  </span>
                 )}
               </Button>
             ))}
@@ -87,7 +107,10 @@ export function EditorHeader({
               size="sm"
               aria-label={createLabel}
               title={createLabel}
-              className={cn("max-lg:size-11", onReturnToLine && "max-lg:hidden")}
+              className={cn(
+                "max-lg:size-11",
+                onReturnToLine && "max-lg:hidden",
+              )}
               disabled={busy}
               onClick={onCreate}
             >

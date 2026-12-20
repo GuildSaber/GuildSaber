@@ -3,7 +3,11 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react"
 // Leave room for the emblem, connector, and a short two-line label.
 const checkpointWidth = 116
 
-export function useCheckpointNavigation(total: number, selected: number, addedId?: number) {
+export function useCheckpointNavigation(
+  total: number,
+  selected: number,
+  addedId?: number,
+) {
   const track = useRef<HTMLOListElement>(null)
   const [range, setRange] = useState({ first: 0, last: 0 })
 
@@ -16,8 +20,13 @@ export function useCheckpointNavigation(total: number, selected: number, addedId
     }
 
     const first = Math.max(0, Math.round(row.scrollLeft / width))
-    const last = Math.min(row.childElementCount, Math.round((row.scrollLeft + row.clientWidth) / width))
-    setRange((old) => (old.first === first && old.last === last ? old : { first, last }))
+    const last = Math.min(
+      row.childElementCount,
+      Math.round((row.scrollLeft + row.clientWidth) / width),
+    )
+    setRange((old) =>
+      old.first === first && old.last === last ? old : { first, last },
+    )
   }
 
   useLayoutEffect(() => {
@@ -40,7 +49,13 @@ export function useCheckpointNavigation(total: number, selected: number, addedId
       if (current) {
         const left = current.offsetLeft
         const right = left + current.offsetWidth
-        row.scrollTo({ left: Math.min(left, Math.max(right - row.clientWidth, row.scrollLeft)), behavior: "instant" })
+        row.scrollTo({
+          left: Math.min(
+            left,
+            Math.max(right - row.clientWidth, row.scrollLeft),
+          ),
+          behavior: "instant",
+        })
       }
 
       measure()
@@ -64,7 +79,11 @@ export function useCheckpointNavigation(total: number, selected: number, addedId
     if (addedId !== undefined) {
       track.current
         ?.querySelector(`[data-achievement-id="${addedId}"]`)
-        ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" })
+        ?.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+          behavior: "instant",
+        })
     }
   }, [addedId])
 
@@ -72,7 +91,8 @@ export function useCheckpointNavigation(total: number, selected: number, addedId
 
   function show(index: number, focus = false) {
     const item = track.current?.children.item(index)
-    const distant = index < range.first - pageSize || index >= range.last + pageSize
+    const distant =
+      index < range.first - pageSize || index >= range.last + pageSize
     item?.scrollIntoView({
       block: "nearest",
       inline: focus ? "nearest" : "start",
@@ -85,9 +105,19 @@ export function useCheckpointNavigation(total: number, selected: number, addedId
   }
 
   function navigate(event: KeyboardEvent, index: number) {
-    const steps: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: total - 1 }
+    const steps: Record<string, number> = {
+      ArrowRight: index + 1,
+      ArrowLeft: index - 1,
+      Home: 0,
+      End: total - 1,
+    }
 
-    if (!Object.hasOwn(steps, event.key) || event.altKey || event.ctrlKey || event.metaKey) {
+    if (
+      !Object.hasOwn(steps, event.key) ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    ) {
       return
     }
 
@@ -95,7 +125,8 @@ export function useCheckpointNavigation(total: number, selected: number, addedId
     show(Math.min(total - 1, Math.max(0, steps[event.key])), true)
   }
 
-  const tabStop = selected >= range.first && selected < range.last ? selected : range.first
+  const tabStop =
+    selected >= range.first && selected < range.last ? selected : range.first
 
   return { track, range, pageSize, measure, show, navigate, tabStop }
 }

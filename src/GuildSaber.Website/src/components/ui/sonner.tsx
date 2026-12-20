@@ -1,9 +1,18 @@
-import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon } from "lucide-react"
+import {
+  CircleCheckIcon,
+  InfoIcon,
+  Loader2Icon,
+  OctagonXIcon,
+  TriangleAlertIcon,
+} from "lucide-react"
 import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { useMediaQuery } from "usehooks-ts"
 
-const mobileOffset = { bottom: "var(--mobile-toast-bottom, calc(5.25rem + env(safe-area-inset-bottom)))" }
+const mobileOffset = {
+  bottom:
+    "var(--mobile-toast-bottom, calc(5.25rem + env(safe-area-inset-bottom)))",
+}
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()

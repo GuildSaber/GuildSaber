@@ -13,10 +13,14 @@ const GuildsSelectorMobile = ({ members, onSelect }: Props) => {
   return (
     <nav
       aria-label="Your guilds"
-      className="bg-background dark:bg-input/30 flex h-16 items-center gap-2 overflow-x-auto rounded-lg border px-2 shadow-xs"
+      className="flex h-16 items-center gap-2 overflow-x-auto rounded-lg border bg-background px-2 shadow-xs dark:bg-input/30"
     >
       {shortcuts.map((shortcut) => (
-        <GuildShortcut key={shortcut.guildId} shortcut={shortcut} onSelect={onSelect} />
+        <GuildShortcut
+          key={shortcut.guildId}
+          shortcut={shortcut}
+          onSelect={onSelect}
+        />
       ))}
     </nav>
   )

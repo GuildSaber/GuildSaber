@@ -1,4 +1,15 @@
 import {
+  CircleAlert,
+  Crosshair,
+  LoaderCircle,
+  Plus,
+  Save,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react"
+import { useId, useState, type ComponentProps, type ReactNode } from "react"
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -12,10 +23,12 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
-import { CircleAlert, Crosshair, LoaderCircle, Plus, Save, Search, Trash2, X } from "lucide-react"
-import { useId, useState, type ComponentProps, type ReactNode } from "react"
 
 interface InspectorHeaderProps {
   title: string
@@ -27,18 +40,36 @@ interface InspectorHeaderProps {
   children?: ReactNode
 }
 
-export function InspectorHeader({ title, icon, id, dirty, busy, onClose, children }: InspectorHeaderProps) {
+export function InspectorHeader({
+  title,
+  icon,
+  id,
+  dirty,
+  busy,
+  onClose,
+  children,
+}: InspectorHeaderProps) {
   return (
     <header className="flex items-center gap-2 border-b py-2 pr-2 pl-4">
-      <span className="text-primary shrink-0" aria-hidden>
+      <span className="shrink-0 text-primary" aria-hidden>
         {icon}
       </span>
-      <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={title}>
+      <h2
+        className="min-w-0 flex-1 truncate text-sm font-semibold"
+        title={title}
+      >
         {title}
       </h2>
-      {id !== undefined && <span className="text-muted-foreground text-xs tabular-nums">#{id}</span>}
+      {id !== undefined && (
+        <span className="text-xs text-muted-foreground tabular-nums">
+          #{id}
+        </span>
+      )}
       {dirty && (
-        <span className="size-2 shrink-0 rounded-full bg-amber-500" title="Unsaved changes">
+        <span
+          className="size-2 shrink-0 rounded-full bg-amber-500"
+          title="Unsaved changes"
+        >
           <span className="sr-only">Unsaved changes</span>
         </span>
       )}
@@ -64,7 +95,11 @@ interface InspectorFieldProps {
   children: (control: { id: string; "aria-describedby"?: string }) => ReactNode
 }
 
-export const InspectorField = ({ label, hint, children }: InspectorFieldProps) => {
+export const InspectorField = ({
+  label,
+  hint,
+  children,
+}: InspectorFieldProps) => {
   const id = useId()
   const hintId = hint ? `${id}-hint` : undefined
 
@@ -75,7 +110,10 @@ export const InspectorField = ({ label, hint, children }: InspectorFieldProps) =
       </Label>
       {children({ id, "aria-describedby": hintId })}
       {hint && (
-        <p id={hintId} className="text-muted-foreground text-xs leading-relaxed">
+        <p
+          id={hintId}
+          className="text-xs leading-relaxed text-muted-foreground"
+        >
           {hint}
         </p>
       )}
@@ -83,11 +121,14 @@ export const InspectorField = ({ label, hint, children }: InspectorFieldProps) =
   )
 }
 
-export const InspectorSelect = ({ className, ...props }: ComponentProps<"select">) => (
+export const InspectorSelect = ({
+  className,
+  ...props
+}: ComponentProps<"select">) => (
   <select
     {...props}
     className={cn(
-      "border-input bg-background focus-visible:ring-ring/50 h-9 w-full min-w-0 rounded-md border px-2.5 text-sm outline-none focus-visible:ring-[3px] disabled:opacity-60",
+      "h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
       className,
     )}
   />
@@ -100,7 +141,10 @@ export interface Choice {
   detail?: string
 }
 
-export type GraphPick = ({ kind: "prerequisite"; groupKey: string } | { kind: "checkpoint" }) & {
+export type GraphPick = (
+  | { kind: "prerequisite"; groupKey: string }
+  | { kind: "checkpoint" }
+) & {
   ids: number[]
   onChange: (ids: number[]) => void
 }
@@ -112,7 +156,10 @@ interface ChoicePickerProps {
   onChoose: (id: number) => void
 }
 
-export function AchievementPicker({ onPickFromGraph, ...props }: ChoicePickerProps & { onPickFromGraph: () => void }) {
+export function AchievementPicker({
+  onPickFromGraph,
+  ...props
+}: ChoicePickerProps & { onPickFromGraph: () => void }) {
   return (
     <div className="flex flex-wrap gap-1">
       {props.choices.length > 0 && (
@@ -135,13 +182,20 @@ export function AchievementPicker({ onPickFromGraph, ...props }: ChoicePickerPro
   )
 }
 
-export const ChoicePicker = ({ label, searchLabel, choices, onChoose }: ChoicePickerProps) => {
+export const ChoicePicker = ({
+  label,
+  searchLabel,
+  choices,
+  onChoose,
+}: ChoicePickerProps) => {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
   const filter = search.trim().toLowerCase()
   const idFilter = filter.replace(/^#/, "")
   const results = choices.filter(
-    (choice) => choice.name.toLowerCase().includes(filter) || String(choice.id) === idFilter,
+    (choice) =>
+      choice.name.toLowerCase().includes(filter) ||
+      String(choice.id) === idFilter,
   )
 
   return (
@@ -174,7 +228,7 @@ export const ChoicePicker = ({ label, searchLabel, choices, onChoose }: ChoicePi
         aria-label={searchLabel}
       >
         <div className="relative">
-          <Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-2.5 size-4" />
+          <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
           <Input
             aria-label={searchLabel}
             placeholder={searchLabel}
@@ -189,7 +243,10 @@ export const ChoicePicker = ({ label, searchLabel, choices, onChoose }: ChoicePi
           aria-label="Search results"
         >
           {results.length === 0 && (
-            <p role="status" className="text-muted-foreground px-2 py-3 text-xs">
+            <p
+              role="status"
+              className="px-2 py-3 text-xs text-muted-foreground"
+            >
               No matches.
             </p>
           )}
@@ -206,11 +263,16 @@ export const ChoicePicker = ({ label, searchLabel, choices, onChoose }: ChoicePi
               }}
             >
               {choice.color && (
-                <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: choice.color }} />
+                <span
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: choice.color }}
+                />
               )}
               <span className="min-w-0 flex-1 truncate">{choice.name}</span>
               {choice.detail && (
-                <span className="text-muted-foreground max-w-[50%] shrink-0 truncate text-xs">{choice.detail}</span>
+                <span className="max-w-[50%] shrink-0 truncate text-xs text-muted-foreground">
+                  {choice.detail}
+                </span>
               )}
             </Button>
           ))}
@@ -241,7 +303,7 @@ export const InspectorActions = ({
   onDelete?: () => void
   onDiscard: () => void
 }) => (
-  <div className="bg-card border-t max-lg:sticky max-lg:bottom-(--editor-actions-bottom) max-lg:z-10">
+  <div className="border-t bg-card max-lg:sticky max-lg:bottom-(--editor-actions-bottom) max-lg:z-10">
     {(error || (warning && !busy)) && (
       <div className="grid max-h-36 gap-2 overflow-y-auto px-3 pt-2 text-xs leading-relaxed">
         {warning && !busy && (
@@ -250,8 +312,14 @@ export const InspectorActions = ({
           </p>
         )}
         {error && (
-          <p role="alert" className="border-destructive/30 bg-destructive/8 flex gap-2 rounded-md border px-3 py-2">
-            <CircleAlert className="text-destructive mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <p
+            role="alert"
+            className="flex gap-2 rounded-md border border-destructive/30 bg-destructive/8 px-3 py-2"
+          >
+            <CircleAlert
+              className="mt-0.5 size-4 shrink-0 text-destructive"
+              aria-hidden="true"
+            />
             <span className="wrap-anywhere">{error}</span>
           </p>
         )}
@@ -277,12 +345,16 @@ export const InspectorActions = ({
             <AlertDialogHeader>
               <AlertDialogTitle>Delete {deleteName}?</AlertDialogTitle>
               <AlertDialogDescription>
-                This permanently deletes {deleteName}. Any blockers will be shown in the inspector.
+                This permanently deletes {deleteName}. Any blockers will be
+                shown in the inspector.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction className={buttonVariants({ variant: "destructive" })} onClick={onDelete}>
+              <AlertDialogAction
+                className={buttonVariants({ variant: "destructive" })}
+                onClick={onDelete}
+              >
                 Delete
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -291,11 +363,21 @@ export const InspectorActions = ({
       )}
       <div className="ml-auto flex items-center gap-1">
         {dirty && (
-          <Button type="button" size="sm" variant="ghost" onClick={onDiscard} disabled={busy}>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={onDiscard}
+            disabled={busy}
+          >
             Discard
           </Button>
         )}
-        <Button type="submit" size="sm" disabled={busy || saveDisabled || (!dirty && !creating)}>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={busy || saveDisabled || (!dirty && !creating)}
+        >
           {busy && <LoaderCircle className="size-4 animate-spin" />}
           {!busy && (creating ? <Plus /> : <Save />)}
           {creating ? (
@@ -325,8 +407,16 @@ export const SelectedChoices = ({
     const name = choice?.name ?? `#${id}`
 
     return (
-      <span key={id} className="bg-card inline-flex max-w-full items-center gap-1.5 rounded-md border pl-2 text-xs">
-        {choice?.color && <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: choice.color }} />}
+      <span
+        key={id}
+        className="inline-flex max-w-full items-center gap-1.5 rounded-md border bg-card pl-2 text-xs"
+      >
+        {choice?.color && (
+          <span
+            className="size-1.5 shrink-0 rounded-full"
+            style={{ backgroundColor: choice.color }}
+          />
+        )}
         <span className="truncate" title={name}>
           {name}
         </span>

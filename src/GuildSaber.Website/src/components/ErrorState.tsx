@@ -1,7 +1,7 @@
-import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 import { useNavigate } from "@tanstack/react-router"
 import { Home, RefreshCw, ServerCrash, type LucideIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
 const variants = {
   error: { container: "bg-destructive/10", icon: "text-destructive" },
@@ -14,7 +14,13 @@ interface Action {
   label: string
   icon?: LucideIcon
   onClick: () => void
-  variant?: "default" | "outline" | "destructive" | "secondary" | "ghost" | "link"
+  variant?:
+    | "default"
+    | "outline"
+    | "destructive"
+    | "secondary"
+    | "ghost"
+    | "link"
 }
 
 interface Props {
@@ -57,20 +63,34 @@ const ErrorState = ({
   const displayActions = actions ?? (showDefaultActions ? defaultActions : [])
 
   return (
-    <div className={cn("flex flex-1 flex-col items-center justify-center gap-6 p-8", className)}>
-      <div className={cn("flex size-24 items-center justify-center rounded-full", styles.container)}>
+    <div
+      className={cn(
+        "flex flex-1 flex-col items-center justify-center gap-6 p-8",
+        className,
+      )}
+    >
+      <div
+        className={cn(
+          "flex size-24 items-center justify-center rounded-full",
+          styles.container,
+        )}
+      >
         <Icon className={cn("size-12", styles.icon)} />
       </div>
 
       <div className="text-center">
-        <h1 className="text-foreground mb-2 text-2xl font-bold">{title}</h1>
-        <p className="text-muted-foreground max-w-sm">{description}</p>
+        <h1 className="mb-2 text-2xl font-bold text-foreground">{title}</h1>
+        <p className="max-w-sm text-muted-foreground">{description}</p>
       </div>
 
       {displayActions.length > 0 && (
         <div className="flex gap-3">
           {displayActions.map((action) => (
-            <Button key={action.label} variant={action.variant ?? "default"} onClick={action.onClick}>
+            <Button
+              key={action.label}
+              variant={action.variant ?? "default"}
+              onClick={action.onClick}
+            >
               {action.icon && <action.icon className="size-4" />}
               {action.label}
             </Button>

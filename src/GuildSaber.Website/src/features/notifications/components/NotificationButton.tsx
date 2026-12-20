@@ -1,7 +1,7 @@
+import type { ComponentProps } from "react"
+import { Bell } from "lucide-react"
 import SidebarButton from "@/components/SideBar/SidebarButton"
 import { UnreadBadge } from "@/features/notifications/components/UnreadBadge"
-import { Bell } from "lucide-react"
-import type { ComponentProps } from "react"
 
 interface Props extends ComponentProps<"button"> {
   count: number

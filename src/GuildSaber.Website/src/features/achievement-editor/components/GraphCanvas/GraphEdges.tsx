@@ -1,3 +1,4 @@
+import { Fragment, memo, useId } from "react"
 import {
   gateHeight,
   lineOriginHeight,
@@ -15,8 +16,10 @@ import {
   type Point,
   type Size,
 } from "@/features/achievement-editor/graph/graphLayout"
-import { prerequisitePath, type RoutingObstacle } from "@/features/achievement-editor/graph/graphRouting"
-import { Fragment, memo, useId } from "react"
+import {
+  prerequisitePath,
+  type RoutingObstacle,
+} from "@/features/achievement-editor/graph/graphRouting"
 
 interface GraphEdgesProps {
   achievements: readonly GraphAchievement[]
@@ -47,18 +50,27 @@ export const GraphEdges = memo(function AchievementGraphEdges({
     const target = positions.get(achievement.id)
     const groups = achievement.prerequisiteGroups
 
-    if (!target || !groups.length || (prerequisiteTargetIds && !prerequisiteTargetIds.has(achievement.id))) {
+    if (
+      !target ||
+      !groups.length ||
+      (prerequisiteTargetIds && !prerequisiteTargetIds.has(achievement.id))
+    ) {
       return []
     }
 
     const singleSourceId = singlePrerequisiteId(groups)
-    const singleSource = singleSourceId === undefined ? undefined : positions.get(singleSourceId)
+    const singleSource =
+      singleSourceId === undefined ? undefined : positions.get(singleSourceId)
     const gates = singleSource ? [] : prerequisiteGates(target, groups)
 
     return [{ achievement, target, singleSource, singleSourceId, gates }]
   })
   const obstacles: RoutingObstacle[] = [
-    ...Array.from(positions.values(), (position) => ({ ...position, width: nodeWidth, height: nodeHeight })),
+    ...Array.from(positions.values(), (position) => ({
+      ...position,
+      width: nodeWidth,
+      height: nodeHeight,
+    })),
     ...Array.from(lineOrigins.values(), ({ position }) => ({
       ...position,
       width: lineOriginWidth,
@@ -67,7 +79,12 @@ export const GraphEdges = memo(function AchievementGraphEdges({
   ]
   for (const { target, gates } of targets) {
     for (const gate of gates) {
-      obstacles.push({ x: gate.x - gate.width / 2, y: gate.y - gateHeight / 2, width: gate.width, height: gateHeight })
+      obstacles.push({
+        x: gate.x - gate.width / 2,
+        y: gate.y - gateHeight / 2,
+        width: gate.width,
+        height: gateHeight,
+      })
     }
 
     if (gates.length > 1) {
@@ -112,7 +129,10 @@ export const GraphEdges = memo(function AchievementGraphEdges({
             refY="4"
             orient="auto"
           >
-            <path className="achievement-graph-line-arrow" d="M 0 0 L 8 4 L 0 8 Z" />
+            <path
+              className="achievement-graph-line-arrow"
+              d="M 0 0 L 8 4 L 0 8 Z"
+            />
           </marker>
         </defs>
 
@@ -127,21 +147,23 @@ export const GraphEdges = memo(function AchievementGraphEdges({
             arrow={prerequisiteArrow}
           />
         ))}
-        {Array.from(lineOrigins.values(), ({ line: originLine, firstCheckpointId, path }) =>
-          path ? (
-            <path
-              key={originLine.id}
-              className="achievement-graph-line-origin-edge"
-              data-selected={line?.id === originLine.id}
-              data-adjacent={selectedAchievementId === firstCheckpointId}
-              d={path}
-              fill="none"
-              stroke="var(--graph-line)"
-              strokeWidth={3}
-              strokeLinejoin="round"
-              markerEnd={`url(#${lineOriginArrow})`}
-            />
-          ) : null,
+        {Array.from(
+          lineOrigins.values(),
+          ({ line: originLine, firstCheckpointId, path }) =>
+            path ? (
+              <path
+                key={originLine.id}
+                className="achievement-graph-line-origin-edge"
+                data-selected={line?.id === originLine.id}
+                data-adjacent={selectedAchievementId === firstCheckpointId}
+                d={path}
+                fill="none"
+                stroke="var(--graph-line)"
+                strokeWidth={3}
+                strokeLinejoin="round"
+                markerEnd={`url(#${lineOriginArrow})`}
+              />
+            ) : null,
         )}
       </svg>
       {targets.map(({ achievement, target, gates }) => {
@@ -152,7 +174,8 @@ export const GraphEdges = memo(function AchievementGraphEdges({
         const anchor = nodeBottomAnchor(target)
         const isAdjacent = (group: GraphPrerequisiteGroup) =>
           selectedAchievementId === achievement.id ||
-          (selectedAchievementId !== null && group.achievementIds.includes(selectedAchievementId))
+          (selectedAchievementId !== null &&
+            group.achievementIds.includes(selectedAchievementId))
 
         return (
           <Fragment key={achievement.id}>
@@ -161,7 +184,11 @@ export const GraphEdges = memo(function AchievementGraphEdges({
                 aria-hidden="true"
                 className="achievement-graph-gate achievement-graph-conjunction"
                 data-adjacent={achievement.prerequisiteGroups.some(isAdjacent)}
-                style={{ left: anchor.x, top: anchor.y + conjunctionOffset, width: conjunctionWidth }}
+                style={{
+                  left: anchor.x,
+                  top: anchor.y + conjunctionOffset,
+                  width: conjunctionWidth,
+                }}
               >
                 AND
               </span>
@@ -217,12 +244,17 @@ function PrerequisiteEdges({
   const join = { x: anchor.x, y: joinY + halfJunction }
   const adjacent =
     selectedAchievementId === achievement.id ||
-    (selectedAchievementId !== null && groups.some((group) => group.achievementIds.includes(selectedAchievementId)))
+    (selectedAchievementId !== null &&
+      groups.some((group) =>
+        group.achievementIds.includes(selectedAchievementId),
+      ))
 
   function sourceRoute(id: number, bendFraction = 0.5) {
     return {
       targetX: anchor.x,
-      fromLineSide: Boolean(prerequisiteTargetIds && !prerequisiteTargetIds.has(id)),
+      fromLineSide: Boolean(
+        prerequisiteTargetIds && !prerequisiteTargetIds.has(id),
+      ),
       bendFraction,
       obstacles,
     }
@@ -232,7 +264,11 @@ function PrerequisiteEdges({
     return (
       <g className="achievement-graph-prerequisites" data-adjacent={adjacent}>
         <path
-          d={prerequisitePath(nodeTopAnchor(singleSource), end, sourceRoute(singleSourceId))}
+          d={prerequisitePath(
+            nodeTopAnchor(singleSource),
+            end,
+            sourceRoute(singleSourceId),
+          )}
           markerEnd={`url(#${arrow})`}
         />
       </g>
@@ -241,7 +277,10 @@ function PrerequisiteEdges({
 
   return (
     <g className="achievement-graph-prerequisites" data-adjacent={adjacent}>
-      <path d={`M ${join.x} ${joinY - halfJunction} V ${end.y}`} markerEnd={`url(#${arrow})`} />
+      <path
+        d={`M ${join.x} ${joinY - halfJunction} V ${end.y}`}
+        markerEnd={`url(#${arrow})`}
+      />
       {gates.map(({ group, x, y }, index) => {
         const gateStart = { x, y: y + gateHeight / 2 }
         const gateEnd = { x, y: y - gateHeight / 2 }
@@ -258,7 +297,14 @@ function PrerequisiteEdges({
               }
 
               return (
-                <path key={id} d={prerequisitePath(nodeTopAnchor(start), gateStart, sourceRoute(id, bendFraction))} />
+                <path
+                  key={id}
+                  d={prerequisitePath(
+                    nodeTopAnchor(start),
+                    gateStart,
+                    sourceRoute(id, bendFraction),
+                  )}
+                />
               )
             })}
             <path d={prerequisitePath(gateEnd, join)} />

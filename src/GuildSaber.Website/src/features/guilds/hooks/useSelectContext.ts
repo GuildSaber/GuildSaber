@@ -1,7 +1,7 @@
+import { useNavigate } from "@tanstack/react-router"
 import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
 import { contextSearch, guildLink } from "@/features/guilds/utils/navigation"
-import { useNavigate } from "@tanstack/react-router"
 
 export const useSelectContext = () => {
   const { guildId, contextId, defaultId } = useGuildRoute()
@@ -14,6 +14,9 @@ export const useSelectContext = () => {
     }
 
     setLastContext(guildId, id)
-    void navigate({ ...guildLink(guildId, id, defaultId), search: contextSearch })
+    void navigate({
+      ...guildLink(guildId, id, defaultId),
+      search: contextSearch,
+    })
   }
 }

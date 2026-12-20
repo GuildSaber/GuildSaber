@@ -35,7 +35,11 @@ export const getCdnUrl = (path: string): string => {
   const { protocol, hostname } = window.location
 
   // Developpement
-  if (import.meta.env.DEV || hostname === "localhost" || hostname.startsWith("dev.")) {
+  if (
+    import.meta.env.DEV ||
+    hostname === "localhost" ||
+    hostname.startsWith("dev.")
+  ) {
     return `https://cdn-dev.guildsaber.com/${path}`
   }
 

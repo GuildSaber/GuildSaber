@@ -1,7 +1,7 @@
+import type { ReactNode } from "react"
+import { EyeOff, Star } from "lucide-react"
 import type { AchievementSummary, Category } from "@/client"
 import { Badge } from "@/components/Badge"
-import { EyeOff, Star } from "lucide-react"
-import type { ReactNode } from "react"
 
 const FILTER_LABELS = {
   AllMaps: undefined,
@@ -29,18 +29,28 @@ export const describeRequirement = ({ requirement }: AchievementSummary) => {
   return {
     passCount: Number(requirement.requiredPassCount),
     perPassXp: requirement.perPassXp,
-    stars: requirement.type === "RankedMapList" ? undefined : starRange(requirement.minStar, requirement.maxStar),
+    stars:
+      requirement.type === "RankedMapList"
+        ? undefined
+        : starRange(requirement.minStar, requirement.maxStar),
     filterLabel: filter ? FILTER_LABELS[filter.type] : undefined,
     categoryIds: filter && "categoryIds" in filter ? filter.categoryIds : [],
   }
 }
 
 const categoryName = (categories?: Category[]) => (categoryId: number) =>
-  categories?.find((category) => category.id === categoryId)?.info?.name ?? `#${categoryId}`
+  categories?.find((category) => category.id === categoryId)?.info?.name ??
+  `#${categoryId}`
 
-const DetailRow = ({ label, children }: { label: string; children: ReactNode }) => (
+const DetailRow = ({
+  label,
+  children,
+}: {
+  label: string
+  children: ReactNode
+}) => (
   <div className="flex gap-3">
-    <dt className="text-muted-foreground w-20 shrink-0">{label}</dt>
+    <dt className="w-20 shrink-0 text-muted-foreground">{label}</dt>
     <dd className="min-w-0 flex-1">{children}</dd>
   </div>
 )
@@ -52,29 +62,40 @@ interface MapAchievementsDetailsProps {
   categories?: Category[]
 }
 
-export const MapAchievementsDetails = ({ id, achievement, passCount, categories }: MapAchievementsDetailsProps) => {
+export const MapAchievementsDetails = ({
+  id,
+  achievement,
+  passCount,
+  categories,
+}: MapAchievementsDetailsProps) => {
   const details = describeRequirement(achievement)
   const getCategoryName = categoryName(categories)
 
   const rewards = [
-    details?.perPassXp && `+${details.perPassXp.toLocaleString("en")} XP per pass`,
-    achievement.completionReward && `+${achievement.completionReward.amount.toLocaleString("en")} XP on completion`,
+    details?.perPassXp &&
+      `+${details.perPassXp.toLocaleString("en")} XP per pass`,
+    achievement.completionReward &&
+      `+${achievement.completionReward.amount.toLocaleString("en")} XP on completion`,
   ].filter((reward) => typeof reward === "string")
 
   return (
     <div id={id} className="space-y-2 px-2.5 pb-2.5 text-xs">
       {achievement.hideUntilEarned && (
         <p className="flex items-center gap-1.5 text-amber-400">
-          <EyeOff aria-hidden className="size-3.5 shrink-0" /> Hidden achievement, revealed because you earned it.
+          <EyeOff aria-hidden className="size-3.5 shrink-0" /> Hidden
+          achievement, revealed because you earned it.
         </p>
       )}
 
-      <p className="text-muted-foreground pt-1 text-[10px] font-semibold tracking-wider uppercase">Requirements</p>
+      <p className="pt-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+        Requirements
+      </p>
       <dl className="space-y-1.5">
         {details && details.passCount > 0 && (
           <DetailRow label="Passes">
             <span className="tabular-nums">
-              {passCount !== undefined && `${Math.min(passCount, details.passCount).toLocaleString("en")} / `}
+              {passCount !== undefined &&
+                `${Math.min(passCount, details.passCount).toLocaleString("en")} / `}
               {details.passCount.toLocaleString("en")}
             </span>
           </DetailRow>
@@ -99,7 +120,10 @@ export const MapAchievementsDetails = ({ id, achievement, passCount, categories 
             {details.categoryIds.length > 0 && (
               <div className="mt-1 flex flex-wrap gap-1">
                 {details.categoryIds.map((categoryId) => (
-                  <Badge key={categoryId} className="text-xs md:px-1.5 md:py-0.5">
+                  <Badge
+                    key={categoryId}
+                    className="text-xs md:px-1.5 md:py-0.5"
+                  >
                     {getCategoryName(categoryId)}
                   </Badge>
                 ))}

@@ -1,4 +1,10 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react"
 
 type Theme = "dark" | "light" | "system"
 
@@ -16,7 +22,11 @@ interface ThemeProviderProps {
   storageKey?: string
 }
 
-export function ThemeProvider({ children, defaultTheme = "system", storageKey = "theme" }: ThemeProviderProps) {
+export function ThemeProvider({
+  children,
+  defaultTheme = "system",
+  storageKey = "theme",
+}: ThemeProviderProps) {
   const [theme, setThemeState] = useState<Theme>(() => {
     const stored = localStorage.getItem(storageKey)
 
@@ -39,7 +49,9 @@ export function ThemeProvider({ children, defaultTheme = "system", storageKey = 
 
       const resolved = (() => {
         if (theme === "system") {
-          const systemTheme = window.matchMedia("(prefers-color-scheme: dark)").matches
+          const systemTheme = window.matchMedia(
+            "(prefers-color-scheme: dark)",
+          ).matches
 
           return systemTheme ? "dark" : "light"
         }
@@ -59,7 +71,11 @@ export function ThemeProvider({ children, defaultTheme = "system", storageKey = 
     return () => mediaQuery.removeEventListener("change", updateTheme)
   }, [theme])
 
-  return <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme }}>{children}</ThemeContext.Provider>
+  return (
+    <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme }}>
+      {children}
+    </ThemeContext.Provider>
+  )
 }
 
 export function useTheme() {

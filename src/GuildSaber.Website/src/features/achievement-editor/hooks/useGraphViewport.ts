@@ -1,3 +1,13 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type RefObject,
+} from "react"
 import type {
   GraphAchievementLine,
   GraphLayout,
@@ -18,16 +28,6 @@ import {
   type ViewportNode,
 } from "@/features/achievement-editor/graph/graphViewport"
 import { useGraphTouch } from "@/features/achievement-editor/hooks/useGraphTouch"
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-  type RefObject,
-} from "react"
 
 interface ScopedView {
   scope: GraphAchievementLine["id"] | null
@@ -68,7 +68,10 @@ export function useGraphViewport({
   const [panning, setPanning] = useState(false)
   const [view, setScopedView] = useState<ScopedView | null>(null)
   const { width, height } = graph.size
-  const fitted = useMemo(() => fitViewport(viewportSize, { width, height }), [viewportSize, width, height])
+  const fitted = useMemo(
+    () => fitViewport(viewportSize, { width, height }),
+    [viewportSize, width, height],
+  )
   const {
     x: initialX,
     y: initialY,
@@ -79,24 +82,36 @@ export function useGraphViewport({
   )
   const resolveTransform = useCallback(
     (current: ScopedView | null) =>
-      current?.scope === scope ? (current.transform ?? fitted) : { x: initialX, y: initialY, scale: initialScale },
+      current?.scope === scope
+        ? (current.transform ?? fitted)
+        : { x: initialX, y: initialY, scale: initialScale },
     [scope, fitted, initialX, initialY, initialScale],
   )
   const transform = resolveTransform(view)
   const minZoom = Math.min(0.25, fitted.scale)
   const setView = (next: Transform) => setScopedView({ scope, transform: next })
-  const { touchPanning, startTouch, moveTouch, guardTouchClick } = useGraphTouch({
-    viewport,
-    scope,
-    transform,
-    minZoom,
-    maxZoom,
-    setView,
-  })
-  const { x: selectedX, y: selectedY, width: selectedWidth, height: selectedHeight } = selectedPosition ?? {}
+  const { touchPanning, startTouch, moveTouch, guardTouchClick } =
+    useGraphTouch({
+      viewport,
+      scope,
+      transform,
+      minZoom,
+      maxZoom,
+      setView,
+    })
+  const {
+    x: selectedX,
+    y: selectedY,
+    width: selectedWidth,
+    height: selectedHeight,
+  } = selectedPosition ?? {}
 
   useEffect(() => {
-    if (selectedX === undefined || selectedY === undefined || viewportSize.width <= 1) {
+    if (
+      selectedX === undefined ||
+      selectedY === undefined ||
+      viewportSize.width <= 1
+    ) {
       return
     }
 
@@ -113,13 +128,28 @@ export function useGraphViewport({
         }
 
         if (scope !== null && typeof selectedId === "string") {
-          return { scope, transform: { x: initialX, y: initialY, scale: initialScale } }
+          return {
+            scope,
+            transform: { x: initialX, y: initialY, scale: initialScale },
+          }
         }
 
         const currentView = resolveTransform(current)
-        const position = { x: selectedX, y: selectedY, width: selectedWidth, height: selectedHeight }
+        const position = {
+          x: selectedX,
+          y: selectedY,
+          width: selectedWidth,
+          height: selectedHeight,
+        }
 
-        return { scope, transform: centerNode(viewportSize, position, Math.max(currentView.scale, readableZoom)) }
+        return {
+          scope,
+          transform: centerNode(
+            viewportSize,
+            position,
+            Math.max(currentView.scale, readableZoom),
+          ),
+        }
       })
     })
 
@@ -148,7 +178,10 @@ export function useGraphViewport({
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
       const bounds = element.getBoundingClientRect()
-      const origin = { x: event.clientX - bounds.left, y: event.clientY - bounds.top }
+      const origin = {
+        x: event.clientX - bounds.left,
+        y: event.clientY - bounds.top,
+      }
       const unit = [1, 16, viewportSize.height][event.deltaMode] ?? 1
       const normalizedDelta = event.deltaY * unit
 
@@ -158,12 +191,19 @@ export function useGraphViewport({
         if (!event.ctrlKey && !event.metaKey) {
           return {
             scope,
-            transform: { ...initial, x: initial.x - event.deltaX * unit, y: initial.y - normalizedDelta },
+            transform: {
+              ...initial,
+              x: initial.x - event.deltaX * unit,
+              y: initial.y - normalizedDelta,
+            },
           }
         }
 
         const factor = Math.exp(-normalizedDelta * 0.004)
-        const scale = Math.max(minZoom, Math.min(maxZoom, initial.scale * factor))
+        const scale = Math.max(
+          minZoom,
+          Math.min(maxZoom, initial.scale * factor),
+        )
 
         return { scope, transform: scaleAt(initial, scale, origin) }
       })
@@ -174,21 +214,46 @@ export function useGraphViewport({
     return () => element.removeEventListener("wheel", onWheel)
   }, [viewport, scope, resolveTransform, minZoom, viewportSize.height])
 
-  const fit = () => setScopedView({ scope, transform: null, selectionAtFit: selectedId, viewportAtFit: viewportSize })
+  const fit = () =>
+    setScopedView({
+      scope,
+      transform: null,
+      selectionAtFit: selectedId,
+      viewportAtFit: viewportSize,
+    })
   const centerSelection = selectedPosition
-    ? () => setView(centerNode(viewportSize, selectedPosition, Math.max(transform.scale, 1)))
+    ? () =>
+        setView(
+          centerNode(
+            viewportSize,
+            selectedPosition,
+            Math.max(transform.scale, 1),
+          ),
+        )
     : undefined
 
   const reveal = useCallback(
     (position: ViewportNode) => {
-      setScopedView((current) => ({ scope, transform: revealNode(viewportSize, position, resolveTransform(current)) }))
+      setScopedView((current) => ({
+        scope,
+        transform: revealNode(
+          viewportSize,
+          position,
+          resolveTransform(current),
+        ),
+      }))
     },
     [scope, resolveTransform, viewportSize],
   )
 
   function zoomTo(target: number) {
     const scale = Math.max(minZoom, Math.min(maxZoom, target))
-    setView(scaleAt(transform, scale, { x: viewportSize.width / 2, y: viewportSize.height / 2 }))
+    setView(
+      scaleAt(transform, scale, {
+        x: viewportSize.width / 2,
+        y: viewportSize.height / 2,
+      }),
+    )
   }
 
   function startPan(event: PointerEvent<HTMLDivElement>) {
@@ -196,7 +261,11 @@ export function useGraphViewport({
       return
     }
 
-    if (event.button !== 0 || event.target !== event.currentTarget || !event.isPrimary) {
+    if (
+      event.button !== 0 ||
+      event.target !== event.currentTarget ||
+      !event.isPrimary
+    ) {
       return
     }
 
@@ -237,7 +306,12 @@ export function useGraphViewport({
   }
 
   function onViewportKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.currentTarget !== event.target || event.ctrlKey || event.metaKey || event.altKey) {
+    if (
+      event.currentTarget !== event.target ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey
+    ) {
       return
     }
 
@@ -245,7 +319,11 @@ export function useGraphViewport({
 
     if (direction) {
       event.preventDefault()
-      setView({ x: transform.x - direction.x * 60, y: transform.y - direction.y * 60, scale: transform.scale })
+      setView({
+        x: transform.x - direction.x * 60,
+        y: transform.y - direction.y * 60,
+        scale: transform.scale,
+      })
     } else if (event.key === "+" || event.key === "=") {
       event.preventDefault()
       zoomTo(transform.scale * zoomFactor)

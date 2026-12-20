@@ -1,12 +1,22 @@
-import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog"
-import type { Score } from "@/client"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import ReplayViewerIcon from "@/features/maps/components/ReplayViewerIcon"
-import ReplayViewerPicker from "@/features/maps/components/ReplayViewerPicker"
-import { REPLAY_VIEWERS, useReplayStore, type ReplayViewer } from "@/features/maps/stores/replayStore"
-import { LEADERBOARD } from "@/features/maps/utils/constants"
 import { useRef } from "react"
 import { useEventListener } from "usehooks-ts"
+import type { Score } from "@/client"
+import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import ReplayViewerIcon from "@/features/maps/components/ReplayViewerIcon"
+import ReplayViewerPicker from "@/features/maps/components/ReplayViewerPicker"
+import {
+  REPLAY_VIEWERS,
+  useReplayStore,
+  type ReplayViewer,
+} from "@/features/maps/stores/replayStore"
+import { LEADERBOARD } from "@/features/maps/utils/constants"
 
 const getReplayUrl = (score: Score, viewer: ReplayViewer) => {
   if (score.type === LEADERBOARD.BeatLeader && score.beatLeaderScoreId) {
@@ -29,7 +39,8 @@ const DialogReplay = () => {
   useEventListener(
     "pointerdown",
     (event) => {
-      const isOutside = ref.current && !ref.current.contains(event.target as Node)
+      const isOutside =
+        ref.current && !ref.current.contains(event.target as Node)
       const isSelectOpen = document.querySelector("[data-slot=select-content]")
 
       if (isOutside && !isSelectOpen) {
@@ -43,7 +54,10 @@ const DialogReplay = () => {
   if (!viewer) {
     return (
       <AlertDialog open={open}>
-        <AlertDialogContent ref={ref} className="overflow-hidden p-0 sm:max-w-2xl">
+        <AlertDialogContent
+          ref={ref}
+          className="overflow-hidden p-0 sm:max-w-2xl"
+        >
           <ReplayViewerPicker />
         </AlertDialogContent>
       </AlertDialog>
@@ -56,15 +70,27 @@ const DialogReplay = () => {
     <AlertDialog open={open}>
       <AlertDialogContent ref={ref} className="aspect-video min-w-2/3 p-0">
         {replayUrl ? (
-          <iframe allow="fullscreen" width="100%" height="100%" src={replayUrl} className="rounded-lg" />
+          <iframe
+            allow="fullscreen"
+            width="100%"
+            height="100%"
+            src={replayUrl}
+            className="rounded-lg"
+          />
         ) : (
-          <p className="text-muted-foreground flex h-full items-center justify-center text-sm">
+          <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
             No replay available for this score.
           </p>
         )}
 
-        <Select value={viewer} onValueChange={(value) => setViewer(value as ReplayViewer)}>
-          <SelectTrigger size="sm" className="bg-background! absolute top-full left-0 mt-2">
+        <Select
+          value={viewer}
+          onValueChange={(value) => setViewer(value as ReplayViewer)}
+        >
+          <SelectTrigger
+            size="sm"
+            className="absolute top-full left-0 mt-2 bg-background!"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

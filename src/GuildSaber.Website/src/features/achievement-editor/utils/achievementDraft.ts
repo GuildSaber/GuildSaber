@@ -1,4 +1,9 @@
-import type { AchievementEdit, CategoryFilter, Requirement, SaveAchievement } from "@/client"
+import type {
+  AchievementEdit,
+  CategoryFilter,
+  Requirement,
+  SaveAchievement,
+} from "@/client"
 
 const maxPassCount = 0xffff_ffff
 const maxDiscordRoleId = (1n << 64n) - 1n
@@ -39,23 +44,38 @@ export function hasPassRequirement(type: Requirement["type"]) {
   return type === "RankedMapList" || type === "DiffStar" || type === "AccStar"
 }
 
-export function changeRequirement(draft: AchievementDraft, requirement: RequirementDraft) {
-  const keepExclusion = requirement.type === draft.requirement.type || hasPassRequirement(requirement.type)
+export function changeRequirement(
+  draft: AchievementDraft,
+  requirement: RequirementDraft,
+) {
+  const keepExclusion =
+    requirement.type === draft.requirement.type ||
+    hasPassRequirement(requirement.type)
 
-  return { requirement, excludeFromRankedMaps: keepExclusion && draft.excludeFromRankedMaps }
+  return {
+    requirement,
+    excludeFromRankedMaps: keepExclusion && draft.excludeFromRankedMaps,
+  }
 }
 
-export const opaqueColor = (hex: string) => Number.parseInt(`ff${hex.slice(1)}`, 16) - 0x1_0000_0000
+export const opaqueColor = (hex: string) =>
+  Number.parseInt(`ff${hex.slice(1)}`, 16) - 0x1_0000_0000
 
-export const achievementDraft = (achievement?: AchievementEdit): AchievementDraft => {
+export const achievementDraft = (
+  achievement?: AchievementEdit,
+): AchievementDraft => {
   const requirement = achievement?.requirement
-  const pass = requirement && "requiredPassCount" in requirement ? requirement : undefined
+  const pass =
+    requirement && "requiredPassCount" in requirement ? requirement : undefined
   const filter = pass?.categoryFilter
-  const stars = requirement && "minStar" in requirement ? requirement : undefined
+  const stars =
+    requirement && "minStar" in requirement ? requirement : undefined
 
   return {
     name: achievement?.info.name ?? "",
-    color: achievement ? Number(achievement.info.color) : opaqueColor("#527bea"),
+    color: achievement
+      ? Number(achievement.info.color)
+      : opaqueColor("#527bea"),
     hidden: achievement?.hideUntilEarned ?? false,
     excludeFromRankedMaps: achievement?.excludeFromRankedMaps ?? false,
     role: achievement?.discordBindings?.roleId ?? "",
@@ -66,8 +86,14 @@ export const achievementDraft = (achievement?: AchievementEdit): AchievementDraf
       count: String(pass?.requiredPassCount ?? 1),
       minStar: String(stars?.minStar ?? 0),
       maxStar: String(stars?.maxStar ?? ""),
-      requiredXp: requirement?.type === "XpThreshold" ? String(requirement.requiredXp) : "",
-      requiredXpCategoryId: requirement?.type === "XpThreshold" ? (requirement.requiredXpCategoryId ?? null) : null,
+      requiredXp:
+        requirement?.type === "XpThreshold"
+          ? String(requirement.requiredXp)
+          : "",
+      requiredXpCategoryId:
+        requirement?.type === "XpThreshold"
+          ? (requirement.requiredXpCategoryId ?? null)
+          : null,
       perPassXp: String(pass?.perPassXp ?? ""),
       filter: filter?.type ?? "AllMaps",
       categoryIds: filter && "categoryIds" in filter ? filter.categoryIds : [],
@@ -85,19 +111,31 @@ export const achievementDraft = (achievement?: AchievementEdit): AchievementDraf
 const parseDecimal = (value: string) => {
   const normalized = value.trim().replace(",", ".")
 
-  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized) ? Number(normalized) : NaN
+  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)
+    ? Number(normalized)
+    : NaN
 }
 
-const isNonNegativeFloat = (value: number) => value >= 0 && Number.isFinite(Math.fround(value))
-const optionalDecimal = (value: string) => (value.trim() === "" ? null : parseDecimal(value))
+const isNonNegativeFloat = (value: number) =>
+  value >= 0 && Number.isFinite(Math.fround(value))
+const optionalDecimal = (value: string) =>
+  value.trim() === "" ? null : parseDecimal(value)
 const inIntegerRange = (value: string, min: number, max: number) =>
-  value.trim() !== "" && Number.isInteger(Number(value)) && Number(value) >= min && Number(value) <= max
+  value.trim() !== "" &&
+  Number.isInteger(Number(value)) &&
+  Number(value) >= min &&
+  Number(value) <= max
 
 export const buildAchievementRequest = (
   draft: AchievementDraft,
   savedName?: string,
-): { body: SaveAchievement } | { error: string; section: "details" | "prerequisites" } => {
-  const detailsError = (error: string) => ({ error, section: "details" as const })
+):
+  | { body: SaveAchievement }
+  | { error: string; section: "details" | "prerequisites" } => {
+  const detailsError = (error: string) => ({
+    error,
+    section: "details" as const,
+  })
   const trimmedName = draft.name.trim()
   const name = draft.name === savedName ? draft.name : trimmedName
 
@@ -106,7 +144,9 @@ export const buildAchievementRequest = (
   }
 
   if (name.length > ACHIEVEMENT_NAME_MAX_LENGTH) {
-    return detailsError(`The achievement name must be at most ${ACHIEVEMENT_NAME_MAX_LENGTH} characters.`)
+    return detailsError(
+      `The achievement name must be at most ${ACHIEVEMENT_NAME_MAX_LENGTH} characters.`,
+    )
   }
 
   if (draft.role) {
@@ -156,7 +196,9 @@ export const buildAchievementRequest = (
     }
   } else if (rule.type !== "Milestone") {
     if (!inIntegerRange(rule.count, 0, maxPassCount)) {
-      return detailsError("Pass count must be a whole number between 0 and 4,294,967,295.")
+      return detailsError(
+        "Pass count must be a whole number between 0 and 4,294,967,295.",
+      )
     }
 
     const perPassXp = optionalDecimal(rule.perPassXp)
@@ -176,7 +218,10 @@ export const buildAchievementRequest = (
         return detailsError("Select at least one map category.")
       }
 
-      if (new Set(categoryFilter.categoryIds).size !== categoryFilter.categoryIds.length) {
+      if (
+        new Set(categoryFilter.categoryIds).size !==
+        categoryFilter.categoryIds.length
+      ) {
         return detailsError("Select each map category at most once.")
       }
     }
@@ -206,7 +251,10 @@ export const buildAchievementRequest = (
       }
 
       const stars = { minStar, maxStar, ...pass }
-      requirement = rule.type === "AccStar" ? { type: "AccStar", ...stars } : { type: "DiffStar", ...stars }
+      requirement =
+        rule.type === "AccStar"
+          ? { type: "AccStar", ...stars }
+          : { type: "DiffStar", ...stars }
     }
   }
 
@@ -217,7 +265,10 @@ export const buildAchievementRequest = (
       hideUntilEarned: draft.hidden,
       excludeFromRankedMaps: draft.excludeFromRankedMaps,
       discordBindings: draft.role ? { roleId: draft.role } : null,
-      completionReward: reward === null ? null : { amount: reward, categoryId: draft.rewardCategoryId },
+      completionReward:
+        reward === null
+          ? null
+          : { amount: reward, categoryId: draft.rewardCategoryId },
       prerequisiteGroups: draft.groups.map((group) => ({
         requiredCount: Number(group.count),
         achievementIds: group.ids,

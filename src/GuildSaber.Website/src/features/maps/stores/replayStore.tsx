@@ -1,6 +1,6 @@
-import type { Score } from "@/client"
 import { create } from "zustand"
 import { createJSONStorage, persist } from "zustand/middleware"
+import type { Score } from "@/client"
 
 export const REPLAY_VIEWERS = ["BeatLeader", "ChroViewer"] as const
 

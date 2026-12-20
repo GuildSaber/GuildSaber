@@ -29,7 +29,11 @@ export const SidebarPortalContext = createContext<{
   closeRef: RefObject<CloseSidebarPortal | null>
 } | null>(null)
 
-export const SidebarPortalProvider = ({ children }: { children: ReactNode }) => {
+export const SidebarPortalProvider = ({
+  children,
+}: {
+  children: ReactNode
+}) => {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const [menuSlot, setMenuSlot] = useState<HTMLDivElement | null>(null)
   const [contentCount, setContentCount] = useState(0)
@@ -68,14 +72,22 @@ export const SidebarPortalProvider = ({ children }: { children: ReactNode }) => 
 export function MobileMenuSlot() {
   const sidebar = useContext(SidebarPortalContext)
 
-  return <div ref={sidebar?.setMenuSlot} className="ml-auto size-11 shrink-0 lg:hidden" />
+  return (
+    <div
+      ref={sidebar?.setMenuSlot}
+      className="ml-auto size-11 shrink-0 lg:hidden"
+    />
+  )
 }
 
 /** Close the mobile sheet when open and optionally move focus after it dismisses. */
 export const useCloseSidebarPortal = () => {
   const closeRef = useContext(SidebarPortalContext)?.closeRef
 
-  return useCallback<CloseSidebarPortal>((onClose) => closeRef?.current?.(onClose) ?? false, [closeRef])
+  return useCallback<CloseSidebarPortal>(
+    (onClose) => closeRef?.current?.(onClose) ?? false,
+    [closeRef],
+  )
 }
 
 export const SidebarPortal = ({
@@ -86,7 +98,10 @@ export const SidebarPortal = ({
   const ctx = useContext(SidebarPortalContext)
   const registerContent = ctx?.registerContent
 
-  useEffect(() => registerContent?.({ title, icon }), [registerContent, title, icon])
+  useEffect(
+    () => registerContent?.({ title, icon }),
+    [registerContent, title, icon],
+  )
 
   if (!ctx?.container) {
     return null

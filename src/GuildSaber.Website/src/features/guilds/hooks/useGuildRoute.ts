@@ -1,12 +1,14 @@
+import { useQuery } from "@tanstack/react-query"
+import { useParams } from "@tanstack/react-router"
 import type { GuildContext } from "@/client"
 import { getGuildExtendedOptions } from "@/client/@tanstack/react-query.gen"
 import { defaultContextId } from "@/features/guilds/utils/navigation"
-import { useQuery } from "@tanstack/react-query"
-import { useParams } from "@tanstack/react-router"
 
-const toId = (value?: string) => (value === undefined || Number.isNaN(Number(value)) ? undefined : Number(value))
+const toId = (value?: string) =>
+  value === undefined || Number.isNaN(Number(value)) ? undefined : Number(value)
 
-export const contextName = (context: GuildContext) => context.info?.name || `Context #${context.id}`
+export const contextName = (context: GuildContext) =>
+  context.info?.name || `Context #${context.id}`
 
 export const useGuildRoute = () => {
   const params = useParams({ strict: false })
@@ -22,7 +24,18 @@ export const useGuildRoute = () => {
 
   const defaultId = defaultContextId(guild?.contexts)
   const contextId = contextIdParam ?? defaultId
-  const context = guild?.contexts.find((candidate) => candidate.id === contextId)
+  const context = guild?.contexts.find(
+    (candidate) => candidate.id === contextId,
+  )
 
-  return { guildId, contextId, contextIdParam, defaultId, guild, context, isMapRoute, isLoading }
+  return {
+    guildId,
+    contextId,
+    contextIdParam,
+    defaultId,
+    guild,
+    context,
+    isMapRoute,
+    isLoading,
+  }
 }

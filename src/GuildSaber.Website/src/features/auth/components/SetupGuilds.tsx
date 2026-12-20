@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
+import { ArrowUpRight } from "lucide-react"
 import type { GuildId } from "@/client"
 import { getGuildOptions } from "@/client/@tanstack/react-query.gen"
 import Image from "@/components/Image"
@@ -8,15 +11,12 @@ import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
 import { setupGuilds } from "@/features/guilds/utils/membership"
 import { guildLink } from "@/features/guilds/utils/navigation"
 import { getCdnUrl } from "@/utils/url"
-import { useQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
-import { ArrowUpRight } from "lucide-react"
 
 const SetupGuilds = () => (
   <section className="@container space-y-3" aria-label="Guilds">
     <div className="flex flex-wrap items-baseline gap-x-2">
       <h2 className="text-lg font-semibold">Guilds</h2>
-      <p className="text-muted-foreground text-sm">Join one or both.</p>
+      <p className="text-sm text-muted-foreground">Join one or both.</p>
     </div>
 
     {setupGuilds.map((guild) => (
@@ -48,7 +48,11 @@ const SetupGuild = ({ id, name }: SetupGuildProps) => {
 
   if (!guild) {
     return (
-      <Button variant="outline" className="max-lg:h-11" onClick={() => void refetch()}>
+      <Button
+        variant="outline"
+        className="max-lg:h-11"
+        onClick={() => void refetch()}
+      >
         Retry loading {name}
       </Button>
     )
@@ -74,11 +78,16 @@ const SetupGuild = ({ id, name }: SetupGuildProps) => {
         <span className="min-w-0">
           <span className="text-sm font-semibold group-hover:underline @min-[25rem]:text-base">
             {name}
-            <ArrowUpRight aria-hidden className="text-muted-foreground ml-0.5 hidden size-3.5 @min-[20rem]:inline" />
+            <ArrowUpRight
+              aria-hidden
+              className="ml-0.5 hidden size-3.5 text-muted-foreground @min-[20rem]:inline"
+            />
           </span>
 
           {guild.info.name !== name && (
-            <span className="text-muted-foreground block text-xs wrap-anywhere">{guild.info.name}</span>
+            <span className="block text-xs wrap-anywhere text-muted-foreground">
+              {guild.info.name}
+            </span>
           )}
         </span>
       </Link>

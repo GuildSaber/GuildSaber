@@ -1,9 +1,9 @@
+import { Plus } from "lucide-react"
+import type { GuildShortcutInfo } from "@/features/guilds/hooks/useGuildShortcuts"
 import { Button } from "@/components/ui/button"
 import { PopoverContent } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import GuildShortcut from "@/features/guilds/components/GuildSelector/GuildShortcut"
-import type { GuildShortcutInfo } from "@/features/guilds/hooks/useGuildShortcuts"
-import { Plus } from "lucide-react"
 
 interface Props {
   shortcuts: GuildShortcutInfo[]
@@ -18,13 +18,22 @@ const MenuGuildsSelector = ({ shortcuts, onSelect }: Props) => (
     aria-label="Your guilds"
   >
     {shortcuts.map((shortcut) => (
-      <GuildShortcut key={shortcut.guildId} shortcut={shortcut} showName onSelect={onSelect} />
+      <GuildShortcut
+        key={shortcut.guildId}
+        shortcut={shortcut}
+        showName
+        onSelect={onSelect}
+      />
     ))}
 
     <Separator />
 
-    <Button variant="ghost" disabled className="w-full justify-start gap-2 px-2 py-5">
-      <span className="bg-muted flex size-8 items-center justify-center rounded">
+    <Button
+      variant="ghost"
+      disabled
+      className="w-full justify-start gap-2 px-2 py-5"
+    >
+      <span className="flex size-8 items-center justify-center rounded bg-muted">
         <Plus className="size-5" />
       </span>
       More Guilds

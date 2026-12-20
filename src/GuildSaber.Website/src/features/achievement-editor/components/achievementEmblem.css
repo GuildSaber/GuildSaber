@@ -18,7 +18,17 @@
   --graph-award-color: var(--achievement-color, var(--graph-milestone));
   --graph-award-rim: var(--graph-milestone);
   --graph-emblem-radius: 3px;
-  --graph-emblem-shape: polygon(17% 0, 83% 0, 100% 18%, 100% 58%, 86% 80%, 50% 100%, 14% 80%, 0 58%, 0 18%);
+  --graph-emblem-shape: polygon(
+    17% 0,
+    83% 0,
+    100% 18%,
+    100% 58%,
+    86% 80%,
+    50% 100%,
+    14% 80%,
+    0 58%,
+    0 18%
+  );
 }
 
 .achievement-graph-emblem::before,
@@ -37,7 +47,11 @@
 
 .achievement-graph-emblem-rim {
   inset: 0;
-  background: color-mix(in oklch, var(--graph-award-rim) 63%, var(--foreground));
+  background: color-mix(
+    in oklch,
+    var(--graph-award-rim) 63%,
+    var(--foreground)
+  );
 }
 
 .achievement-graph-emblem-face {
@@ -49,7 +63,9 @@
   background: color-mix(in oklch, var(--graph-award-color) 20%, var(--card));
 }
 
-.achievement-graph-emblem[data-milestone="true"] .achievement-graph-emblem-face > svg {
+.achievement-graph-emblem[data-milestone="true"]
+  .achievement-graph-emblem-face
+  > svg {
   transform: translateY(-2px);
 }
 
@@ -67,8 +83,13 @@
   filter: drop-shadow(0 0 2px var(--graph-award-highlight, transparent));
 }
 
-.achievement-graph-emblem:has(> .achievement-graph-emblem-cover[data-loaded="true"])::before,
-.achievement-graph-emblem:has(> .achievement-graph-emblem-cover[data-loaded="true"]) > .achievement-graph-emblem-rim {
+.achievement-graph-emblem:has(
+    > .achievement-graph-emblem-cover[data-loaded="true"]
+  )::before,
+.achievement-graph-emblem:has(
+    > .achievement-graph-emblem-cover[data-loaded="true"]
+  )
+  > .achievement-graph-emblem-rim {
   display: none;
 }
 

@@ -1,9 +1,16 @@
+import { ChevronDown, Loader2, Pause, Play } from "lucide-react"
+import { lazy, Suspense, useState } from "react"
+import { useMediaQuery } from "usehooks-ts"
 import type { RankedScoreWithPlayer } from "@/client"
 import Flag from "@/components/Flag"
 import Image from "@/components/Image"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { MapLeaderboardScore } from "@/features/maps/components/MapLeaderboard/MapLeaderboardScore"
 import { useMapContext } from "@/features/maps/contexts/mapContext"
 import { useMapScoreStats } from "@/features/maps/hooks/useMapScoreStats"
@@ -12,11 +19,10 @@ import { LEADERBOARD } from "@/features/maps/utils/constants"
 import { formatAccuracy } from "@/features/maps/utils/score"
 import { cn } from "@/lib/utils"
 import { formatDate, formatTime } from "@/utils/time"
-import { ChevronDown, Loader2, Pause, Play } from "lucide-react"
-import { lazy, Suspense, useState } from "react"
-import { useMediaQuery } from "usehooks-ts"
 
-const MapScoreStats = lazy(() => import("@/features/maps/components/MapScoreStats"))
+const MapScoreStats = lazy(
+  () => import("@/features/maps/components/MapScoreStats"),
+)
 
 const RANK_COLORS: Record<number, string> = {
   1: "text-amber-400",
@@ -29,7 +35,10 @@ interface Props {
   pointName: string
 }
 
-export const MapLeaderboardRow = ({ score: { rankedScore, player }, pointName }: Props) => {
+export const MapLeaderboardRow = ({
+  score: { rankedScore, player },
+  pointName,
+}: Props) => {
   const rankedMap = useMapContext()
   const { openReplay } = useReplayStore()
   const isMobile = useMediaQuery("(max-width: 639px)")
@@ -37,7 +46,8 @@ export const MapLeaderboardRow = ({ score: { rankedScore, player }, pointName }:
 
   const { score } = rankedScore
   const rank = "rank" in rankedScore ? Number(rankedScore.rank) : 0
-  const hasReplay = score.type === LEADERBOARD.BeatLeader && Boolean(score.beatLeaderScoreId)
+  const hasReplay =
+    score.type === LEADERBOARD.BeatLeader && Boolean(score.beatLeaderScoreId)
   const showStatistics = score.hasStatistics && isDetailsOpen
 
   const statistics = useMapScoreStats({
@@ -68,9 +78,17 @@ export const MapLeaderboardRow = ({ score: { rankedScore, player }, pointName }:
 
         <div className="flex min-w-0 items-center gap-2 md:contents">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <Image src={player.playerInfo.avatarUrl} className="size-6 shrink-0 rounded-lg object-cover md:size-8" />
-            <Flag code={player.playerInfo.country} className="h-3.5 w-5 shrink-0 object-cover" />
-            <span className="truncate font-medium">{player.playerInfo.username}</span>
+            <Image
+              src={player.playerInfo.avatarUrl}
+              className="size-6 shrink-0 rounded-lg object-cover md:size-8"
+            />
+            <Flag
+              code={player.playerInfo.country}
+              className="h-3.5 w-5 shrink-0 object-cover"
+            />
+            <span className="truncate font-medium">
+              {player.playerInfo.username}
+            </span>
           </div>
 
           <div className="flex items-center justify-end gap-3 text-right md:flex-col-reverse md:items-end md:gap-1">
@@ -78,15 +96,20 @@ export const MapLeaderboardRow = ({ score: { rankedScore, player }, pointName }:
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="hidden items-center justify-center text-right text-sm text-red-900 tabular-nums sm:flex dark:text-red-400">
-                    {formatTime(Number(score.pauseStatistics?.totalPauseDuration), "milliseconds")}
+                    {formatTime(
+                      Number(score.pauseStatistics?.totalPauseDuration),
+                      "milliseconds",
+                    )}
                     <Pause className="ml-1 size-3" />
                   </span>
                 </TooltipTrigger>
-                <TooltipContent>{score.pauseStatistics?.pauseCount} pauses</TooltipContent>
+                <TooltipContent>
+                  {score.pauseStatistics?.pauseCount} pauses
+                </TooltipContent>
               </Tooltip>
             )}
 
-            <span className="text-muted-foreground shrink-0 text-right text-sm tabular-nums">
+            <span className="shrink-0 text-right text-sm text-muted-foreground tabular-nums">
               {formatDate(score.setAt, isMobile ? "short" : "long")}
             </span>
           </div>
@@ -98,35 +121,60 @@ export const MapLeaderboardRow = ({ score: { rankedScore, player }, pointName }:
                 variant="ghost"
                 onClick={toggleDetails}
                 aria-expanded={isDetailsOpen}
-                aria-label={isDetailsOpen ? "Hide score statistics" : "Show score statistics"}
+                aria-label={
+                  isDetailsOpen
+                    ? "Hide score statistics"
+                    : "Show score statistics"
+                }
               >
                 {isDetailsOpen && statistics.isLoading ? (
                   <Loader2 className="animate-spin" />
                 ) : (
-                  <ChevronDown className={cn("transition-transform", isDetailsOpen && "rotate-180")} />
+                  <ChevronDown
+                    className={cn(
+                      "transition-transform",
+                      isDetailsOpen && "rotate-180",
+                    )}
+                  />
                 )}
               </Button>
             )}
 
             {hasReplay && (
-              <Button size="xs" variant="outline" onClick={handleReplay} aria-label="Watch replay">
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={handleReplay}
+                aria-label="Watch replay"
+              >
                 <Play className="size-3" />
               </Button>
             )}
           </div>
         </div>
 
-        <MapLeaderboardScore accuracy={accuracy} rankedScore={rankedScore} pointName={pointName} />
+        <MapLeaderboardScore
+          accuracy={accuracy}
+          rankedScore={rankedScore}
+          pointName={pointName}
+        />
 
         {showStatistics && (
           <Suspense
             fallback={
-              <div className="text-muted-foreground col-span-full text-center text-xs" role="status">
+              <div
+                className="col-span-full text-center text-xs text-muted-foreground"
+                role="status"
+              >
                 Loading score statistics…
               </div>
             }
           >
-            <MapScoreStats statistics={statistics} maxCombo={score.maxCombo} accuracy={accuracy} />
+            <MapScoreStats
+              statistics={statistics}
+              maxCombo={score.maxCombo}
+              accuracy={accuracy}
+            />
           </Suspense>
         )}
       </CardContent>

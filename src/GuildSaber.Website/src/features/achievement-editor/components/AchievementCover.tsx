@@ -1,3 +1,6 @@
+import { useMutation } from "@tanstack/react-query"
+import { ImageIcon, Upload, X } from "lucide-react"
+import { useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -7,14 +10,15 @@ import {
 } from "@/features/achievement-editor/api"
 import { getEditorCoverUrl } from "@/features/achievement-editor/utils/achievementDisplay"
 import { cn } from "@/lib/utils"
-import { useMutation } from "@tanstack/react-query"
-import { ImageIcon, Upload, X } from "lucide-react"
-import { useId, useRef, useState } from "react"
 
 const maxFileSize = 2 * 1024 * 1024
 
 function validateFile(file: File) {
-  if (file.type ? file.type !== "image/png" : !file.name.toLowerCase().endsWith(".png")) {
+  if (
+    file.type
+      ? file.type !== "image/png"
+      : !file.name.toLowerCase().endsWith(".png")
+  ) {
     return "Choose a PNG image."
   }
 
@@ -32,11 +36,20 @@ interface Props extends AchievementCoverTarget {
   onUploaded: (id: number, revision: number) => void
 }
 
-const CoverEditor = ({ kind, contextId, id, coverRevision, onUploaded }: Props) => {
+const CoverEditor = ({
+  kind,
+  contextId,
+  id,
+  coverRevision,
+  onUploaded,
+}: Props) => {
   const inputId = useId()
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File>()
-  const [preview, setPreview] = useState<{ source: string; status: "loaded" | "unavailable" }>()
+  const [preview, setPreview] = useState<{
+    source: string
+    status: "loaded" | "unavailable"
+  }>()
   const clearFile = () => {
     setFile(undefined)
 
@@ -47,7 +60,8 @@ const CoverEditor = ({ kind, contextId, id, coverRevision, onUploaded }: Props) 
 
   const { error, isPending, isSuccess, mutate, reset } = useMutation({
     mutationKey: ["achievement-cover", contextId],
-    mutationFn: (nextFile: File) => uploadGraphCover({ contextId, kind, id }, nextFile),
+    mutationFn: (nextFile: File) =>
+      uploadGraphCover({ contextId, kind, id }, nextFile),
     onSuccess: () => {
       onUploaded(id, Date.now())
       clearFile()
@@ -58,7 +72,9 @@ const CoverEditor = ({ kind, contextId, id, coverRevision, onUploaded }: Props) 
   const previewStatus = preview?.source === source ? preview.status : undefined
   const fileError = file && validateFile(file)
   const uploadError =
-    kind === "achievement" && error instanceof AchievementEditorError && error.status === 403
+    kind === "achievement" &&
+    error instanceof AchievementEditorError &&
+    error.status === 403
       ? "Only ranking team members and managers can upload achievement covers."
       : error?.message
   const message = fileError ?? uploadError
@@ -68,7 +84,7 @@ const CoverEditor = ({ kind, contextId, id, coverRevision, onUploaded }: Props) 
   return (
     <section aria-labelledby={inputId} className="space-y-2 border-t pt-3">
       <div className="flex items-center gap-2">
-        <div className="bg-muted text-muted-foreground relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-md border">
+        <div className="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-md border bg-muted text-muted-foreground">
           <ImageIcon aria-hidden className="size-4" />
           <img
             key={source}
@@ -76,14 +92,17 @@ const CoverEditor = ({ kind, contextId, id, coverRevision, onUploaded }: Props) 
             alt="Cover preview"
             onLoad={() => setPreview({ source, status: "loaded" })}
             onError={() => setPreview({ source, status: "unavailable" })}
-            className={cn("absolute inset-0 size-full object-cover", previewStatus !== "loaded" && "invisible")}
+            className={cn(
+              "absolute inset-0 size-full object-cover",
+              previewStatus !== "loaded" && "invisible",
+            )}
           />
         </div>
         <div className="min-w-0 flex-1">
           <h3 id={inputId} className="text-sm font-semibold">
             Cover image
           </h3>
-          <p id={hintId} className="text-muted-foreground text-xs">
+          <p id={hintId} className="text-xs text-muted-foreground">
             Square PNG, up to 1024 px and 2 MiB.
           </p>
         </div>
@@ -130,19 +149,25 @@ const CoverEditor = ({ kind, contextId, id, coverRevision, onUploaded }: Props) 
             <X />
           </Button>
           {!fileError && (
-            <Button type="button" size="sm" variant="secondary" disabled={isPending} onClick={() => mutate(file)}>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={isPending}
+              onClick={() => mutate(file)}
+            >
               <Upload /> {isPending ? "Uploading…" : "Upload now"}
             </Button>
           )}
         </div>
       )}
       {message && (
-        <p id={messageId} role="alert" className="text-destructive text-xs">
+        <p id={messageId} role="alert" className="text-xs text-destructive">
           {message}
         </p>
       )}
       {isSuccess && (
-        <p role="status" className="text-muted-foreground text-xs">
+        <p role="status" className="text-xs text-muted-foreground">
           Cover uploaded.
         </p>
       )}
@@ -151,5 +176,8 @@ const CoverEditor = ({ kind, contextId, id, coverRevision, onUploaded }: Props) 
 }
 
 export const AchievementCover = (props: Props) => (
-  <CoverEditor key={`${props.contextId}-${props.kind}-${props.id}`} {...props} />
+  <CoverEditor
+    key={`${props.contextId}-${props.kind}-${props.id}`}
+    {...props}
+  />
 )

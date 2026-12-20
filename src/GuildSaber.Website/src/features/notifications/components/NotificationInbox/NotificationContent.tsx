@@ -1,19 +1,29 @@
+import { ArrowUpRight, Ban, CircleCheck, CircleMinus } from "lucide-react"
 import type { NotificationKind, PlayerNotification } from "@/client"
 import { GuildAvatar } from "@/features/guilds/components/GuildAvatar"
 import { notificationTitle } from "@/features/notifications/utils/display"
 import { cn } from "@/lib/utils"
 import { formatDate } from "@/utils/time"
-import { ArrowUpRight, Ban, CircleCheck, CircleMinus } from "lucide-react"
 
 const NotificationIcon = ({ kind }: { kind: NotificationKind }) => {
   const className = "bg-card absolute -right-1 -bottom-1 size-4 rounded-full"
 
   if (kind === "GuildApplicationAccepted" || kind === "GuildMemberUnbanned") {
-    return <CircleCheck className={cn(className, "text-emerald-700 dark:text-emerald-400")} aria-hidden />
+    return (
+      <CircleCheck
+        className={cn(className, "text-emerald-700 dark:text-emerald-400")}
+        aria-hidden
+      />
+    )
   }
 
   if (kind === "GuildApplicationRefused" || kind === "GuildMemberKicked") {
-    return <CircleMinus className={cn(className, "text-amber-700 dark:text-amber-400")} aria-hidden />
+    return (
+      <CircleMinus
+        className={cn(className, "text-amber-700 dark:text-amber-400")}
+        aria-hidden
+      />
+    )
   }
 
   if (kind === "GuildMemberBanned") {
@@ -40,24 +50,34 @@ const NotificationContent = ({ item }: Props) => {
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2 text-xs">
           <span className="flex min-w-0 items-center gap-0.5">
-            <span className="wrap-anywhere underline-offset-2 group-hover:underline" title={item.guildName}>
+            <span
+              className="wrap-anywhere underline-offset-2 group-hover:underline"
+              title={item.guildName}
+            >
               {item.guildName}
             </span>
             <ArrowUpRight aria-hidden className="size-3.5 shrink-0" />
           </span>
 
           <time
-            className="text-muted-foreground ml-auto flex shrink-0 items-center gap-1.5"
+            className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground"
             dateTime={item.createdAt}
             title={date}
             aria-label={date}
           >
-            {!item.read && <span className="bg-primary size-2 rounded-full" aria-hidden />}
+            {!item.read && (
+              <span className="size-2 rounded-full bg-primary" aria-hidden />
+            )}
             {formatDate(item.createdAt)}
           </time>
         </span>
 
-        <span className={cn("mt-1 block whitespace-normal", item.read ? "text-muted-foreground" : "font-semibold")}>
+        <span
+          className={cn(
+            "mt-1 block whitespace-normal",
+            item.read ? "text-muted-foreground" : "font-semibold",
+          )}
+        >
           {!item.read && <span className="sr-only">Unread. </span>}
           {notificationTitle(item.kind)}
         </span>

@@ -1,3 +1,5 @@
+import { useBlocker } from "@tanstack/react-router"
+import { useCallback, useEffect } from "react"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -8,10 +10,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { useBlocker } from "@tanstack/react-router"
-import { useCallback, useEffect } from "react"
 
-export type EditorNavigationBlocker = ReturnType<typeof useEditorNavigationGuard>
+export type EditorNavigationBlocker = ReturnType<
+  typeof useEditorNavigationGuard
+>
 
 interface Props {
   busy: boolean
@@ -39,12 +41,22 @@ export const useEditorNavigationGuard = (busy: boolean, dirty: boolean) => {
   return blocker
 }
 
-export const DiscardEditorChangesDialog = ({ busy, dirty, blocker, pending, onCancel, onDiscard }: Props) => {
+export const DiscardEditorChangesDialog = ({
+  busy,
+  dirty,
+  blocker,
+  pending,
+  onCancel,
+  onDiscard,
+}: Props) => {
   const shouldBlock = dirty || busy
 
   return (
     <AlertDialog
-      open={Boolean(pending && dirty) || (shouldBlock && blocker.status === "blocked")}
+      open={
+        Boolean(pending && dirty) ||
+        (shouldBlock && blocker.status === "blocked")
+      }
       onOpenChange={(open) => {
         if (open) {
           return
@@ -59,7 +71,9 @@ export const DiscardEditorChangesDialog = ({ busy, dirty, blocker, pending, onCa
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{busy ? "Change in progress" : "Discard unsaved changes?"}</AlertDialogTitle>
+          <AlertDialogTitle>
+            {busy ? "Change in progress" : "Discard unsaved changes?"}
+          </AlertDialogTitle>
           <AlertDialogDescription>
             {busy
               ? "Stay on the page until GuildSaber finishes saving your change."
@@ -67,7 +81,9 @@ export const DiscardEditorChangesDialog = ({ busy, dirty, blocker, pending, onCa
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{busy ? "Stay here" : "Keep editing"}</AlertDialogCancel>
+          <AlertDialogCancel>
+            {busy ? "Stay here" : "Keep editing"}
+          </AlertDialogCancel>
           {!busy && (
             <Button
               type="button"

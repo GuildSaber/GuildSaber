@@ -1,8 +1,8 @@
+import { Link } from "lucide-react"
 import Discord from "@/components/icons/Discord"
 import { Button } from "@/components/ui/button"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { generateAuthUrl } from "@/features/auth/utils/authUrl"
-import { Link } from "lucide-react"
 
 const DiscordLinkProvider = () => {
   const { data: session } = useSession()
@@ -19,8 +19,14 @@ const DiscordLinkProvider = () => {
       </div>
 
       <div className="min-w-0 flex-1">
-        <h2 className="font-semibold">{discordId ? "Discord linked" : "Discord"}</h2>
-        {discordId && <p className="text-muted-foreground font-mono text-xs wrap-anywhere">{discordId}</p>}
+        <h2 className="font-semibold">
+          {discordId ? "Discord linked" : "Discord"}
+        </h2>
+        {discordId && (
+          <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
+            {discordId}
+          </p>
+        )}
       </div>
 
       <Button variant="outline" className="max-lg:h-11" onClick={handleLink}>

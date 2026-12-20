@@ -1,3 +1,5 @@
+import { ChevronDown, EyeOff } from "lucide-react"
+import { useState } from "react"
 import type { AchievementSummary, Category, Visible } from "@/client"
 import {
   describeRequirement,
@@ -7,8 +9,6 @@ import { MapAchievementsIcon } from "@/features/maps/components/MapAchievements/
 import { MapAchievementsProgress } from "@/features/maps/components/MapAchievements/MapAchievementsProgress"
 import { cn } from "@/lib/utils"
 import { decimalToHex } from "@/utils/color"
-import { ChevronDown, EyeOff } from "lucide-react"
-import { useState } from "react"
 
 interface MapAchievementsItemProps {
   achievement: AchievementSummary
@@ -16,20 +16,34 @@ interface MapAchievementsItemProps {
   categories?: Category[]
 }
 
-export const MapAchievementsItem = ({ achievement, progress, categories }: MapAchievementsItemProps) => {
+export const MapAchievementsItem = ({
+  achievement,
+  progress,
+  categories,
+}: MapAchievementsItemProps) => {
   const [open, setOpen] = useState(false)
 
   const { id, info, completionReward, hideUntilEarned } = achievement
   const color = decimalToHex(Number(info.color))
   const details = describeRequirement(achievement)
-  const passCount = progress?.requirement.type === "Pass" ? Number(progress.requirement.passCount) : undefined
+  const passCount =
+    progress?.requirement.type === "Pass"
+      ? Number(progress.requirement.passCount)
+      : undefined
   const detailsId = `achievement-${id}-details`
 
-  const earnedXp = Number(completionReward?.amount ?? 0) + Number(details?.perPassXp ?? 0) * (passCount ?? 0)
+  const earnedXp =
+    Number(completionReward?.amount ?? 0) +
+    Number(details?.perPassXp ?? 0) * (passCount ?? 0)
   const toggle = () => setOpen((value) => !value)
 
   return (
-    <li className={cn("rounded-md border", hideUntilEarned && "border-amber-400/50 bg-amber-400/5")}>
+    <li
+      className={cn(
+        "rounded-md border",
+        hideUntilEarned && "border-amber-400/50 bg-amber-400/5",
+      )}
+    >
       <button
         type="button"
         aria-expanded={open}
@@ -44,11 +58,20 @@ export const MapAchievementsItem = ({ achievement, progress, categories }: MapAc
 
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-start gap-1.5">
-            <p className={cn("min-w-0 text-sm font-semibold wrap-anywhere", !open && "truncate")} style={{ color }}>
+            <p
+              className={cn(
+                "min-w-0 text-sm font-semibold wrap-anywhere",
+                !open && "truncate",
+              )}
+              style={{ color }}
+            >
               {info.name}
             </p>
             {hideUntilEarned && (
-              <EyeOff aria-label="Secret achievement" className="mt-0.75 size-3.5 shrink-0 text-amber-400" />
+              <EyeOff
+                aria-label="Secret achievement"
+                className="mt-0.75 size-3.5 shrink-0 text-amber-400"
+              />
             )}
           </div>
 
@@ -66,7 +89,7 @@ export const MapAchievementsItem = ({ achievement, progress, categories }: MapAc
         <ChevronDown
           aria-hidden
           className={cn(
-            "text-muted-foreground mt-0.5 size-4 shrink-0 self-start transition-transform",
+            "mt-0.5 size-4 shrink-0 self-start text-muted-foreground transition-transform",
             open && "rotate-180",
           )}
         />

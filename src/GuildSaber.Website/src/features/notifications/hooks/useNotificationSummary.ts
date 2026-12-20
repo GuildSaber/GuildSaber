@@ -1,9 +1,13 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useRef } from "react"
 import { getNotificationSummary, type PlayerId } from "@/client"
 import { getPlayerExtendedAtMeQueryKey } from "@/client/@tanstack/react-query.gen"
 import { resetStaleSession } from "@/features/auth/utils/sessionCache"
-import { notificationFeedKey, notificationSummaryKey, requireInboxOwner } from "@/features/notifications/utils/queries"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useRef } from "react"
+import {
+  notificationFeedKey,
+  notificationSummaryKey,
+  requireInboxOwner,
+} from "@/features/notifications/utils/queries"
 
 export const useNotificationSummary = (playerId?: PlayerId) => {
   const client = useQueryClient()
@@ -19,7 +23,12 @@ export const useNotificationSummary = (playerId?: PlayerId) => {
       requireInboxOwner(
         await getNotificationSummary({ signal, cache: "no-store" }),
         playerId,
-        () => void resetStaleSession(client, getPlayerExtendedAtMeQueryKey(), playerId),
+        () =>
+          void resetStaleSession(
+            client,
+            getPlayerExtendedAtMeQueryKey(),
+            playerId,
+          ),
       ),
   })
 
@@ -37,10 +46,15 @@ export const useNotificationSummary = (playerId?: PlayerId) => {
 
     // An application may have been decided while the guild or account page is open.
     if (prior.latestId !== current.latestId) {
-      void client.invalidateQueries({ queryKey: getPlayerExtendedAtMeQueryKey() })
+      void client.invalidateQueries({
+        queryKey: getPlayerExtendedAtMeQueryKey(),
+      })
     }
 
-    void client.invalidateQueries({ queryKey: notificationFeedKey(playerId) }, { cancelRefetch: false })
+    void client.invalidateQueries(
+      { queryKey: notificationFeedKey(playerId) },
+      { cancelRefetch: false },
+    )
   }, [client, playerId, summary.data])
 
   return summary

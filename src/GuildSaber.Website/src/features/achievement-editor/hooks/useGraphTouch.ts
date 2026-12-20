@@ -1,5 +1,3 @@
-import type { GraphAchievementLine, Point } from "@/features/achievement-editor/graph/graphLayout"
-import { scaleAt, type Transform } from "@/features/achievement-editor/graph/graphViewport"
 import {
   useEffect,
   useRef,
@@ -8,6 +6,14 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react"
+import type {
+  GraphAchievementLine,
+  Point,
+} from "@/features/achievement-editor/graph/graphLayout"
+import {
+  scaleAt,
+  type Transform,
+} from "@/features/achievement-editor/graph/graphViewport"
 
 interface TouchFrame {
   center: Point
@@ -33,20 +39,34 @@ interface TouchOptions {
 
 const dragThreshold = 6
 
-function touchFrame(contacts: ReadonlyMap<number, Point>, viewport: HTMLDivElement): TouchFrame {
+function touchFrame(
+  contacts: ReadonlyMap<number, Point>,
+  viewport: HTMLDivElement,
+): TouchFrame {
   const { left, top } = viewport.getBoundingClientRect()
   const points = contacts.values()
   const first = points.next().value ?? { x: left, y: top }
   const second = points.next().value
-  const center = second ? { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 } : first
+  const center = second
+    ? { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 }
+    : first
 
   return {
     center: { x: center.x - left, y: center.y - top },
-    distance: second ? Math.max(1, Math.hypot(first.x - second.x, first.y - second.y)) : 1,
+    distance: second
+      ? Math.max(1, Math.hypot(first.x - second.x, first.y - second.y))
+      : 1,
   }
 }
 
-export function useGraphTouch({ viewport, scope, transform, minZoom, maxZoom, setView }: TouchOptions) {
+export function useGraphTouch({
+  viewport,
+  scope,
+  transform,
+  minZoom,
+  maxZoom,
+  setView,
+}: TouchOptions) {
   const gesture = useRef<TouchGesture | null>(null)
   const suppressClick = useRef(false)
   const [touchPanning, setTouchPanning] = useState(false)
@@ -76,7 +96,10 @@ export function useGraphTouch({ viewport, scope, transform, minZoom, maxZoom, se
       const { current } = gesture
 
       // A badge loses its implicit capture when a drag transfers it to the canvas.
-      if (event.type === "lostpointercapture" && element.hasPointerCapture(event.pointerId)) {
+      if (
+        event.type === "lostpointercapture" &&
+        element.hasPointerCapture(event.pointerId)
+      ) {
         return
       }
 
@@ -84,7 +107,10 @@ export function useGraphTouch({ viewport, scope, transform, minZoom, maxZoom, se
         return
       }
 
-      if (event.type !== "pointerup" || !(event.target instanceof Node && element.contains(event.target))) {
+      if (
+        event.type !== "pointerup" ||
+        !(event.target instanceof Node && element.contains(event.target))
+      ) {
         suppressClick.current = true
       }
 
@@ -145,7 +171,13 @@ export function useGraphTouch({ viewport, scope, transform, minZoom, maxZoom, se
     if (!current) {
       suppressClick.current = false
       setTouchPanning(false)
-      gesture.current = { contacts, frame, view: transform, scope, active: false }
+      gesture.current = {
+        contacts,
+        frame,
+        view: transform,
+        scope,
+        active: false,
+      }
     } else {
       current.frame = frame
       activateTouch(current, currentTarget)
@@ -167,14 +199,22 @@ export function useGraphTouch({ viewport, scope, transform, minZoom, maxZoom, se
     const { frame, view } = current
 
     if (!current.active) {
-      if (Math.hypot(next.center.x - frame.center.x, next.center.y - frame.center.y) < dragThreshold) {
+      if (
+        Math.hypot(
+          next.center.x - frame.center.x,
+          next.center.y - frame.center.y,
+        ) < dragThreshold
+      ) {
         return
       }
 
       activateTouch(current, currentTarget)
     }
 
-    const scale = Math.max(minZoom, Math.min(maxZoom, view.scale * (next.distance / frame.distance)))
+    const scale = Math.max(
+      minZoom,
+      Math.min(maxZoom, view.scale * (next.distance / frame.distance)),
+    )
     const scaled = scaleAt(view, scale, frame.center)
     current.frame = next
     current.view = {

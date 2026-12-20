@@ -1,3 +1,6 @@
+import { Link } from "@tanstack/react-router"
+import { DownloadCloud, Play, Sparkles, SquarePlay, Star } from "lucide-react"
+import { useCopyToClipboard } from "usehooks-ts"
 import type { PointLite, RankedMapSimple, RankedScore } from "@/client"
 import { Badge } from "@/components/Badge"
 import BeatSaver from "@/components/icons/BeatSaver"
@@ -14,19 +17,18 @@ import { LEADERBOARD, MAP_DIFFICULTY } from "@/features/maps/utils/constants"
 import { formatAccuracy } from "@/features/maps/utils/score"
 import { cn } from "@/lib/utils"
 import { formatDate } from "@/utils/time"
-import { Link } from "@tanstack/react-router"
-import { DownloadCloud, Play, Sparkles, SquarePlay, Star } from "lucide-react"
-import { useCopyToClipboard } from "usehooks-ts"
 
 const STATUS_COLORS: Record<RankedScore["type"], string> = {
   Valid:
     "border-green-800 bg-green-800/10 text-green-900 dark:border-green-400 dark:bg-green-400/20 dark:text-green-400",
-  Accepted: "border-blue-800 bg-blue-800/10 text-blue-900 dark:border-blue-400 dark:bg-blue-400/20 dark:text-blue-400",
+  Accepted:
+    "border-blue-800 bg-blue-800/10 text-blue-900 dark:border-blue-400 dark:bg-blue-400/20 dark:text-blue-400",
   Pending:
     "border-amber-800 bg-amber-800/10 text-amber-900 dark:border-amber-400 dark:bg-amber-400/20 dark:text-amber-400",
   Refused:
     "border-red-800 bg-red-800/10 bg-[image:repeating-linear-gradient(45deg,rgba(153,27,27,0.1)_0px,rgba(153,27,27,0.1)_6px,transparent_6px,transparent_12px)] text-red-900 dark:border-red-400 dark:bg-red-400/10 dark:bg-[image:repeating-linear-gradient(45deg,rgba(248,113,113,0.1)_0px,rgba(248,113,113,0.1)_6px,transparent_6px,transparent_12px)] dark:text-red-400",
-  Invalid: "border-red-800 bg-red-800/10 text-red-900 dark:border-red-400 dark:bg-red-400/20 dark:text-red-400",
+  Invalid:
+    "border-red-800 bg-red-800/10 text-red-900 dark:border-red-400 dark:bg-red-400/20 dark:text-red-400",
 }
 
 interface Props {
@@ -54,7 +56,9 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
           <Link {...link} className="text-blue-400 hover:underline">
             Map #{rankedMap.id}
           </Link>
-          <span className="text-muted-foreground text-sm">Map version unavailable.</span>
+          <span className="text-sm text-muted-foreground">
+            Map version unavailable.
+          </span>
           {rankedScore && (
             <Badge>
               {point?.name} {rankedScore.type}
@@ -67,10 +71,16 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
 
   const { song, difficulty: diffKey } = version
   const difficulty = MAP_DIFFICULTY[diffKey.difficulty]
-  const hasReplay = rankedScore?.score.type === LEADERBOARD.BeatLeader && Boolean(rankedScore.score.beatLeaderScoreId)
+  const hasReplay =
+    rankedScore?.score.type === LEADERBOARD.BeatLeader &&
+    Boolean(rankedScore.score.beatLeaderScoreId)
 
   const handleBeatSaverLink = () => {
-    window.open(`https://beatsaver.com/maps/${song.key}`, "_blank", "noopener,noreferrer")
+    window.open(
+      `https://beatsaver.com/maps/${song.key}`,
+      "_blank",
+      "noopener,noreferrer",
+    )
   }
 
   const handleTwitchReplay = () => {
@@ -90,13 +100,17 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
       <Card
         className={cn(
           "flex flex-1 justify-center py-3",
-          rankedScore && "rounded-none rounded-t-xl md:rounded-l-xl md:rounded-tr-none",
+          rankedScore &&
+            "rounded-none rounded-t-xl md:rounded-l-xl md:rounded-tr-none",
         )}
       >
         <CardContent className="flex flex-col px-3 md:flex-row md:items-center">
           <div className="grid flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 md:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
             <div className="relative size-16 md:size-18">
-              <Image src={getMapCover(song.hash)} className="size-16 rounded md:size-18" />
+              <Image
+                src={getMapCover(song.hash)}
+                className="size-16 rounded md:size-18"
+              />
               <p
                 className="absolute -right-2 -bottom-1 rounded px-1 py-0.5 text-xs text-white"
                 style={{ backgroundColor: difficulty.color }}
@@ -112,7 +126,10 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
                 </p>
               </Link>
               <p className="line-clamp-1 text-sm">
-                {song.info.authorName} <span className="text-muted-foreground text-xs">{song.info.mapperName}</span>
+                {song.info.authorName}{" "}
+                <span className="text-xs text-muted-foreground">
+                  {song.info.mapperName}
+                </span>
               </p>
 
               <GuildMapRowCategories map={rankedMap} />
@@ -123,7 +140,8 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
                 {rankedMap.rating.diffStar} <Star className="size-4" />
               </Badge>
               <Badge className="h-7 border-teal-800 bg-teal-800/10 px-2 py-1 text-teal-900 dark:border-teal-400 dark:bg-teal-400/20 dark:text-teal-400">
-                {parseFloat(rankedMap.rating.accStar as string).toFixed(2)} <Sparkles className="size-4" />
+                {parseFloat(rankedMap.rating.accStar as string).toFixed(2)}{" "}
+                <Sparkles className="size-4" />
               </Badge>
             </div>
           </div>
@@ -176,7 +194,11 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
             STATUS_COLORS[rankedScore.type],
           )}
         >
-          {point && <span className="max-w-full truncate text-xs font-medium">{point.name ?? `#${point.id}`}</span>}
+          {point && (
+            <span className="max-w-full truncate text-xs font-medium">
+              {point.name ?? `#${point.id}`}
+            </span>
+          )}
           <span className="flex items-center gap-1 text-xs opacity-80">
             {rankedScore.type}
             {hasReplay && (
@@ -190,9 +212,13 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
               </button>
             )}
           </span>
-          <span className="text-xs font-semibold md:text-base">{formatAccuracy(rankedMap, rankedScore)}</span>
+          <span className="text-xs font-semibold md:text-base">
+            {formatAccuracy(rankedMap, rankedScore)}
+          </span>
 
-          <span className="text-xs opacity-80">{formatDate(rankedScore.score.setAt, "long")}</span>
+          <span className="text-xs opacity-80">
+            {formatDate(rankedScore.score.setAt, "long")}
+          </span>
         </div>
       )}
     </div>

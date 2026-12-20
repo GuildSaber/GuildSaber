@@ -47,12 +47,21 @@ function getErrorMessage(status: number | undefined, payload: unknown) {
   }
 
   if (payload && typeof payload === "object") {
-    const problem = payload as HttpValidationProblemDetails & Partial<AchievementDeletionConflict>
+    const problem = payload as HttpValidationProblemDetails &
+      Partial<AchievementDeletionConflict>
 
-    if (status === 409 && Array.isArray(problem.dependencies) && problem.dependencies.length > 0) {
-      const references = [...new Set(problem.dependencies.map(describeReference))]
+    if (
+      status === 409 &&
+      Array.isArray(problem.dependencies) &&
+      problem.dependencies.length > 0
+    ) {
+      const references = [
+        ...new Set(problem.dependencies.map(describeReference)),
+      ]
 
-      const profileHint = problem.dependencies.some((reference) => reference.type === "DefaultProfileItem")
+      const profileHint = problem.dependencies.some(
+        (reference) => reference.type === "DefaultProfileItem",
+      )
         ? " Open Profile defaults in the catalog to remove the profile item."
         : ""
 
@@ -74,16 +83,25 @@ function getErrorMessage(status: number | undefined, payload: unknown) {
     }
   }
 
-  return status ? "GuildSaber could not complete this request." : "Could not contact GuildSaber. Try again."
+  return status
+    ? "GuildSaber could not complete this request."
+    : "Could not contact GuildSaber. Try again."
 }
 
-export function requireSuccess(result: { error: unknown; response?: Response }) {
+export function requireSuccess(result: {
+  error: unknown
+  response?: Response
+}) {
   if (!result.response?.ok || result.error !== undefined) {
     throw new AchievementEditorError(result.response?.status, result.error)
   }
 }
 
-export function requireEditorData<T>(result: { data: T | undefined; error: unknown; response?: Response }): T {
+export function requireEditorData<T>(result: {
+  data: T | undefined
+  error: unknown
+  response?: Response
+}): T {
   requireSuccess(result)
 
   if (result.data === undefined || result.data === null) {
@@ -99,13 +117,24 @@ export interface AchievementCoverTarget {
   id: number
 }
 
-export async function uploadGraphCover({ contextId, kind, id }: AchievementCoverTarget, file: File) {
+export async function uploadGraphCover(
+  { contextId, kind, id }: AchievementCoverTarget,
+  file: File,
+) {
   const path = { contextId: String(contextId) }
   const body = { file }
 
   requireSuccess(
     kind === "achievement"
-      ? await uploadAchievementCover({ path: { ...path, achievementId: String(id) }, body, retry: 0 })
-      : await uploadAchievementLineCover({ path: { ...path, lineId: String(id) }, body, retry: 0 }),
+      ? await uploadAchievementCover({
+          path: { ...path, achievementId: String(id) },
+          body,
+          retry: 0,
+        })
+      : await uploadAchievementLineCover({
+          path: { ...path, lineId: String(id) },
+          body,
+          retry: 0,
+        }),
   )
 }

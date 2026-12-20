@@ -27,6 +27,8 @@ When changing the API contract, follow the [API standards](../../CODING_STANDARD
 
 ## Checks
 
+Use `pnpm run format` to check formatting and `pnpm run format:fix` to apply [Oxfmt](oxfmt.config.ts). It sorts imports and Tailwind classes. [Oxlint](oxlint.config.ts) handles linting with `pnpm run lint` and `pnpm run lint:fix`.
+
 ```sh
 pnpm exec tsc -p tsconfig.app.json --noEmit
 pnpm test

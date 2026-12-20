@@ -1,17 +1,24 @@
+import { useQuery } from "@tanstack/react-query"
+import { useState, type TouchEvent } from "react"
 import type { Category, RankedMapSimple } from "@/client"
 import { getCategoriesOptions } from "@/client/@tanstack/react-query.gen"
 import { Badge } from "@/components/Badge"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { getCdnUrl } from "@/utils/url"
-import { useQuery } from "@tanstack/react-query"
-import { useState, type TouchEvent } from "react"
 
 export const useMapCategories = (map: RankedMapSimple) => {
-  const { data: categories } = useQuery(getCategoriesOptions({ path: { guildId: String(map.guildId) } }))
+  const { data: categories } = useQuery(
+    getCategoriesOptions({ path: { guildId: String(map.guildId) } }),
+  )
   const mapCategoryIds = map.categoryIds.map(Number)
   const mapCategories = categories?.filter(
-    (category) => category.id !== undefined && mapCategoryIds.includes(category.id),
+    (category) =>
+      category.id !== undefined && mapCategoryIds.includes(category.id),
   )
 
   return mapCategories
@@ -38,7 +45,13 @@ export const MapHeaderCategories = ({ map, className }: Props) => {
   )
 }
 
-export const CategoryBadge = ({ category, className }: { category: Category; className?: string }) => {
+export const CategoryBadge = ({
+  category,
+  className,
+}: {
+  category: Category
+  className?: string
+}) => {
   const [hasLogo, setHasLogo] = useState(true)
   const [open, setOpen] = useState(false)
 
@@ -50,7 +63,10 @@ export const CategoryBadge = ({ category, className }: { category: Category; cla
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>
-        <span className={cn("flex cursor-default items-center", className)} onTouchEnd={handleTouchEnd}>
+        <span
+          className={cn("flex cursor-default items-center", className)}
+          onTouchEnd={handleTouchEnd}
+        >
           {hasLogo ? (
             <img
               src={getCdnUrl(`categories/${category.id}/logo.png`)}

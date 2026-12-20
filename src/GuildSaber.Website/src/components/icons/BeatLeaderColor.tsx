@@ -12,7 +12,14 @@ const BeatLeaderColor = ({ className }: { className?: string }) => {
       viewBox="48.16 40.75 172.36 172.36"
     >
       <defs>
-        <radialGradient id={gradientId} cx="184.24" cy="71.69" fx="156.97" r="205.3" gradientUnits="userSpaceOnUse">
+        <radialGradient
+          id={gradientId}
+          cx="184.24"
+          cy="71.69"
+          fx="156.97"
+          r="205.3"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop offset="0.2" stopColor="#d90f41" />
           <stop offset="0.23" stopColor="#de0b54" />
           <stop offset="0.3" stopColor="#e4066d" />
@@ -29,7 +36,12 @@ const BeatLeaderColor = ({ className }: { className?: string }) => {
           <stop offset="0.75" stopColor="#4184e5" />
         </radialGradient>
       </defs>
-      <circle cx="134.34" cy="126.93" r="27.15" className="fill-[#ec008e] dark:fill-white" />
+      <circle
+        cx="134.34"
+        cy="126.93"
+        r="27.15"
+        className="fill-[#ec008e] dark:fill-white"
+      />
       <path
         fill={`url(#${gradientId})`}
         fillRule="evenodd"

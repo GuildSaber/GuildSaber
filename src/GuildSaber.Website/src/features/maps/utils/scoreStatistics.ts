@@ -28,7 +28,10 @@ export const handStatistics = (tracker: AccuracyTracker, hand: Hand) => {
     return
   }
 
-  const grid = cutParts.map((part, index) => ({ ...part, value: statNumber(cut[index]) }))
+  const grid = cutParts.map((part, index) => ({
+    ...part,
+    value: statNumber(cut[index]),
+  }))
   const value = statNumber(hand === "left" ? tracker.accLeft : tracker.accRight)
   const timeDependence = statNumber(tracker[`${hand}TimeDependence`])
   const preSwing = statNumber(tracker[`${hand}PreSwing`])
@@ -44,8 +47,16 @@ export const handStatistics = (tracker: AccuracyTracker, hand: Hand) => {
   return { grid, value, timeDependence, preSwing, postSwing }
 }
 
-export const accuracyGraph = (graph: ScoreGraphTracker["graph"], durationSeconds: number) => {
-  if (!Array.isArray(graph) || graph.length < 2 || !Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+export const accuracyGraph = (
+  graph: ScoreGraphTracker["graph"],
+  durationSeconds: number,
+) => {
+  if (
+    !Array.isArray(graph) ||
+    graph.length < 2 ||
+    !Number.isFinite(durationSeconds) ||
+    durationSeconds <= 0
+  ) {
     return
   }
 
@@ -60,7 +71,10 @@ export const accuracyGraph = (graph: ScoreGraphTracker["graph"], durationSeconds
     }
 
     min = Math.min(min, accuracy)
-    points.push({ time: (index / (graph.length - 1)) * durationSeconds, accuracy })
+    points.push({
+      time: (index / (graph.length - 1)) * durationSeconds,
+      accuracy,
+    })
   }
 
   return { points, lowerBound: Math.max(0, Math.floor(min) - 1) }

@@ -1,10 +1,13 @@
+import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router"
+import { SearchX } from "lucide-react"
 import ErrorState from "@/components/ErrorState"
 import GuildOverview from "@/features/guilds/components/GuildOverview"
 import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
-import { selectLastContext, useGuildsStore } from "@/features/guilds/stores/guildsStore"
+import {
+  selectLastContext,
+  useGuildsStore,
+} from "@/features/guilds/stores/guildsStore"
 import { guildLink } from "@/features/guilds/utils/navigation"
-import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router"
-import { SearchX } from "lucide-react"
 
 const GuildContextPage = () => {
   const { guildId, contextIdParam, defaultId, guild, context } = useGuildRoute()
@@ -13,7 +16,8 @@ const GuildContextPage = () => {
 
   const hasContextInUrl = guild && contextIdParam !== undefined
   const isDefaultInUrl = hasContextInUrl && contextIdParam === defaultId
-  const isStalePreference = hasContextInUrl && !context && contextIdParam === lastContextId
+  const isStalePreference =
+    hasContextInUrl && !context && contextIdParam === lastContextId
 
   if (guildId !== undefined && (isDefaultInUrl || isStalePreference)) {
     return <Navigate {...guildLink(guildId)} replace search hash />
@@ -29,7 +33,9 @@ const GuildContextPage = () => {
         variant="warning"
         description="This context doesn't exist in this guild or you can't access it."
         showDefaultActions={false}
-        actions={[{ label: "Open the default context", onClick: openDefaultContext }]}
+        actions={[
+          { label: "Open the default context", onClick: openDefaultContext },
+        ]}
       />
     )
   }
@@ -37,4 +43,6 @@ const GuildContextPage = () => {
   return <GuildOverview />
 }
 
-export const Route = createFileRoute("/guilds/$guildId/contexts/$contextId/")({ component: GuildContextPage })
+export const Route = createFileRoute("/guilds/$guildId/contexts/$contextId/")({
+  component: GuildContextPage,
+})

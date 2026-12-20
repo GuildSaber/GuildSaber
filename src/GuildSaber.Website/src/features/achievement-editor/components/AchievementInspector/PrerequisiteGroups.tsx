@@ -1,3 +1,5 @@
+import { Plus, Trash2 } from "lucide-react"
+import type { GroupDraft } from "@/features/achievement-editor/utils/achievementDraft"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -7,8 +9,6 @@ import {
   type Choice,
   type GraphPick,
 } from "@/features/achievement-editor/components/InspectorControls"
-import type { GroupDraft } from "@/features/achievement-editor/utils/achievementDraft"
-import { Plus, Trash2 } from "lucide-react"
 
 function describeGroup({ count, ids }: GroupDraft) {
   const minimum = Number(count)
@@ -25,7 +25,9 @@ function describeGroup({ count, ids }: GroupDraft) {
     return "Require this achievement"
   }
 
-  return minimum === ids.length ? `Require all ${ids.length}` : `Require any ${minimum} of ${ids.length}`
+  return minimum === ids.length
+    ? `Require all ${ids.length}`
+    : `Require any ${minimum} of ${ids.length}`
 }
 
 interface Props {
@@ -38,10 +40,20 @@ interface Props {
   onAdd: () => void
 }
 
-export const PrerequisiteGroups = ({ groups, choices, busy, pick, onPick, onChange, onAdd }: Props) => (
+export const PrerequisiteGroups = ({
+  groups,
+  choices,
+  busy,
+  pick,
+  onPick,
+  onChange,
+  onAdd,
+}: Props) => (
   <fieldset disabled={busy} className="space-y-3 p-4">
     {choices.length > 0 && (
-      <p className="text-muted-foreground text-xs leading-relaxed">Players must meet the minimum in every group.</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Players must meet the minimum in every group.
+      </p>
     )}
     {groups.map((group, index) => (
       <PrerequisiteGroup
@@ -52,9 +64,17 @@ export const PrerequisiteGroups = ({ groups, choices, busy, pick, onPick, onChan
         picking={pick?.kind === "prerequisite" && pick.groupKey === group.key}
         onPick={onPick}
         onChange={(change) =>
-          onChange((previous) => previous.map((item) => (item.key === group.key ? change(item) : item)))
+          onChange((previous) =>
+            previous.map((item) =>
+              item.key === group.key ? change(item) : item,
+            ),
+          )
         }
-        onRemove={() => onChange((previous) => previous.filter((item) => item.key !== group.key))}
+        onRemove={() =>
+          onChange((previous) =>
+            previous.filter((item) => item.key !== group.key),
+          )
+        }
       />
     ))}
     <Button
@@ -65,10 +85,13 @@ export const PrerequisiteGroups = ({ groups, choices, busy, pick, onPick, onChan
       disabled={choices.length === 0}
       onClick={onAdd}
     >
-      <Plus className="size-3.5" /> {groups.length ? "Add another group" : "Add prerequisite group"}
+      <Plus className="size-3.5" />{" "}
+      {groups.length ? "Add another group" : "Add prerequisite group"}
     </Button>
     {choices.length === 0 && (
-      <p className="text-muted-foreground text-xs">Create another achievement to add it as a prerequisite.</p>
+      <p className="text-xs text-muted-foreground">
+        Create another achievement to add it as a prerequisite.
+      </p>
     )}
   </fieldset>
 )
@@ -83,7 +106,15 @@ interface PrerequisiteGroupProps {
   onRemove: () => void
 }
 
-const PrerequisiteGroup = ({ group, number, choices, picking, onPick, onChange, onRemove }: PrerequisiteGroupProps) => {
+const PrerequisiteGroup = ({
+  group,
+  number,
+  choices,
+  picking,
+  onPick,
+  onChange,
+  onRemove,
+}: PrerequisiteGroupProps) => {
   const available = choices.filter((choice) => !group.ids.includes(choice.id))
 
   const changeIds = (ids: number[]) => {
@@ -106,14 +137,16 @@ const PrerequisiteGroup = ({ group, number, choices, picking, onPick, onChange, 
     <div className="grid min-w-0 grid-cols-1 gap-2 border-t pt-2">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs font-semibold">
-          <span className="text-muted-foreground font-normal">Group {number} · </span>
+          <span className="font-normal text-muted-foreground">
+            Group {number} ·{" "}
+          </span>
           <span aria-live="polite">{describeGroup(group)}</span>
         </h3>
         <Button
           type="button"
           size="icon-sm"
           variant="ghost"
-          className="text-muted-foreground hover:text-destructive size-7 max-lg:size-10"
+          className="size-7 text-muted-foreground hover:text-destructive max-lg:size-10"
           aria-label={`Remove group ${number}`}
           onClick={() => {
             onPick(null)
@@ -168,7 +201,9 @@ const PrerequisiteGroup = ({ group, number, choices, picking, onPick, onChange, 
                 value={group.count}
                 onChange={(event) => changeCount(event.target.value)}
               />
-              <span className="text-muted-foreground text-xs">of {group.ids.length} selected</span>
+              <span className="text-xs text-muted-foreground">
+                of {group.ids.length} selected
+              </span>
             </div>
           )}
         </InspectorField>

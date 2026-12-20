@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router"
+import { Check, Clock3, LoaderCircle } from "lucide-react"
 import type { Guild } from "@/client"
 import { Button } from "@/components/ui/button"
 import { useSession } from "@/features/auth/hooks/useSession"
@@ -5,8 +7,6 @@ import GuildApplication from "@/features/guilds/components/GuildMembership/Guild
 import GuildDeparture from "@/features/guilds/components/GuildMembership/GuildDeparture"
 import { useJoinGuild } from "@/features/guilds/hooks/useJoinGuild"
 import { departureRequest, isJoined } from "@/features/guilds/utils/membership"
-import { Link } from "@tanstack/react-router"
-import { Check, Clock3, LoaderCircle } from "lucide-react"
 
 interface Props {
   guild: Guild
@@ -24,12 +24,16 @@ const GuildMembership = ({ guild, variant = "guild" }: Props) => {
   if (!session) {
     return (
       <Button asChild className="max-lg:h-11">
-        <Link to="/auth">{requireSubmission ? "Sign in to apply" : "Sign in to join"}</Link>
+        <Link to="/auth">
+          {requireSubmission ? "Sign in to apply" : "Sign in to join"}
+        </Link>
       </Button>
     )
   }
 
-  const member = session.members.find((candidate) => candidate.guildId === guild.id)
+  const member = session.members.find(
+    (candidate) => candidate.guildId === guild.id,
+  )
   const joined = isJoined(member)
 
   if (member && (joined || member.joinState === "Requested")) {
@@ -39,8 +43,14 @@ const GuildMembership = ({ guild, variant = "guild" }: Props) => {
     return (
       <div className="flex flex-wrap items-center gap-x-1 @min-[15rem]:justify-end">
         {member.joinState === "Requested" && (
-          <span className="flex items-center gap-1.5 text-sm @max-[20rem]:text-xs" role="status">
-            <Clock3 className="size-4 shrink-0 @max-[32rem]:hidden" aria-hidden />
+          <span
+            className="flex items-center gap-1.5 text-sm @max-[20rem]:text-xs"
+            role="status"
+          >
+            <Clock3
+              className="size-4 shrink-0 @max-[32rem]:hidden"
+              aria-hidden
+            />
             <span className="@max-[32rem]:sr-only">Application pending</span>
             <span className="hidden @max-[32rem]:inline" aria-hidden>
               Pending
@@ -50,8 +60,13 @@ const GuildMembership = ({ guild, variant = "guild" }: Props) => {
 
         {showJoined && (
           <span className="flex items-center gap-1.5 text-sm" role="status">
-            <Check className="size-4 text-emerald-700 dark:text-emerald-400" aria-hidden />
-            <span className={variant === "profile" ? "sr-only" : undefined}>Joined</span>
+            <Check
+              className="size-4 text-emerald-700 dark:text-emerald-400"
+              aria-hidden
+            />
+            <span className={variant === "profile" ? "sr-only" : undefined}>
+              Joined
+            </span>
           </span>
         )}
 
@@ -69,15 +84,24 @@ const GuildMembership = ({ guild, variant = "guild" }: Props) => {
   }
 
   if (member?.joinState === "Banned") {
-    return <span className="text-muted-foreground text-sm">Banned from this guild</span>
+    return (
+      <span className="text-sm text-muted-foreground">
+        Banned from this guild
+      </span>
+    )
   }
 
   if (member?.joinState === "Invited") {
-    return <span className="text-muted-foreground text-sm">Invited</span>
+    return <span className="text-sm text-muted-foreground">Invited</span>
   }
 
   if (requireSubmission) {
-    return <GuildApplication guild={guild} refused={member?.joinState === "Refused"} />
+    return (
+      <GuildApplication
+        guild={guild}
+        refused={member?.joinState === "Refused"}
+      />
+    )
   }
 
   return <JoinGuildButton guild={guild} />

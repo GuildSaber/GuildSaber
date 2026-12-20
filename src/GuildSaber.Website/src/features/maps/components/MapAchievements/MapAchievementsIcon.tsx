@@ -1,16 +1,29 @@
-import { cn } from "@/lib/utils"
-import { getCdnUrl } from "@/utils/url"
 import { Trophy } from "lucide-react"
 import { useState } from "react"
+import { cn } from "@/lib/utils"
+import { getCdnUrl } from "@/utils/url"
 
-export const MapAchievementsIcon = ({ id, color }: { id: number; color: string }) => {
+export const MapAchievementsIcon = ({
+  id,
+  color,
+}: {
+  id: number
+  color: string
+}) => {
   const [hasCover, setHasCover] = useState(true)
   const handleError = () => setHasCover(false)
 
   return (
     <div
-      className={cn("grid size-10 shrink-0 place-items-center overflow-hidden rounded-md", !hasCover && "border")}
-      style={hasCover ? undefined : { borderColor: color, backgroundColor: `${color}22` }}
+      className={cn(
+        "grid size-10 shrink-0 place-items-center overflow-hidden rounded-md",
+        !hasCover && "border",
+      )}
+      style={
+        hasCover
+          ? undefined
+          : { borderColor: color, backgroundColor: `${color}22` }
+      }
     >
       {hasCover ? (
         <img

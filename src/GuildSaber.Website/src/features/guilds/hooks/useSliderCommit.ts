@@ -1,6 +1,9 @@
 import { useRef, useState } from "react"
 
-export const useSliderCommit = (initialValue: number[], onCommit: (_v: number[]) => void) => {
+export const useSliderCommit = (
+  initialValue: number[],
+  onCommit: (_v: number[]) => void,
+) => {
   const [localValue, setLocalValue] = useState(initialValue)
   const latestRef = useRef(initialValue)
 

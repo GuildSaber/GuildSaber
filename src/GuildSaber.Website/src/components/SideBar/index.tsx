@@ -1,5 +1,13 @@
+import { Link, useLocation } from "@tanstack/react-router"
+import { useContext } from "react"
+import { useMediaQuery } from "usehooks-ts"
 import MobileMenu from "@/components/SideBar/MobileMenu"
-import { SidebarFooter, SidebarJoinLink, SidebarModLink, SidebarUserLink } from "@/components/SideBar/SidebarLinks"
+import {
+  SidebarFooter,
+  SidebarJoinLink,
+  SidebarModLink,
+  SidebarUserLink,
+} from "@/components/SideBar/SidebarLinks"
 import {
   SidebarPortalContext,
   MobileMenuSlot,
@@ -16,15 +24,18 @@ import { isJoined } from "@/features/guilds/utils/membership"
 import DesktopNotifications from "@/features/notifications/components/DesktopNotifications"
 import { useNotificationSummary } from "@/features/notifications/hooks/useNotificationSummary"
 import { cn } from "@/lib/utils"
-import { Link, useLocation } from "@tanstack/react-router"
-import { useContext } from "react"
-import { useMediaQuery } from "usehooks-ts"
 
-export { MobileMenuSlot, SidebarPortal, SidebarPortalProvider, useCloseSidebarPortal }
+export {
+  MobileMenuSlot,
+  SidebarPortal,
+  SidebarPortalProvider,
+  useCloseSidebarPortal,
+}
 
 const SideBar = () => {
   const { data: session } = useSession()
-  const { hasContent, meta, setContainer, closeRef } = useContext(SidebarPortalContext) ?? {}
+  const { hasContent, meta, setContainer, closeRef } =
+    useContext(SidebarPortalContext) ?? {}
   const pathname = useLocation({ select: (location) => location.pathname })
   const isDesktop = useMediaQuery("(min-width: 64rem)")
 
@@ -44,7 +55,12 @@ const SideBar = () => {
         />
 
         {hasContent && meta && setContainer && closeRef && (
-          <SidebarPortalSheet key={pathname} meta={meta} setContainer={setContainer} closeRef={closeRef} />
+          <SidebarPortalSheet
+            key={pathname}
+            meta={meta}
+            setContainer={setContainer}
+            closeRef={closeRef}
+          />
         )}
       </>
     )
@@ -52,18 +68,32 @@ const SideBar = () => {
 
   return (
     <div className="sticky top-0 hidden h-svh w-84 shrink-0 flex-col gap-3 p-3 lg:flex">
-      <Separator orientation="vertical" className="absolute inset-y-3 right-0 data-[orientation=vertical]:h-auto" />
+      <Separator
+        orientation="vertical"
+        className="absolute inset-y-3 right-0 data-[orientation=vertical]:h-auto"
+      />
 
-      <div className={cn("flex flex-col gap-4 overflow-y-auto p-3", hasContent ? "max-h-[55%] shrink-0" : "flex-1")}>
+      <div
+        className={cn(
+          "flex flex-col gap-4 overflow-y-auto p-3",
+          hasContent ? "max-h-[55%] shrink-0" : "flex-1",
+        )}
+      >
         <Link to="/">
           <div className="flex items-center gap-3">
             <img src="/gsLogo.svg" alt="GuildSaber" className="h-8 w-8" />
-            <h1 className="text-foreground hidden text-xl font-bold md:block">GuildSaber</h1>
+            <h1 className="hidden text-xl font-bold text-foreground md:block">
+              GuildSaber
+            </h1>
           </div>
         </Link>
 
         <div className="flex shrink-0 flex-col gap-1 empty:hidden">
-          {members.length ? <GuildsSelector members={members} /> : playerId !== undefined && <SidebarJoinLink />}
+          {members.length ? (
+            <GuildsSelector members={members} />
+          ) : (
+            playerId !== undefined && <SidebarJoinLink />
+          )}
 
           <ContextSelector />
         </div>
@@ -72,7 +102,12 @@ const SideBar = () => {
           <SidebarModLink />
 
           {playerId !== undefined && (
-            <DesktopNotifications key={playerId} playerId={playerId} summary={summary} onRefresh={refetch} />
+            <DesktopNotifications
+              key={playerId}
+              playerId={playerId}
+              summary={summary}
+              onRefresh={refetch}
+            />
           )}
         </div>
 
@@ -85,7 +120,10 @@ const SideBar = () => {
         <>
           <Separator className="h-0.5!" />
 
-          <div ref={setContainer} className="min-h-0 flex-1 overflow-y-auto rounded-xl p-3" />
+          <div
+            ref={setContainer}
+            className="min-h-0 flex-1 overflow-y-auto rounded-xl p-3"
+          />
         </>
       )}
     </div>

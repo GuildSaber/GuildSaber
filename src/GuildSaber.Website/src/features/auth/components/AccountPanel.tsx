@@ -1,11 +1,17 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Link } from "@tanstack/react-router"
+import { CircleX } from "lucide-react"
+import { parseAsString, useQueryStates } from "nuqs"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import AccountHeader from "@/features/auth/components/AccountHeader"
 import AccountSetup from "@/features/auth/components/AccountSetup"
 import SigninOptions from "@/features/auth/components/SigninOptions"
 import { useSession } from "@/features/auth/hooks/useSession"
-import { Link } from "@tanstack/react-router"
-import { CircleX } from "lucide-react"
-import { parseAsString, useQueryStates } from "nuqs"
 
 // The API encodes callback errors before serializing the query string.
 const decodeCallbackError = (error: string) => {
@@ -17,7 +23,11 @@ const decodeCallbackError = (error: string) => {
 }
 
 const AccountPanel = () => {
-  const [{ error, type, status }] = useQueryStates({ error: parseAsString, type: parseAsString, status: parseAsString })
+  const [{ error, type, status }] = useQueryStates({
+    error: parseAsString,
+    type: parseAsString,
+    status: parseAsString,
+  })
   const { data: session } = useSession()
   const isCallback = status && (type === "auth" || type === "discordLink")
 
@@ -49,9 +59,13 @@ const AccountPanel = () => {
             </>
           )}
 
-          <p className="text-muted-foreground mt-5 text-xs leading-5">
-            GuildSaber processes account and provider data when you sign in or link an account. See the{" "}
-            <Link className="text-primary underline underline-offset-4" to="/privacy-policy">
+          <p className="mt-5 text-xs leading-5 text-muted-foreground">
+            GuildSaber processes account and provider data when you sign in or
+            link an account. See the{" "}
+            <Link
+              className="text-primary underline underline-offset-4"
+              to="/privacy-policy"
+            >
               privacy policy
             </Link>
             .

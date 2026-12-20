@@ -12,7 +12,9 @@ export const useGuildShortcuts = (members: Member[]) => {
     guildId,
     name: guildName ?? `Guild #${guildId}`,
     link:
-      guildId === routeGuildId ? guildLink(guildId, contextId, defaultId) : guildLink(guildId, lastContexts?.[guildId]),
+      guildId === routeGuildId
+        ? guildLink(guildId, contextId, defaultId)
+        : guildLink(guildId, lastContexts?.[guildId]),
   }))
 
   const activeGuildId = routeGuildId ?? savedGuildId
@@ -21,4 +23,6 @@ export const useGuildShortcuts = (members: Member[]) => {
   return { shortcuts, selected }
 }
 
-export type GuildShortcutInfo = ReturnType<typeof useGuildShortcuts>["shortcuts"][number]
+export type GuildShortcutInfo = ReturnType<
+  typeof useGuildShortcuts
+>["shortcuts"][number]

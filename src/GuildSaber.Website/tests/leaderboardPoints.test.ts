@@ -23,7 +23,10 @@ test("a point from another context falls back to the map's first point", () => {
 })
 
 test("a deep link can select another point within the map's context", () => {
-  assert.equal(leaderboardPoints(guild, 2, "21").activePoint, guild.pointsLite[2])
+  assert.equal(
+    leaderboardPoints(guild, 2, "21").activePoint,
+    guild.pointsLite[2],
+  )
 })
 
 test("an empty or missing context never borrows points from the default context", () => {

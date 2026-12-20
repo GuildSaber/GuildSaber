@@ -1,13 +1,15 @@
+import { Filter } from "lucide-react"
 import { SidebarPortal } from "@/components/SideBar"
 import GuildMapsFilters from "@/features/guilds/components/GuildMaps/GuildMapsFilters"
 import GuildMapsList from "@/features/guilds/components/GuildMaps/GuildMapsList"
 import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
-import { Filter } from "lucide-react"
 
 const GuildMaps = () => {
   const { guild, contextId } = useGuildRoute()
 
-  const categories = guild?.categories.filter((category) => category.contextId === contextId)
+  const categories = guild?.categories.filter(
+    (category) => category.contextId === contextId,
+  )
 
   return (
     <section className="relative">

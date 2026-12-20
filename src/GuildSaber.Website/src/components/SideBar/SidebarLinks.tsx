@@ -1,8 +1,8 @@
+import { Link } from "@tanstack/react-router"
+import { Compass, LogIn, Package } from "lucide-react"
 import SidebarButton from "@/components/SideBar/SidebarButton"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { cn } from "@/lib/utils"
-import { Link } from "@tanstack/react-router"
-import { Compass, LogIn, Package } from "lucide-react"
 
 interface LinkProps {
   onClick?: () => void
@@ -43,7 +43,11 @@ export const SidebarUserLink = ({ onClick }: LinkProps) => {
     >
       <Link to="/auth" onClick={onClick}>
         {player ? (
-          <img alt="" className="size-9 shrink-0 rounded-lg object-cover" src={player.avatarUrl} />
+          <img
+            alt=""
+            className="size-9 shrink-0 rounded-lg object-cover"
+            src={player.avatarUrl}
+          />
         ) : (
           <LogIn aria-hidden className="size-6" />
         )}
@@ -55,7 +59,7 @@ export const SidebarUserLink = ({ onClick }: LinkProps) => {
 }
 
 export const SidebarFooter = ({ onClick }: LinkProps) => (
-  <footer className="text-muted-foreground flex flex-wrap items-center justify-start gap-x-4 text-xs max-lg:border-t max-lg:px-4 max-lg:py-1 lg:mt-auto">
+  <footer className="flex flex-wrap items-center justify-start gap-x-4 text-xs text-muted-foreground max-lg:border-t max-lg:px-4 max-lg:py-1 lg:mt-auto">
     <a
       href="https://github.com/GuildSaber/GuildSaber"
       className="flex min-h-11 items-center hover:underline lg:min-h-7"
@@ -64,7 +68,11 @@ export const SidebarFooter = ({ onClick }: LinkProps) => (
       Source Code
     </a>
 
-    <Link to="/privacy-policy" className="flex min-h-11 items-center hover:underline lg:min-h-7" onClick={onClick}>
+    <Link
+      to="/privacy-policy"
+      className="flex min-h-11 items-center hover:underline lg:min-h-7"
+      onClick={onClick}
+    >
       Privacy Policy
     </Link>
   </footer>
