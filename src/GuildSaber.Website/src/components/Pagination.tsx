@@ -78,7 +78,7 @@ const Pagination = ({
         className,
       )}
     >
-      <PaginationContent className="rounded-lg border bg-background p-[0.2rem] select-none">
+      <PaginationContent className="rounded-lg border bg-background p-[0.2rem] backdrop-blur-sm select-none supports-backdrop-filter:bg-background/70">
         <PaginationItem>
           <PaginationPrevious
             onClick={() => {
