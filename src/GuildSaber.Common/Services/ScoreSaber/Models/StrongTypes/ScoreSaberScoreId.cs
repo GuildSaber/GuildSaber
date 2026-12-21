@@ -39,15 +39,13 @@ public readonly record struct ScoreSaberScoreId
 public class ScoreSaberScoreIdJsonConverter : JsonConverter<ScoreSaberScoreId>
 {
     public override ScoreSaberScoreId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var value))
-            return ScoreSaberScoreId.CreateUnsafe(value).Value;
-
-        if (reader.TokenType == JsonTokenType.String && int.TryParse(reader.GetString(), out var stringValue))
-            return ScoreSaberScoreId.CreateUnsafe(stringValue).Value;
-
-        throw new JsonException("Cannot convert to ScoreSaberScoreId");
-    }
+        => reader.TokenType switch
+        {
+            JsonTokenType.String when ScoreSaberScoreId.TryParse(reader.GetString()).TryGetValue(out var id) => id,
+            JsonTokenType.Number when reader.TryGetInt32(out var value)
+                                      && ScoreSaberScoreId.TryCreate(value).TryGetValue(out var id) => id,
+            _ => throw new JsonException("Cannot convert to ScoreSaberScoreId")
+        };
 
     public override void Write(Utf8JsonWriter writer, ScoreSaberScoreId value, JsonSerializerOptions options)
         => writer.WriteNumberValue(value);

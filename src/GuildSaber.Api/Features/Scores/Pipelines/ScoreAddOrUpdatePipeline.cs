@@ -57,16 +57,14 @@ public sealed class ScoreAddOrUpdatePipeline(
                 && x.SetAt > setAt.AddSeconds(-2) && x.SetAt < setAt.AddSeconds(2)
                 && x.BaseScore == baseScore));
 
-    private static readonly Func<ServerDbContext, PlayerId, SongDifficultyId, DateTimeOffset, BaseScore,
+    private static readonly Func<ServerDbContext, PlayerId, SongDifficultyId, ScoreSaberScoreId,
         CancellationToken, Task<ScoreSaberScore?>> _findExistingScoreSaberScoreQuery = EF.CompileAsyncQuery((
-            ServerDbContext dbContext, PlayerId playerId,
-            SongDifficultyId songDifficultyId,
-            DateTimeOffset setAt, BaseScore baseScore, CancellationToken token)
-        => dbContext.ScoreSaberScores.FirstOrDefault(x =>
-            x.PlayerId == playerId
-            && x.SongDifficultyId == songDifficultyId
-            && x.SetAt > setAt.AddSeconds(-2) && x.SetAt < setAt.AddSeconds(2)
-            && x.BaseScore == baseScore));
+            ServerDbContext dbContext, PlayerId playerId, SongDifficultyId songDifficultyId,
+            ScoreSaberScoreId scoreId, CancellationToken token)
+        => dbContext.ScoreSaberScores
+            .FirstOrDefault(x => x.PlayerId == playerId
+                                 && x.SongDifficultyId == songDifficultyId
+                                 && x.ScoreSaberScoreId == scoreId));
 
     private record ScoreRankingContext(
         RankedMap[] RankedMapsWithVersionsWithSongDifficulty,
@@ -133,9 +131,18 @@ public sealed class ScoreAddOrUpdatePipeline(
                         .OwnsPlatformAsync(state.platformId, token))
                     return (ScoreUpdate?)null;
 
+                // Live and historical imports can both reach the same play before either has inserted it.
+                if (state.score is ScoreSaberScore scoreSaber)
+                    await state.dbContext.Database.ExecuteSqlAsync(
+                        $"SELECT pg_advisory_xact_lock(2, {(int)scoreSaber.ScoreSaberScoreId})", token);
+
                 var result = await SaveScoreAsync(state.score, state.dbContext, token);
 
                 await transaction.CommitAsync(token);
+
+                // Ranking must not write stale statistics discriminators over a concurrent import.
+                state.dbContext.ChangeTracker.Clear();
+
                 return result;
             }, token);
 
@@ -460,18 +467,16 @@ public sealed class ScoreAddOrUpdatePipeline(
         ScoreSaberScore score, ServerDbContext dbContext, CancellationToken token)
     {
         var oldScore = await _findExistingScoreSaberScoreQuery(
-            dbContext,
-            score.PlayerId,
-            score.SongDifficultyId,
-            score.SetAt,
-            score.BaseScore,
-            token);
+            dbContext, score.PlayerId, score.SongDifficultyId, score.ScoreSaberScoreId, token);
+
         if (oldScore is null)
             return None;
 
-        /* The score seems to be the exact same, no need to update.
-         * It might just be a full score recalculation/refresh (no need to update). */
-        if (score.Id == oldScore.Id && score.ScoreSaberScoreId == oldScore.ScoreSaberScoreId)
+        // A later import can return the same play with less complete statistics.
+        if (score.Id == oldScore.Id
+            || score.Statistics is null
+            || score.Statistics.WinTracker.PauseStatistics is null
+            && oldScore.Statistics?.WinTracker.PauseStatistics is not null)
             return new ScoreUpdate(oldScore, oldScore);
 
         score.Id = oldScore.Id;

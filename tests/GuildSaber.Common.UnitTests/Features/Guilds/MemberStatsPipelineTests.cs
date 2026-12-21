@@ -50,7 +50,7 @@ using StatisticsRetry = GuildSaber.Database.Models.Server.Scores.BeatLeaderScore
 
 namespace GuildSaber.Common.UnitTests.Features.Guilds;
 
-public class MemberStatsPipelineTests
+public partial class MemberStatsPipelineTests
 {
     private static readonly RankedMapId _map = new(1);
     private static readonly Point.PointId _point = new(3);
@@ -123,13 +123,16 @@ public class MemberStatsPipelineTests
         }
     }
 
-    private sealed class PauseBeforeMapLock(TaskCompletionSource reached, Task resume) : DbCommandInterceptor
+    private sealed class PauseBeforeAdvisoryLock(
+        TaskCompletionSource reached,
+        Task resume,
+        string function = "pg_advisory_xact_lock") : DbCommandInterceptor
     {
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
             CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("pg_advisory_xact_lock", StringComparison.Ordinal))
+            if (command.CommandText.Contains(function, StringComparison.Ordinal))
             {
                 reached.TrySetResult();
                 await resume.WaitAsync(cancellationToken);
@@ -571,7 +574,7 @@ public class MemberStatsPipelineTests
 
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var reviewing = Services(database, new PauseBeforeMapLock(reached, resume.Task));
+        await using var reviewing = Services(database, new PauseBeforeAdvisoryLock(reached, resume.Task));
         await using var reviewer = reviewing.CreateAsyncScope();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var token = timeout.Token;
@@ -814,8 +817,11 @@ public class MemberStatsPipelineTests
             ],
             new ScoreSaberResponses.PaginationMetadata(1, 2, 3, 2));
         var pages = 0;
-        using var http = new HttpClient(new ScoreHandler((_, _) =>
+        using var http = new HttpClient(new ScoreHandler((uri, _) =>
         {
+            if (uri.AbsolutePath.EndsWith("/stats", StringComparison.Ordinal))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+
             if (++pages == 1)
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
@@ -1102,7 +1108,7 @@ public class MemberStatsPipelineTests
 
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var firstProvider = Services(database, new PauseBeforeMapLock(reached, resume.Task), http);
+        await using var firstProvider = Services(database, new PauseBeforeAdvisoryLock(reached, resume.Task), http);
         await using var firstScope = firstProvider.CreateAsyncScope();
         var firstRepair = firstScope.ServiceProvider.GetRequiredService<RetryBeatLeaderScoreStatisticsJob>()
             .DoWorkAsync(CancellationToken.None);

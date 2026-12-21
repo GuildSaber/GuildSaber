@@ -68,6 +68,8 @@ services:
       scoresaber_api: "https://scoresaber.com/"
       services__beatleader-socket__default__0: "wss://sockets.api.beatleader.com/"
       beatleader_socket: "wss://sockets.api.beatleader.com/"
+      services__scoresaber-socket__default__0: "wss://scoresaber.com/"
+      scoresaber_socket: "wss://scoresaber.com/"
       LinkSettings:ApiBaseUri: "${LINKSETTINGS_APIBASEURI}"
       LinkSettings:WebsiteBaseUri: "${LINKSETTINGS_WEBSITEBASEURI}"
       LinkSettings:CdnBaseUri: "${LINKSETTINGS_CDNBASEURI}"

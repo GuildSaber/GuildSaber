@@ -7,7 +7,7 @@ Client for the following Services:
 
 - BeatLeader (Fully typed client with websocket support as an asynchronous stream abstraction returning discriminated
   unions of events and responses).
-- ScoreSaber (Just the strict minimum to get the data we need).
+- ScoreSaber (Player history, leaderboards, score statistics and an asynchronous WebSocket stream of live scores).
 - LegacyGuildSaber (To allow synchronizing data with the old API while the transition is still ongoing).
 - BeatSaver (To get the maps data and metadata we need).
 

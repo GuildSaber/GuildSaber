@@ -106,7 +106,6 @@ public class ScoreSaberApiTests
                 "because the scores should be sorted according to the specified sortBy");
 
         scores.Should().HaveCount((requestOptions.MaxPage - requestOptions.Page + 1) * requestOptions.PageSize);
-        scores.Should().OnlyContain(x => x.Score.PersonalBest);
     }
 
     [Test]

@@ -108,6 +108,7 @@ public class AddRankedMapPipeline(
                     continue;
 
                 var abstractScore = await score.MapAsync(playerId, songDifficulty.Id,
+                    await scoreSaberApi.FetchStatisticsForImportAsync(score.Id, logger, token),
                     hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync, token);
 
                 await scoreAddOrUpdatePipeline.ImportAsync(abstractScore, platformId, token);

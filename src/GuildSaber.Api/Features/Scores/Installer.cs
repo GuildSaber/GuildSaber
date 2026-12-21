@@ -12,7 +12,9 @@ public static class ScoresInstaller
     public static IServiceCollection AddScoresFeature(this IServiceCollection services)
     {
         if (Assembly.GetEntryAssembly()?.GetName().Name != "GetDocument.Insider")
-            services.AddHostedService<BeatLeaderScoreSyncWorker>();
+            services
+                .AddHostedService<BeatLeaderScoreSyncWorker>()
+                .AddHostedService<ScoreSaberScoreSyncWorker>();
 
         return services
             .AddScoped<HmdResolverService>()

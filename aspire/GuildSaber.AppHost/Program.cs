@@ -60,6 +60,7 @@ var apiService = builder.AddDotnetProject("api", "../../src/GuildSaber.Api",
     .WithReference("beatsaver-api", new Uri("https://api.beatsaver.com/"))
     .WithReference("scoresaber-api", new Uri("https://scoresaber.com/"))
     .WithReference("beatleader-socket", new Uri("wss://sockets.api.beatleader.com/"))
+    .WithReference("scoresaber-socket", new Uri("wss://scoresaber.com/"))
     .WithHttpEndpoint(port: builder.ExecutionContext.IsRunMode ? 5042 : null, isProxied: false)
     .WithHttpHealthCheck("/health")
     .WithExternalHttpEndpoints()

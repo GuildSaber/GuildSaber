@@ -39,15 +39,13 @@ public readonly record struct SSLeaderboardId
 public class SSLeaderboardIdJsonConverter : JsonConverter<SSLeaderboardId>
 {
     public override SSLeaderboardId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var value))
-            return SSLeaderboardId.CreateUnsafe(value).Value;
-
-        if (reader.TokenType == JsonTokenType.String && int.TryParse(reader.GetString(), out var stringValue))
-            return SSLeaderboardId.CreateUnsafe(stringValue).Value;
-
-        throw new JsonException("Cannot convert to SSLeaderboardId");
-    }
+        => reader.TokenType switch
+        {
+            JsonTokenType.String when SSLeaderboardId.TryParse(reader.GetString()).TryGetValue(out var id) => id,
+            JsonTokenType.Number when reader.TryGetInt32(out var value)
+                                      && SSLeaderboardId.TryCreate(value).TryGetValue(out var id) => id,
+            _ => throw new JsonException("Cannot convert to SSLeaderboardId")
+        };
 
     public override void Write(Utf8JsonWriter writer, SSLeaderboardId value, JsonSerializerOptions options)
         => writer.WriteNumberValue(value);

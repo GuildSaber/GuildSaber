@@ -59,6 +59,14 @@ public static class ExternalApisSetup
             return new BeatLeaderGeneralSocketStream(uri);
         });
 
+        builder.Services.AddTransient<ScoreSaberSocketStream>(_ =>
+        {
+            var uri = builder.Configuration.GetValue<Uri>("services:scoresaber-socket:default:0")
+                      ?? new Uri("wss://scoresaber.com/");
+
+            return new ScoreSaberSocketStream(uri);
+        });
+
         builder.Services.AddSingleton(static provider =>
         {
             var settings = provider.GetRequiredService<IOptions<S3Settings>>().Value;

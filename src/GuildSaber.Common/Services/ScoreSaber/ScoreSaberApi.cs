@@ -24,6 +24,11 @@ public class ScoreSaberApi(HttpClient httpClient)
         }
     };
 
+    private static readonly JsonSerializerOptions _scoreDetailsOptions = new(_jsonOptions)
+    {
+        RespectNullableAnnotations = true
+    };
+
     /// <summary>
     /// Generic options for paginated requests with sorting and ordering capabilities.
     /// </summary>
@@ -43,7 +48,7 @@ public class ScoreSaberApi(HttpClient httpClient)
     private Uri GetPlayerScoreUrl(ScoreSaberId playerId, PaginatedRequestOptions<PlayerScoresSortBy> requestOptions)
         => new(
             $"api/v2/players/{playerId}/scores?page={requestOptions.Page}&limit={requestOptions.PageSize}" +
-            $"&sort={JsonNamingPolicy.CamelCase.ConvertName(requestOptions.SortBy.ToString())}&personalBest=true",
+            $"&sort={JsonNamingPolicy.CamelCase.ConvertName(requestOptions.SortBy.ToString())}&personalBest=all",
             UriKind.Relative
         );
 
@@ -144,6 +149,44 @@ public class ScoreSaberApi(HttpClient httpClient)
                 || requestOptions.Page > page.Metadata.TotalPages)
                 yield break;
         }
+    }
+
+    public async Task<Result<ScoreDetails?>> GetScoreAsync(ScoreSaberScoreId scoreId, CancellationToken token)
+    {
+        var result = await Try(async () =>
+        {
+            using var response = await httpClient.GetAsync($"api/v2/scores/{scoreId}", token);
+
+            if (response.StatusCode == HttpStatusCode.NotFound) return null;
+
+            var details = await response.EnsureSuccessStatusCode().Content
+                .ReadFromJsonAsync<ScoreDetails>(_scoreDetailsOptions, token);
+
+            return details is not null && details.Score.Id == scoreId
+                ? details
+                : throw new JsonException($"Expected ScoreSaber score {scoreId}.");
+        }, exception => $"Failed to retrieve ScoreSaber score {scoreId}: {exception.Message}");
+
+        token.ThrowIfCancellationRequested();
+
+        return result;
+    }
+
+    public async Task<Result<ScoreStats?>> GetScoreStatisticsAsync(ScoreSaberScoreId scoreId, CancellationToken token)
+    {
+        var result = await Try(async () =>
+        {
+            using var response = await httpClient.GetAsync($"api/v2/scores/{scoreId}/stats", token);
+
+            return response.StatusCode == HttpStatusCode.NotFound
+                ? null
+                : await response.EnsureSuccessStatusCode().Content
+                    .ReadFromJsonAsync<ScoreStats>(_scoreDetailsOptions, token);
+        }, exception => $"Failed to retrieve statistics for ScoreSaber score {scoreId}: {exception.Message}");
+
+        token.ThrowIfCancellationRequested();
+
+        return result;
     }
 
     public async Task<Result<Leaderboard?>> GetLeaderboardInfoAsync(

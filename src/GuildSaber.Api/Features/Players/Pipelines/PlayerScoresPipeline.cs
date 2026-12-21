@@ -258,6 +258,7 @@ public sealed class PlayerScoresPipeline(
                 .TryGetValue(out var difficultyId)) continue;
 
             var abstractScore = await playerScore.Score.MapAsync(playerId, difficultyId,
+                await scoreSaberApi.FetchStatisticsForImportAsync(playerScore.Score.Id, logger, token),
                 hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync, token);
 
             if (await addOrUpdatePipeline.ImportAsync(abstractScore, platformId, token) is not { } pipelineResult)
@@ -290,17 +291,22 @@ public sealed class PlayerScoresPipeline(
     }
 
     /// <summary>Resolves a ScoreSaber score's difficulty, learning its leaderboard ID when it was previously unavailable.</summary>
-    public static async Task<Maybe<SongDifficultyId>> ResolveSongDifficultyIdAsync(
+    public static Task<Maybe<SongDifficultyId>> ResolveSongDifficultyIdAsync(
         Leaderboard leaderboard, ServerDbContext dbContext, CancellationToken token)
+        => ResolveSongDifficultyIdAsync(leaderboard.Id, leaderboard.Map.Hash, leaderboard.Difficulty.EDifficulty,
+            leaderboard.Difficulty.GameMode, dbContext, token);
+
+    internal static async Task<Maybe<SongDifficultyId>> ResolveSongDifficultyIdAsync(
+        SSLeaderboardId leaderboardId, string songHash, EDifficulty difficulty, SSGameMode gameMode,
+        ServerDbContext dbContext, CancellationToken token)
     {
-        if ((await GetSongDifficultyIdAsync(leaderboard.Id, dbContext, token)).TryGetValue(out var difficultyId))
+        if ((await GetSongDifficultyIdAsync(leaderboardId, dbContext, token)).TryGetValue(out var difficultyId))
             return From(difficultyId);
 
         // ScoreSaber also sends OST identifiers, which are not BeatSaver song hashes.
-        if (!SongHash.TryCreate(leaderboard.Map.Hash).TryGetValue(out var hash))
+        if (!SongHash.TryCreate(songHash).TryGetValue(out var hash))
             return None;
 
-        var difficulty = leaderboard.Difficulty.EDifficulty;
         var candidates = await dbContext.Songs
             .Where(song => EF.Functions.ILike(song.Hash, hash))
             .SelectMany(song => song.SongDifficulties)
@@ -310,8 +316,8 @@ public sealed class PlayerScoresPipeline(
 
         var matches = candidates
             .Where(candidate
-                => SSGameMode.TryCreate(candidate.GameMode).TryGetValue(out var gameMode)
-                   && string.Equals(gameMode, leaderboard.Difficulty.GameMode, StringComparison.OrdinalIgnoreCase))
+                => SSGameMode.TryCreate(candidate.GameMode).TryGetValue(out var mode)
+                   && string.Equals(mode, gameMode, StringComparison.OrdinalIgnoreCase))
             .Take(2)
             .ToArray();
 
@@ -321,10 +327,10 @@ public sealed class PlayerScoresPipeline(
         var songDifficulties = dbContext.SongDifficulties.Where(x => x.Id == match.Id);
         var updatedCount = await songDifficulties
             .Where(x => x.SSLeaderboardId == null)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SSLeaderboardId, leaderboard.Id), token);
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SSLeaderboardId, leaderboardId), token);
 
         // Another import may have resolved it concurrently. Never overwrite a different identity.
-        return updatedCount > 0 || await songDifficulties.AnyAsync(x => x.SSLeaderboardId == leaderboard.Id, token)
+        return updatedCount > 0 || await songDifficulties.AnyAsync(x => x.SSLeaderboardId == leaderboardId, token)
             ? From(match.Id)
             : None;
     }
