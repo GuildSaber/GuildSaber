@@ -4,6 +4,7 @@ using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Features.Scores.Services;
 using GuildSaber.Common.Services.BeatLeader;
+using GuildSaber.Common.Services.BeatLeader.Errors;
 using GuildSaber.Common.Services.BeatLeader.Models.Responses;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Mappers.BeatLeader;
@@ -22,12 +23,15 @@ public class BeatLeaderScoreSyncWorker(
     protected override async Task ExecuteAsync(CancellationToken token)
     {
         await using var scope = serviceScopeFactory.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ServerDbContext>();
-        var hmdResolver = scope.ServiceProvider.GetRequiredService<HmdResolverService>();
-        var controllerResolver = scope.ServiceProvider.GetRequiredService<ControllerResolverService>();
-        var scoreAddOrUpdatePipeline = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
-        var memberPointStatsPipeline = scope.ServiceProvider.GetRequiredService<MemberPointStatsPipeline>();
-        var memberAchievementStatsPipeline = scope.ServiceProvider.GetRequiredService<MemberAchievementStatsPipeline>();
+        var (dbContext, hmdResolver, controllerResolver, scoreAddOrUpdatePipeline, memberPointStatsPipeline,
+            memberAchievementStatsPipeline) = (
+            scope.ServiceProvider.GetRequiredService<ServerDbContext>(),
+            scope.ServiceProvider.GetRequiredService<HmdResolverService>(),
+            scope.ServiceProvider.GetRequiredService<ControllerResolverService>(),
+            scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>(),
+            scope.ServiceProvider.GetRequiredService<MemberPointStatsPipeline>(),
+            scope.ServiceProvider.GetRequiredService<MemberAchievementStatsPipeline>()
+        );
 
         do
         {
@@ -35,7 +39,13 @@ public class BeatLeaderScoreSyncWorker(
             {
                 if (!result.TryGetValue(out var response, out var error))
                 {
-                    logger.LogError("WebSocket error: {Error}", error);
+                    if (error is ClientWebSocketStreamError.DeserializationError invalid)
+                    {
+                        logger.LogWarning(invalid.Exception, "Skipping an invalid BeatLeader message");
+                        continue;
+                    }
+
+                    logger.LogError("BeatLeader WebSocket error: {Error}", error);
                     break;
                 }
 

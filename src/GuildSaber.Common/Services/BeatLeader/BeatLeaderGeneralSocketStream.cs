@@ -33,6 +33,8 @@ public sealed class BeatLeaderGeneralSocketStream(Uri baseUri) : IAsyncEnumerabl
     {
         PropertyNameCaseInsensitive = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        AllowOutOfOrderMetadataProperties = true,
+        RespectNullableAnnotations = true,
         Converters = { new BeatLeaderIdJsonConverter(), new BeatLeaderScoreIdJsonConverter() }
     };
 
@@ -65,14 +67,15 @@ public sealed class BeatLeaderGeneralSocketStream(Uri baseUri) : IAsyncEnumerabl
     /// <list type="bullet">
     ///     <item>Establish a WebSocket connection to the BeatLeader general endpoint</item>
     ///     <item>Continuously receive and parse JSON messages until cancellation or connection loss</item>
+    ///     <item>Yield a deserialization error for a malformed message and continue with the next message</item>
     ///     <item>Automatically handle connection cleanup on completion or error</item>
-    ///     <item>Stop enumeration on cancellation, connection errors, or unknown message types</item>
+    ///     <item>Stop enumeration on cancellation, connection errors, or non-text WebSocket messages</item>
     /// </list>
     /// Supported message types are: "upload", "accepted", and "rejected".
-    /// Messages exceeding 5MB will result in a <see cref="Error.MessageTooLong" /> error.
+    /// A message that fills the 5 MiB buffer before its final fragment yields a <see cref="Error.MessageTooLong" /> error.
     /// </remarks>
     public async IAsyncEnumerator<Result<GeneralSocketMessage, Error>> GetAsyncEnumerator(
-        CancellationToken cancellationToken = new())
+        CancellationToken cancellationToken = default)
     {
         if (StreamAlreadyInUse())
             throw new InvalidOperationException("Stream is already in use.");
@@ -81,6 +84,7 @@ public sealed class BeatLeaderGeneralSocketStream(Uri baseUri) : IAsyncEnumerabl
         _receiveBufferWPos = 0;
 
         var connectResult = await TryConnectWebSocket(_webSocket, _generalUri, cancellationToken);
+
         try
         {
             if (connectResult.TryGetError(out var connectionException))
@@ -122,7 +126,7 @@ public sealed class BeatLeaderGeneralSocketStream(Uri baseUri) : IAsyncEnumerabl
                 }
 
                 if (!TryIncrementByChecked(ref _receiveBufferWPos, received.Count)
-                    || _receiveBufferWPos > MaxMessageLength)
+                    || _receiveBufferWPos == MaxMessageLength && !received.EndOfMessage)
                 {
                     yield return Failure<GeneralSocketMessage, Error>(
                         new MessageTooLong("Received message exceeds maximum length of 5 MB"));
@@ -135,10 +139,11 @@ public sealed class BeatLeaderGeneralSocketStream(Uri baseUri) : IAsyncEnumerabl
 
                 // Message should already be in UTF-8 format in this case, no need for encoding conversion
                 var mem = _receiveBuffer.AsMemory(0, _receiveBufferWPos);
-                yield return TryDeserializeMessage<GeneralSocketMessage>(mem.Span, _jsonOptions)
-                    .MapError(Error (error) => error);
 
                 _receiveBufferWPos = 0;
+
+                yield return TryDeserializeMessage<GeneralSocketMessage>(mem.Span, _jsonOptions)
+                    .MapError(Error (error) => error);
             }
         }
         finally
@@ -210,21 +215,18 @@ public sealed class BeatLeaderGeneralSocketStream(Uri baseUri) : IAsyncEnumerabl
         try
         {
             var message = JsonSerializer.Deserialize<T>(utf8Json, options);
+
             if (message is null)
                 return Failure<T, DeserializationError>(new DeserializationError(
                     new JsonException("Deserialized message is null"), Encoding.UTF8.GetString(utf8Json)));
 
             return message;
         }
-        catch (JsonException ex)
+        // System.Text.Json throws NotSupportedException when the message discriminator is missing.
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
-#if NETSTANDARD2_0
-            return Failure<T, DeserializationError>(
-                new DeserializationError(ex, Encoding.UTF8.GetString(utf8Json.ToArray())));
-#else
             return Failure<T, DeserializationError>(
                 new DeserializationError(ex, Encoding.UTF8.GetString(utf8Json)));
-#endif
         }
     }
 
@@ -234,6 +236,7 @@ public sealed class BeatLeaderGeneralSocketStream(Uri baseUri) : IAsyncEnumerabl
         try
         {
             await clientWebSocket.ConnectAsync(uri, cancellationToken);
+
             return UnitResult.Success<Exception>();
         }
         catch (Exception ex)
@@ -246,9 +249,10 @@ public sealed class BeatLeaderGeneralSocketStream(Uri baseUri) : IAsyncEnumerabl
     {
         if (_webSocket is { State: WebSocketState.Open or WebSocketState.CloseReceived })
         {
+            using var closeTimeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+
             try
             {
-                using var closeTimeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
                 await _webSocket.CloseAsync(
                     WebSocketCloseStatus.NormalClosure,
                     "Closing connection",

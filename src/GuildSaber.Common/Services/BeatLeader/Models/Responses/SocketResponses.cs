@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using GuildSaber.Common.Services.BeatLeader.Models.StrongTypes;
 
@@ -23,7 +24,8 @@ public abstract record GeneralSocketMessage(BeatLeaderId BeatLeaderId, BLLeaderb
 /// <summary>
 /// Represents different types of score events received from the BeatLeader WebSocket.
 /// </summary>
-public record GeneralSocketMessage<T>(T Data) : GeneralSocketMessage(Data.PlayerId, Data.LeaderboardId)
+public record GeneralSocketMessage<T>(T Data) : GeneralSocketMessage(
+    Data?.PlayerId ?? throw new JsonException("BeatLeader score data is required."), Data.LeaderboardId)
     where T : IUnprocessedScore
 {
     public required T Data { get; init; } = Data;

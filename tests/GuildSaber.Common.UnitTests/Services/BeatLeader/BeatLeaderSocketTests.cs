@@ -4,6 +4,9 @@ using AwesomeAssertions;
 using GuildSaber.Common.Services.BeatLeader;
 using GuildSaber.Common.Services.BeatLeader.Errors;
 using GuildSaber.Common.Services.BeatLeader.Models.Responses;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace GuildSaber.Common.UnitTests.Services.BeatLeader;
 
@@ -15,6 +18,69 @@ public class BeatLeaderSocketTests : IAsyncDisposable
         = new(new Uri("wss://sockets.api.beatleader.com/"));
 
     public async ValueTask DisposeAsync() => await _stream.DisposeAsync();
+
+    [Test]
+    public async Task GetAsyncEnumerator_ShouldRecoverFromMalformedMessagesAndEnforceTheBufferLimit()
+    {
+        // Arrange
+        var builder = WebApplication.CreateBuilder();
+
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+
+        await using var app = builder.Build();
+
+        app.UseWebSockets();
+        app.MapGet("/general", async context =>
+        {
+            using var socket = await context.WebSockets.AcceptWebSocketAsync();
+            var token = context.RequestAborted;
+            var upload = new byte[5 * 1024 * 1024];
+
+            // Pad a valid upload with JSON whitespace so it fills the last receive segment exactly.
+            upload.AsSpan().Fill((byte)' ');
+            """
+                {
+                  "message": "upload",
+                  "data": {
+                    "playerId": "76561198126131670", "leaderboardId": "123",
+                    "baseScore": 800, "modifiedScore": 800, "accuracy": 0.8, "badCuts": 0,
+                    "bombCuts": 0, "missedNotes": 0, "wallsHit": 0, "modifiers": "", "pauses": 0,
+                    "fullCombo": true, "hmd": 1, "controller": 1, "platform": "steam",
+                    "timeset": "1796083200", "timepost": 1796083200
+                  }
+                }
+                """u8.CopyTo(upload);
+
+            await socket.SendAsync("{}"u8.ToArray().AsMemory(), WebSocketMessageType.Text, true, token);
+            await socket.SendAsync("""{"message":"upload","data":null}"""u8.ToArray().AsMemory(),
+                WebSocketMessageType.Text, true, token);
+            await socket.SendAsync(upload.AsMemory(), WebSocketMessageType.Text, true, token);
+            await socket.SendAsync(upload.AsMemory(), WebSocketMessageType.Text, false, token);
+            await socket.SendAsync(" "u8.ToArray().AsMemory(), WebSocketMessageType.Text, true, token);
+            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, token);
+        });
+        await app.StartAsync();
+
+        var uri = new UriBuilder(app.Urls.Single()) { Scheme = "ws" }.Uri;
+        await using var stream = new BeatLeaderGeneralSocketStream(uri);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var messages = stream.GetAsyncEnumerator(timeout.Token);
+
+        // Act & Assert
+        (await messages.MoveNextAsync()).Should().BeTrue();
+        messages.Current.FailureShould().BeOfType<ClientWebSocketStreamError.DeserializationError>();
+
+        (await messages.MoveNextAsync()).Should().BeTrue();
+        messages.Current.FailureShould().BeOfType<ClientWebSocketStreamError.DeserializationError>();
+
+        (await messages.MoveNextAsync()).Should().BeTrue();
+        messages.Current.SuccessShould().BeOfType<GeneralSocketMessage<UploadedScore>>();
+
+        (await messages.MoveNextAsync()).Should().BeTrue();
+        messages.Current.FailureShould().BeOfType<ClientWebSocketStreamError.MessageTooLong>();
+        (await messages.MoveNextAsync()).Should().BeFalse();
+    }
 
     [Test]
     public async Task GetAsyncEnumerator_ShouldEstablishWebSocketConnection_WhenEnumerationStarts()
