@@ -80,6 +80,18 @@ internal static class PlayerQueries
 
             return db.Players.FromSql(FormattableStringFactory.Create(sql, playerId.Value));
         }
+
+        // The next statement must see any play committed while this import waited for its score lock.
+        public IQueryable<Player> LockedPlayerForScoreSaberImport(PlayerId playerId, ScoreSaberScoreId scoreId)
+        {
+            const string sql = $$"""
+                                 SELECT p.* FROM "{{nameof(ServerDbContext.Players)}}" p
+                                 CROSS JOIN pg_advisory_xact_lock(2, {1})
+                                 WHERE p."{{nameof(Player.Id)}}" = {0} FOR SHARE OF p
+                                 """;
+
+            return db.Players.FromSql(FormattableStringFactory.Create(sql, playerId.Value, (int)scoreId));
+        }
     }
 
     extension(IQueryable<Player> players)

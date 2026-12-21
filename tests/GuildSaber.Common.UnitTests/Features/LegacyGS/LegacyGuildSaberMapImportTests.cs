@@ -7,6 +7,7 @@ using GuildSaber.Api.Features.Guilds.Members;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.LegacyGS.Pipelines;
 using GuildSaber.Api.Features.MapRequests;
+using GuildSaber.Api.Features.Players;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.RankedMaps;
 using GuildSaber.Api.Features.Scores;
@@ -138,6 +139,7 @@ public class LegacyGuildSaberMapImportTests
             .AddLogging()
             .AddHybridCache().Services
             .AddSingleton(TimeProvider.System)
+            .AddSingleton<PlatformPlayerLookup>()
             .AddSingleton<IBackgroundTaskQueue>(new BackgroundTaskQueue(10))
             .AddSingleton<IHeavyBackgroundTaskQueue>(new HeavyBackgroundTaskQueue(10))
             .AddSingleton(new LegacyGuildSaberApi(legacy))

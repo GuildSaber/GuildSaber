@@ -130,8 +130,8 @@ public class PlayerEndpoints : IEndpoints
             : TypedResults.NotFound();
 
     private static async Task<Results<Ok<PlayerId>, NotFound>> LookupPlayerIdByPlatformAccountIdAsync(
-        PlatformAccountId id, ServerDbContext dbContext, CancellationToken token)
-        => await dbContext.FindByPlatformAsync(id, token) is { } playerId
+        PlatformAccountId id, PlatformPlayerLookup players, ServerDbContext dbContext, CancellationToken token)
+        => await players.FindByPlatformAsync(dbContext, id, token) is { } playerId
             ? TypedResults.Ok(playerId)
             : TypedResults.NotFound();
 }

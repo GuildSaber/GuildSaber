@@ -16,6 +16,39 @@ public partial class CubeCommunitySignInTests
     private const string ScoreSaberNative = "9151344419390780414";
 
     [Test]
+    public async Task SignInAndRefresh_ShouldInvalidateCachedScoreSaberAliases()
+    {
+        using var lookup = new PlatformPlayerLookup();
+
+        await RunAsync(async (client, issuer, db, _) =>
+        {
+            var steam = SteamId.TryParse(Steam).Value;
+            var previous = SteamId.TryParse(OtherSteam).Value;
+            var current = ScoreSaberNativeId.TryParse(ScoreSaberNative).Value;
+
+            (await lookup.FindByPlatformAsync(db, previous, default)).Should().BeNull();
+
+            issuer.Accounts = [new Account("steam", Steam), new Account("scoresaber", OtherSteam)];
+            (await SignInAsync(client, issuer, redirect: false)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+            var playerId = await db.Players
+                .Select(x => x.Id)
+                .SingleAsync();
+
+            (await lookup.FindByPlatformAsync(db, previous, default)).Should().Be(playerId);
+            (await lookup.FindByPlatformAsync(db, current, default)).Should().BeNull();
+
+            issuer.Accounts = [new Account("steam", Steam), new Account("scoresaber", ScoreSaberNative)];
+            (await SignInAsync(client, issuer, redirect: false, link: true)).StatusCode.Should()
+                .Be(HttpStatusCode.NoContent);
+
+            (await lookup.FindByPlatformAsync(db, previous, default)).Should().BeNull();
+            (await lookup.FindByPlatformAsync(db, current, default)).Should().Be(playerId);
+            (await lookup.FindByPlatformAsync(db, steam, default)).Should().Be(playerId);
+        }, lookup: lookup);
+    }
+
+    [Test]
     [Arguments(Steam)]
     [Arguments(MetaPC)]
     public Task SignIn_ShouldResolveThePlatformFromScoreSaberAlone(string id)
@@ -349,6 +382,7 @@ public partial class CubeCommunitySignInTests
     public async Task Refresh_ShouldReplaceTheLinkedQuestIdForAVerifiedSteamProfile()
     {
         var questId = "711";
+        using var lookup = new PlatformPlayerLookup();
         using var handler = new BeatLeaderHandler(() => BeatLeaderProfileResponse.Create(Steam,
             new { steamId = Steam, questId, oculusPCId = "" }));
 
@@ -360,19 +394,22 @@ public partial class CubeCommunitySignInTests
             var player = await db.Players.SingleAsync();
             var previous = BeatLeaderNativeId.TryParse(questId).Value;
 
-            (await db.FindByPlatformAsync(previous, default)).Should().Be(player.Id);
-
             questId = "712";
             (await SignInAsync(client, issuer, redirect: false, link: true)).StatusCode.Should()
                 .Be(HttpStatusCode.NoContent);
-            await queue.RunNextAsync();
+
             var current = BeatLeaderNativeId.TryParse(questId).Value;
 
-            (await db.FindByPlatformAsync(previous, default)).Should().BeNull();
-            (await db.FindByPlatformAsync(current, default)).Should().Be(player.Id);
+            (await lookup.FindByPlatformAsync(db, previous, default)).Should().Be(player.Id);
+            (await lookup.FindByPlatformAsync(db, current, default)).Should().BeNull();
+
+            await queue.RunNextAsync();
+
+            (await lookup.FindByPlatformAsync(db, previous, default)).Should().BeNull();
+            (await lookup.FindByPlatformAsync(db, current, default)).Should().Be(player.Id);
             (await db.Players.SingleAsync()).LinkedAccounts.BeatLeaderId.Should()
                 .Be(player.LinkedAccounts.BeatLeaderId);
-        }, beatLeader: handler);
+        }, beatLeader: handler, lookup: lookup);
     }
 
     [Test]

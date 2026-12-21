@@ -8,6 +8,7 @@ namespace GuildSaber.Api.Features.Players.Pipelines;
 
 public sealed class BeatLeaderProfilePipeline(
     ServerDbContext dbContext,
+    PlatformPlayerLookup players,
     BeatLeaderApi beatLeader,
     HmdResolverService hmdResolver,
     PlayerScoresPipeline scores,
@@ -56,6 +57,8 @@ public sealed class BeatLeaderProfilePipeline(
                     .SetProperty(x => x.HmdId, x => hmd ?? x.HmdId), token);
 
             if (updated == 0) return;
+
+            players.Invalidate(accounts, resolved);
         }
         catch (PostgresException exception) when (exception.IsGameAccountConflict)
         {

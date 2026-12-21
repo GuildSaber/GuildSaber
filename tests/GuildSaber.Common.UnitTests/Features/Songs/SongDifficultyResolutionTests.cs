@@ -47,6 +47,7 @@ using DraftResponse = GuildSaber.Api.Features.MapRequests.Services.MapProposalDr
 using BLResponses = GuildSaber.Common.Services.BeatLeader.Models.Responses;
 using SongDifficultyId = GuildSaber.Database.Models.Server.Songs.SongDifficulties.SongDifficulty.SongDifficultyId;
 using Player = GuildSaber.Database.Models.Server.Players.Player;
+using ScoreSaberPlayer = GuildSaber.Common.Services.ScoreSaber.Models.Responses.Player;
 
 namespace GuildSaber.Common.UnitTests.Features.Songs;
 
@@ -68,6 +69,20 @@ public class SongDifficultyResolutionTests
             Requests++;
             db.Database.CurrentTransaction.Should().BeNull();
             return Task.FromResult(new HttpResponseMessage(statusCode) { Content = new StringContent(body) });
+        }
+    }
+
+    private sealed class DifficultyReads : DbCommandInterceptor
+    {
+        public int Count { get; private set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Count++;
+
+            return ValueTask.FromResult(result);
         }
     }
 
@@ -512,6 +527,40 @@ public class SongDifficultyResolutionTests
     }
 
     [Test]
+    public async Task ScoreSaberPage_ShouldResolveKnownAndMissingLeaderboardsWithTwoReads()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var db = database.Context;
+        var known = CreatePlayerScore(123);
+        var hard = CreatePlayerScore(124, new string('A', 40), "solostandard", EDifficulty.Hard);
+        var oneSaber = CreatePlayerScore(125, gameMode: "OneSaber");
+        var conflict = CreatePlayerScore(126, new string('b', 40));
+        var unmatched = CreatePlayerScore(127, new string('c', 40));
+        var ost = CreatePlayerScore(128, "_ostFoo");
+        var reads = new DifficultyReads();
+
+        await db.SongDifficulties
+            .Where(x => x.Id == new SongDifficultyId(4))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SSLeaderboardId, known.Leaderboard.Id));
+
+        await using var context = database.CreateRetryingContext(reads);
+        var resolved = await PlayerScoresPipeline.ResolveSongDifficultyIdsAsync(
+            [known, hard, hard, oneSaber, conflict, unmatched, ost], context, CancellationToken.None);
+
+        reads.Count.Should().Be(2);
+        resolved.Should().HaveCount(3);
+        resolved[known.Leaderboard.Id].Should().Be(new SongDifficultyId(4));
+        resolved[hard.Leaderboard.Id].Should().Be(new SongDifficultyId(2));
+        resolved[oneSaber.Leaderboard.Id].Should().Be(new SongDifficultyId(3));
+
+        var repeated = await PlayerScoresPipeline.ResolveSongDifficultyIdsAsync(
+            [known, hard, oneSaber], context, CancellationToken.None);
+
+        reads.Count.Should().Be(3);
+        repeated.Should().BeEquivalentTo(resolved);
+    }
+
+    [Test]
     [Arguments("SoloStandard", EDifficulty.Expert, 1)]
     [Arguments("solostandard", EDifficulty.Hard, 2)]
     [Arguments("OneSaber", EDifficulty.Expert, 3)]
@@ -530,6 +579,29 @@ public class SongDifficultyResolutionTests
         resolved.Id.Should().Be(result.Value);
         resolved.SSLeaderboardId.Should().Be(_leaderboardId);
         database.Context.ChangeTracker.HasChanges().Should().BeFalse();
+    }
+
+    [Test]
+    public async Task DuplicateScoreSaberMappings_ShouldResolveTheSameDifficultyForLiveAndHistory()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var db = database.Context;
+        var play = CreatePlayerScore(123);
+
+        await db.SongDifficulties
+            .Where(x => x.Id == new SongDifficultyId(4))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SSLeaderboardId, play.Leaderboard.Id));
+        await db.SongDifficulties
+            .Where(x => x.Id == new SongDifficultyId(1))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SSLeaderboardId, play.Leaderboard.Id));
+
+        var live = await PlayerScoresPipeline.ResolveSongDifficultyIdAsync(
+            play.Leaderboard, db, CancellationToken.None);
+        var history = await PlayerScoresPipeline.ResolveSongDifficultyIdsAsync(
+            [play], db, CancellationToken.None);
+
+        live.Value.Should().Be(new SongDifficultyId(1));
+        history[play.Leaderboard.Id].Should().Be(live.Value);
     }
 
     [Test]
@@ -596,8 +668,11 @@ public class SongDifficultyResolutionTests
 
         var result = await PlayerScoresPipeline.ResolveSongDifficultyIdAsync(
             CreateLeaderboard(), database.Context, CancellationToken.None);
+        var page = await PlayerScoresPipeline.ResolveSongDifficultyIdsAsync(
+            [CreatePlayerScore(123)], database.Context, CancellationToken.None);
 
         result.HasValue.Should().BeFalse();
+        page.Should().BeEmpty();
         (await database.Context.SongDifficulties.AnyAsync(x => x.SSLeaderboardId != null)).Should().BeFalse();
     }
 
@@ -608,13 +683,15 @@ public class SongDifficultyResolutionTests
         await using var firstContext = database.CreateContext();
         await using var secondContext = database.CreateContext();
 
-        var results = await Task.WhenAll(
-            PlayerScoresPipeline.ResolveSongDifficultyIdAsync(CreateLeaderboard(), firstContext,
-                CancellationToken.None),
-            PlayerScoresPipeline.ResolveSongDifficultyIdAsync(CreateLeaderboard(), secondContext,
-                CancellationToken.None));
+        var live = PlayerScoresPipeline.ResolveSongDifficultyIdAsync(CreateLeaderboard(), firstContext,
+            CancellationToken.None);
+        var history = PlayerScoresPipeline.ResolveSongDifficultyIdsAsync([CreatePlayerScore(123)], secondContext,
+            CancellationToken.None);
 
-        results.Should().OnlyContain(x => x.HasValue && x.Value == new SongDifficultyId(1));
+        await Task.WhenAll(live, history);
+
+        (await live).Value.Should().Be(new SongDifficultyId(1));
+        (await history)[_leaderboardId].Should().Be(new SongDifficultyId(1));
         (await database.Context.SongDifficulties.CountAsync(x => x.SSLeaderboardId == _leaderboardId)).Should().Be(1);
     }
 
@@ -849,10 +926,24 @@ public class SongDifficultyResolutionTests
             ? CreateTimeoutClient()
             : CreateClient(HttpStatusCode.ServiceUnavailable);
         // No scores are returned or stored in this scenario, so score processing dependencies are unused.
-        var pipeline = new AddRankedMapPipeline(db, null!, new BeatLeaderApi(beatLeaderClient),
+        var pipeline = new AddRankedMapPipeline(db, null!, null!, new BeatLeaderApi(beatLeaderClient),
             new ScoreSaberApi(scoreSaberClient), null!, null!, NullLogger<AddRankedMapPipeline>.Instance);
 
         await pipeline.ExecuteAsync(difficulty, CancellationToken.None);
+    }
+
+    private static PlayerScore CreatePlayerScore(
+        int id, string? hash = null, string gameMode = "SoloStandard", EDifficulty difficulty = EDifficulty.Expert)
+    {
+        var player = new ScoreSaberPlayer(ScoreSaberId.TryCreate(SteamId.MinValue).Value, "Player", "Player",
+            "FR", null, "", 0, 0);
+        var score = new Score(1, 0, _createdAt, null, true, false, ScoreSaberScoreId.TryCreate(id).Value,
+            null, 1, 0, 115, [], true, player, PlayOutcome.Clear, null, 0, 1, 115, null, 0);
+        var leaderboard = CreateLeaderboard(hash, gameMode, difficulty);
+        var leaderboardId = SSLeaderboardId.TryCreate(id).Value;
+
+        return new PlayerScore(score,
+            leaderboard with { Id = leaderboardId, Difficulty = leaderboard.Difficulty with { Id = leaderboardId } });
     }
 
     private static Leaderboard CreateLeaderboard(

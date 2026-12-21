@@ -33,7 +33,11 @@ public static class ExternalApisSetup
             {
                 client.BaseAddress = new Uri("https+http://scoresaber-api");
                 client.DefaultRequestHeaders.Add("User-Agent", "GuildSaber");
-            }).UseSocketsHttpHandler((handler, _) => handler.PooledConnectionLifetime = TimeSpan.FromMinutes(5))
+            }).UseSocketsHttpHandler((handler, _) =>
+            {
+                handler.PooledConnectionLifetime = TimeSpan.FromMinutes(5);
+                handler.AutomaticDecompression = DecompressionMethods.All;
+            })
             .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
 
         builder.Services.AddHttpClient<BeatSaverApi>(client =>

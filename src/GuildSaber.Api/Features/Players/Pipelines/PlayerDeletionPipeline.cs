@@ -8,6 +8,7 @@ namespace GuildSaber.Api.Features.Players.Pipelines;
 
 public sealed class PlayerDeletionPipeline(
     ServerDbContext dbContext,
+    PlatformPlayerLookup players,
     IHeavyBackgroundTaskQueue queue,
     IServiceScopeFactory scopeFactory)
 {
@@ -48,6 +49,9 @@ public sealed class PlayerDeletionPipeline(
             }, token);
 
         if (deleted == 0) return false;
+
+        players.Clear();
+
         if (affected.Length == 0) return true;
 
         await queue.QueueBackgroundWorkItemAsync(async cancellationToken =>

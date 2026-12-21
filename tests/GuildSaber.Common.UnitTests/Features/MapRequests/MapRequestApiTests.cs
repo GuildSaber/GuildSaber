@@ -27,6 +27,7 @@ using GuildSaber.Api.Features.Guilds.Members;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Api.Features.MapRequests;
 using GuildSaber.Api.Features.MapRequests.Http;
+using GuildSaber.Api.Features.Players;
 using GuildSaber.Api.Features.Players.Http;
 using GuildSaber.Api.Features.Players.Notifications.Http;
 using GuildSaber.Api.Features.Players.Pipelines;
@@ -151,6 +152,7 @@ public partial class MapProposalServiceTests
         builder.Services.AddGuildMembersFeature();
         builder.Services.AddPointCurvesFeature();
         builder.Services.AddTransient<ScoreAddOrUpdatePipeline>();
+        builder.Services.AddSingleton<PlatformPlayerLookup>();
         builder.Services.AddScoped<PlayerDeletionPipeline>();
         builder.Services.AddSingleton(Options.Create(new GuildSettings
         {

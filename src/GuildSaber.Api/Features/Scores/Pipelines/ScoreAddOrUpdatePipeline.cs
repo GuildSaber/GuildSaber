@@ -127,14 +127,11 @@ public sealed class ScoreAddOrUpdatePipeline(
 
                 await using var transaction = await state.dbContext.Database.BeginTransactionAsync(token);
 
-                if (!await state.dbContext.LockedPlayer(state.score.PlayerId)
-                        .OwnsPlatformAsync(state.platformId, token))
-                    return (ScoreUpdate?)null;
+                var player = state.score is ScoreSaberScore scoreSaber
+                    ? state.dbContext.LockedPlayerForScoreSaberImport(scoreSaber.PlayerId, scoreSaber.ScoreSaberScoreId)
+                    : state.dbContext.LockedPlayer(state.score.PlayerId);
 
-                // Live and historical imports can both reach the same play before either has inserted it.
-                if (state.score is ScoreSaberScore scoreSaber)
-                    await state.dbContext.Database.ExecuteSqlAsync(
-                        $"SELECT pg_advisory_xact_lock(2, {(int)scoreSaber.ScoreSaberScoreId})", token);
+                if (!await player.OwnsPlatformAsync(state.platformId, token)) return (ScoreUpdate?)null;
 
                 var result = await SaveScoreAsync(state.score, state.dbContext, token);
 

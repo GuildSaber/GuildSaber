@@ -17,6 +17,7 @@ namespace GuildSaber.Api.Features.RankedMaps.Pipelines;
 
 public class AddRankedMapPipeline(
     ServerDbContext dbContext,
+    PlatformPlayerLookup players,
     ScoreAddOrUpdatePipeline scoreAddOrUpdatePipeline,
     BeatLeaderApi beatLeaderApi,
     ScoreSaberApi scoreSaberApi,
@@ -71,7 +72,7 @@ public class AddRankedMapPipeline(
             {
                 var platformId = score.PlayerId.PlatformAccountId;
 
-                if (await dbContext.FindByPlatformAsync(platformId, token) is not { } playerId)
+                if (await players.FindByPlatformAsync(dbContext, platformId, token) is not { } playerId)
                     continue;
 
                 var abstractScore = await score.MapAsync(playerId, songDifficulty.Id,
@@ -93,25 +94,39 @@ public class AddRankedMapPipeline(
                 SortDirection = SortDirection.Desc
             };
 
-            await foreach (var score in scoreSaberApi
-                               .GetLeaderboardScores(songDifficulty.SSLeaderboardId.Value, requestOptions, token)
-                               .SelectMany(x => x.TapError(error => logger.LogWarning(
-                                       "ScoreSaber score import stopped for song difficulty {SongDifficultyId}: {Error}",
-                                       songDifficulty.Id, error))
-                                   .GetValueOrDefault() ?? [])
-                               .Where(x => x.PlayOutcome == PlayOutcome.Clear)
-                               .WithCancellation(token))
+            await foreach (var page in scoreSaberApi.GetLeaderboardScores(
+                               songDifficulty.SSLeaderboardId.Value, requestOptions, token))
             {
-                var platformId = score.Player.Id.PlatformAccountId;
+                if (!page.TryGetValue(out var scores, out var error))
+                {
+                    logger.LogWarning("ScoreSaber score import stopped for song difficulty {SongDifficultyId}: {Error}",
+                        songDifficulty.Id, error);
+                    break;
+                }
 
-                if (await dbContext.FindByPlatformAsync(platformId, token) is not { } playerId)
-                    continue;
+                if (scores is not { Length: > 0 }) break;
 
-                var abstractScore = await score.MapAsync(playerId, songDifficulty.Id,
-                    await scoreSaberApi.FetchStatisticsForImportAsync(score.Id, logger, token),
-                    hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync, token);
+                var known = await dbContext.ScoreSaberScores
+                    .Where(x => x.SongDifficultyId == songDifficulty.Id)
+                    .WithPauseStatisticsAsync(scores.Select(x => x.Id), token);
 
-                await scoreAddOrUpdatePipeline.ImportAsync(abstractScore, platformId, token);
+                foreach (var score in scores)
+                {
+                    if (score.PlayOutcome != PlayOutcome.Clear) continue;
+
+                    var platformId = score.Player.Id.PlatformAccountId;
+
+                    if (await players.FindByPlatformAsync(dbContext, platformId, token) is not { } playerId)
+                        continue;
+
+                    var statistics = known.Contains((playerId, songDifficulty.Id, score.Id))
+                        ? null
+                        : await scoreSaberApi.FetchStatisticsForImportAsync(score.Id, logger, token);
+                    var play = await score.MapAsync(playerId, songDifficulty.Id, statistics,
+                        hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync, token);
+
+                    await scoreAddOrUpdatePipeline.ImportAsync(play, platformId, token);
+                }
             }
         }
 

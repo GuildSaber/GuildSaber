@@ -10,6 +10,7 @@ using GuildSaber.Api.Features.Auth.CubeCommunity;
 using GuildSaber.Api.Features.Auth.CubeCommunity.Http;
 using GuildSaber.Api.Features.Auth.Sessions.Http;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
+using GuildSaber.Api.Features.Players;
 using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.Scores.Pipelines;
@@ -194,7 +195,7 @@ public partial class CubeCommunitySignInTests
 
     private static async Task RunAsync(
         Func<HttpClient, Issuer, ServerDbContext, RecordingQueue, Task> test, int maxSessions = 5,
-        bool allowRegistration = true, BeatLeaderHandler? beatLeader = null)
+        bool allowRegistration = true, BeatLeaderHandler? beatLeader = null, PlatformPlayerLookup? lookup = null)
     {
         var connection = new NpgsqlConnectionStringBuilder(await PostgresTestServer.GetConnectionStringAsync())
         {
@@ -240,6 +241,10 @@ public partial class CubeCommunitySignInTests
                     .AddTransient<MemberAchievementStatsPipeline>()
                     .AddTransient<BeatLeaderProfilePipeline>()
                     .AddTransient<PlayerScoresPipeline>();
+
+            if (lookup is null) builder.Services.AddSingleton<PlatformPlayerLookup>();
+            else builder.Services.AddSingleton(lookup);
+
             builder.Services.AddHybridCache();
             builder.Services.AddHttpContextAccessor().AddHttpUserAgentParser().AddHttpUserAgentParserAccessor();
             builder.Services.Configure<OpenIdConnectOptions>(CubeCommunityDefaults.AuthenticationScheme,

@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
+using GuildSaber.Api.Features.Players;
 using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.PointCurves.Http;
@@ -62,6 +63,7 @@ public class PointCurveLifecycleRegressionTests
             .AddTransient<MemberPointStatsPipeline>()
             .AddTransient<MemberStatsPipeline>()
             .AddTransient<MemberAchievementStatsPipeline>()
+            .AddSingleton<PlatformPlayerLookup>()
             .AddTransient<PlayerDeletionPipeline>()
             .BuildServiceProvider();
 
@@ -146,9 +148,18 @@ public class PointCurveLifecycleRegressionTests
 
         ((float)(await database.Context.PointGivingRankedScores
             .SingleAsync(x => x.PlayerId == new PlayerId(2))).RawPoints).Should().Be(120);
-        var deletion = scope.ServiceProvider.GetRequiredService<PlayerDeletionPipeline>();
 
+        var lookup = scope.ServiceProvider.GetRequiredService<PlatformPlayerLookup>();
+        var deletion = scope.ServiceProvider.GetRequiredService<PlayerDeletionPipeline>();
+        var steam = SteamId.TryCreate(76561198126131670).Value;
+
+        await database.Context.Players
+            .Where(x => x.Id == new PlayerId(1))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LinkedAccounts.SteamId, steam));
+
+        (await lookup.FindByPlatformAsync(database.Context, steam, default)).Should().Be(new PlayerId(1));
         (await deletion.ExecuteAsync(new PlayerId(1), CancellationToken.None)).Should().BeTrue();
+        (await lookup.FindByPlatformAsync(database.Context, steam, default)).Should().BeNull();
         queue.Count.Should().Be(1);
         await queue.DrainAsync();
 

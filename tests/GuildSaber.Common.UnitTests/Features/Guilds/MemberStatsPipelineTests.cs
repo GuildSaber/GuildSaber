@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.Guilds.ScoreVerdicts;
 using GuildSaber.Api.Features.MapRequests.Services;
+using GuildSaber.Api.Features.Players;
 using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.RankedMaps;
@@ -193,6 +194,7 @@ public partial class MemberStatsPipelineTests
             .AddScoped<PointCurveService>()
             .AddTransient<ScoreAddOrUpdatePipeline>()
             .AddTransient<RetryBeatLeaderScoreStatisticsJob>()
+            .AddSingleton<PlatformPlayerLookup>()
             .AddTransient<PlayerScoresPipeline>()
             .AddTransient<MapPointCurvePipeline>()
             .AddTransient<MemberStatsPipeline>()

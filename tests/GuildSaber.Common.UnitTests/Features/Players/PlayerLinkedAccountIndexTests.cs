@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Linq.Expressions;
 using AwesomeAssertions;
 using GuildSaber.Api.Features.Players;
@@ -9,12 +10,65 @@ using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Players;
 using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 
 namespace GuildSaber.Common.UnitTests.Features.Players;
 
 public class PlayerLinkedAccountIndexTests
 {
+    private sealed class LookupReads : DbCommandInterceptor
+    {
+        public int Count { get; private set; }
+        public Action? OnRead { get; set; }
+
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            Count++;
+            OnRead?.Invoke();
+
+            return new ValueTask<DbDataReader>(result);
+        }
+    }
+
+    [Test]
+    public async Task PlatformLookup_ShouldCacheHitsAndMissesAcrossScopesAndIgnoreLateFills()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        using var lookup = new PlatformPlayerLookup();
+        var known = SteamId.TryCreate(76561198126131670).Value;
+        var unknown = SteamId.TryCreate(76561198126131671).Value;
+        var reads = new LookupReads();
+
+        await database.Context.Players.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.LinkedAccounts.SteamId, known));
+
+        await using var first = database.CreateContext(reads);
+        await using var second = database.CreateContext(reads);
+
+        (await lookup.FindByPlatformAsync(first, known, default)).Should().Be(new PlayerId(1));
+        (await lookup.FindByPlatformAsync(first, unknown, default)).Should().BeNull();
+        (await lookup.FindByPlatformAsync(second, known, default)).Should().Be(new PlayerId(1));
+        (await lookup.FindByPlatformAsync(second, unknown, default)).Should().BeNull();
+        reads.Count.Should().Be(2);
+
+        var accounts = (await database.Context.Players.SingleAsync()).LinkedAccounts;
+
+        lookup.Invalidate(accounts, default);
+        reads.OnRead = () => lookup.Invalidate(accounts, default);
+        (await lookup.FindByPlatformAsync(first, known, default)).Should().Be(new PlayerId(1));
+        reads.OnRead = null;
+
+        await database.Context.Players.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.LinkedAccounts.SteamId, (SteamId?)null));
+
+        (await lookup.FindByPlatformAsync(second, known, default)).Should().BeNull();
+        (await lookup.FindByPlatformAsync(second, unknown, default)).Should().BeNull();
+        reads.Count.Should().Be(4);
+    }
+
     [Test]
     public async Task MigratedDatabase_ShouldRequireAnExplicitCubeCommunitySubject()
     {

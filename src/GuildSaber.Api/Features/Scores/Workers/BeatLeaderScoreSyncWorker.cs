@@ -23,9 +23,10 @@ public class BeatLeaderScoreSyncWorker(
     protected override async Task ExecuteAsync(CancellationToken token)
     {
         await using var scope = serviceScopeFactory.CreateAsyncScope();
-        var (dbContext, hmdResolver, controllerResolver, scoreAddOrUpdatePipeline, memberPointStatsPipeline,
+        var (dbContext, players, hmdResolver, controllerResolver, scoreAddOrUpdatePipeline, memberPointStatsPipeline,
             memberAchievementStatsPipeline) = (
             scope.ServiceProvider.GetRequiredService<ServerDbContext>(),
+            scope.ServiceProvider.GetRequiredService<PlatformPlayerLookup>(),
             scope.ServiceProvider.GetRequiredService<HmdResolverService>(),
             scope.ServiceProvider.GetRequiredService<ControllerResolverService>(),
             scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>(),
@@ -51,7 +52,7 @@ public class BeatLeaderScoreSyncWorker(
 
                 var platformId = response.BeatLeaderId.PlatformAccountId;
 
-                if (await dbContext.FindByPlatformAsync(platformId, token) is not { } playerId)
+                if (await players.FindByPlatformAsync(dbContext, platformId, token) is not { } playerId)
                     continue;
 
                 if (!(await PlayerScoresPipeline.GetSongDifficultyIdAsync(response.LeaderboardId, dbContext, token))

@@ -23,6 +23,7 @@ internal sealed class CubeCommunitySignInService(
     IOptions<CubeCommunityAuthSettings> cubeCommunitySettings,
     IHttpUserAgentParserAccessor userAgentParser,
     ServerDbContext dbContext,
+    PlatformPlayerLookup playerLookup,
     TimeProvider timeProvider,
     IBackgroundTaskQueue taskQueue,
     IServiceScopeFactory scopeFactory)
@@ -129,6 +130,8 @@ internal sealed class CubeCommunitySignInService(
         {
             return new SignInError.GameAccountInUse();
         }
+
+        playerLookup.Invalidate(previous, resolved);
 
         var accounts = identity.Accounts;
 

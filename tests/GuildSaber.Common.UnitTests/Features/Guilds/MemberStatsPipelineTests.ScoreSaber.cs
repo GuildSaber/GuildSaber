@@ -12,6 +12,7 @@ using GuildSaber.Common.Services.ScoreSaber.Models.Responses;
 using GuildSaber.Common.Services.ScoreSaber.Models.StrongTypes;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Common.UnitTests.Features.PointCurves;
+using GuildSaber.Common.UnitTests.Utils;
 using GuildSaber.Database.Models.Mappers.ScoreSaber;
 using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
@@ -189,6 +190,12 @@ public partial class MemberStatsPipelineTests
             $"/api/v2/players/{native}/scores", "/api/v2/scores/111/stats",
             "/api/v2/scores/112/stats", "/api/v2/scores/113/stats");
 
+        requests.Clear();
+        await pipeline.ImportScoreSaberScoresAsync(new PlayerId(1), native, CancellationToken.None);
+
+        requests.Select(x => x.AbsolutePath).Should().Equal(
+            $"/api/v2/players/{native}/scores", "/api/v2/scores/112/stats", "/api/v2/scores/113/stats");
+
         var stored = await db.ScoreSaberScores.ToDictionaryAsync(x => x.ScoreSaberScoreId);
 
         stored.Should().HaveCount(3);
@@ -229,6 +236,39 @@ public partial class MemberStatsPipelineTests
             (await db.InvalidRankedScores.SingleAsync()).InvalidReason.Should().Be(EInvalidReason.PausedTooMuch);
         else
             (await db.ValidRankedScores.SingleAsync()).ScoreId.Should().Be(stored.Id);
+    }
+
+    [Test]
+    public async Task ScoreSaberImport_ShouldWaitForTheSamePlayBeforeCheckingForDuplicates()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        await using var provider = Services(database, new StatsQueries());
+        var db = database.Context;
+        var native = ScoreSaberNativeId.TryCreate(ScoreSaberNativeId.MinValue).Value;
+        var details = LiveScore(105, native, PlayOutcome.Clear);
+
+        await db.Players.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.LinkedAccounts.ScoreSaberNativeId, native));
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var transaction = await db.Database.BeginTransactionAsync(timeout.Token);
+
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(2, {(int)details.Score.Id})", timeout.Token);
+
+        var import = ImportScoreSaberAsync(provider, details.Score, null);
+
+        try
+        {
+            await PostgresTestServer.WaitForBlockedCommandAsync(db, import, timeout.Token);
+            import.IsCompleted.Should().BeFalse();
+        }
+        finally
+        {
+            await transaction.RollbackAsync();
+        }
+
+        await import;
     }
 
     [Test]
