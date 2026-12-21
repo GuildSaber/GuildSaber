@@ -1,6 +1,30 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { accountGuidance } from "../src/features/auth/utils/accountGuidance.ts"
 import { resolveAuthCallback } from "../src/features/auth/utils/authCallback.ts"
+
+test("BeatLeader is recommended only when ScoreSaber is the sole linked leaderboard", () => {
+  const steamId = "76561198000000001"
+  const accounts = { steamId, scoreSaberId: steamId, discordId: "123" }
+
+  assert.equal(accountGuidance().recommendBeatLeader, false)
+  assert.equal(accountGuidance({ steamId }).recommendBeatLeader, false)
+  assert.equal(accountGuidance(accounts).recommendBeatLeader, true)
+  assert.equal(
+    accountGuidance({ ...accounts, beatLeaderId: steamId }).recommendBeatLeader,
+    false,
+  )
+})
+
+test("ScoreSaber-only players without a PC account still get the mod instructions", () => {
+  const guidance = accountGuidance({
+    scoreSaberId: "9151344419390780414",
+    beatLeaderId: null,
+  })
+
+  assert.equal(guidance.recommendBeatLeader, true)
+  assert.match(guidance.hint, /PC mod/)
+})
 
 test("a failed sign-in retries sign-in even when an earlier session survives", () => {
   const failure = { status: "422", error: "game_account_required" }

@@ -1,4 +1,10 @@
-import { ArrowUpRight, Box, CircleAlert, RefreshCw } from "lucide-react"
+import {
+  ArrowUpRight,
+  Box,
+  CircleAlert,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react"
 import { parseAsString, useQueryStates } from "nuqs"
 import type {
   CubeCommunityLinkData,
@@ -8,19 +14,8 @@ import type {
 import { client } from "@/client/client.gen"
 import { Button } from "@/components/ui/button"
 import LinkedAccounts from "@/features/auth/components/LinkedAccounts"
+import { accountGuidance } from "@/features/auth/utils/accountGuidance"
 import { resolveAuthCallback } from "@/features/auth/utils/authCallback"
-
-const accountGuidance = (accounts?: PlayerLinkedAccounts) => {
-  if (!accounts) {
-    return "Use a Cube Community account linked to BeatLeader or ScoreSaber."
-  }
-
-  if (!accounts.steamId && !accounts.metaPCId) {
-    return "To use the PC mod, link your game account on Cube Community, then refresh your links here."
-  }
-
-  return "Add accounts on Cube Community, then refresh your links here."
-}
 
 interface Props {
   accounts?: PlayerLinkedAccounts
@@ -38,6 +33,7 @@ const CubeCommunity = ({ accounts }: Props) => {
     callback,
     Boolean(accounts),
   )
+  const { recommendBeatLeader, hint } = accountGuidance(accounts)
   const refresh = action === "refresh"
   const label = refresh
     ? "Refresh linked accounts"
@@ -55,6 +51,19 @@ const CubeCommunity = ({ accounts }: Props) => {
     <section className="grid gap-3" aria-label="Cube Community">
       {accounts && <LinkedAccounts accounts={accounts} />}
 
+      {recommendBeatLeader && (
+        <p className="flex items-start gap-2 text-sm leading-5 text-warning">
+          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>
+            <strong className="block font-semibold">
+              We strongly recommend BeatLeader.
+            </strong>
+            Its scores include replay links and extra stats (such as total pause
+            time, which some maps require).
+          </span>
+        </p>
+      )}
+
       {failure ? (
         <p role="alert" className="flex items-start gap-2 text-sm leading-5">
           <CircleAlert
@@ -65,7 +74,7 @@ const CubeCommunity = ({ accounts }: Props) => {
         </p>
       ) : (
         <p role="status" className="text-sm text-muted-foreground">
-          {refreshed ? "Linked accounts refreshed." : accountGuidance(accounts)}
+          {refreshed ? "Linked accounts refreshed." : hint}
         </p>
       )}
 
