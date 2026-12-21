@@ -308,6 +308,7 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
             {
                 Id = new ScoreId(id),
                 ScoreSaberScoreId = ScoreSaberScoreId.CreateUnsafe(id).Value,
+                HasReplay = false,
                 PlayerId = new PlayerId(playerId),
                 SongDifficultyId = new SongDifficulty.SongDifficultyId(1),
                 BaseScore = BaseScore.TryCreate(baseScore).Value,

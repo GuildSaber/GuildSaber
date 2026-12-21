@@ -53,7 +53,8 @@ public static class ScoreResponses
             Devices Devices,
             PauseStatistics? PauseStatistics,
             bool HasStatistics,
-            ScoreSaberScoreId ScoreSaberScoreId
+            ScoreSaberScoreId ScoreSaberScoreId,
+            bool HasReplay
         ) : Score(Id, SongDifficultyId, BaseScore, Modifiers, SetAt, MaxCombo, IsFullCombo, MissedNotes, BadCuts,
             Devices, PauseStatistics, HasStatistics);
     }

@@ -474,9 +474,18 @@ public sealed class ScoreAddOrUpdatePipeline(
             || score.Statistics is null
             || score.Statistics.WinTracker.PauseStatistics is null
             && oldScore.Statistics?.WinTracker.PauseStatistics is not null)
+        {
+            if (score.HasReplay && !oldScore.HasReplay)
+                await dbContext.ScoreSaberScores
+                    .Where(x => x.Id == oldScore.Id)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HasReplay, true), token);
+
             return new ScoreUpdate(oldScore, oldScore);
+        }
 
         score.Id = oldScore.Id;
+        score.HasReplay |= oldScore.HasReplay;
+
         dbContext.ScoreSaberScores.Update(score);
         await dbContext.SaveChangesAsync(token);
 

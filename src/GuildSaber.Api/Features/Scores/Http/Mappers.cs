@@ -102,5 +102,6 @@ public static class ScoreMappers
                         score.Statistics.WinTracker.PauseStatistics.TotalPauseDuration)
                     : null,
                 score.Statistics != null,
-                ((ScoreSaberScore)score).ScoreSaberScoreId);
+                ((ScoreSaberScore)score).ScoreSaberScoreId,
+                ((ScoreSaberScore)score).HasReplay);
 }

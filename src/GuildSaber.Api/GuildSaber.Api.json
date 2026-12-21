@@ -19488,6 +19488,7 @@
       "ScoreScoreSaberScore": {
         "required": [
           "scoreSaberScoreId",
+          "hasReplay",
           "id",
           "songDifficultyId",
           "baseScore",
@@ -19511,6 +19512,9 @@
           },
           "scoreSaberScoreId": {
             "$ref": "#/components/schemas/ScoreSaberScoreId"
+          },
+          "hasReplay": {
+            "type": "boolean"
           },
           "id": {
             "$ref": "#/components/schemas/ScoreId"

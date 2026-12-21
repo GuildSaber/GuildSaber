@@ -19,6 +19,7 @@ public static class ScoreMappers
         PlayerId = playerId,
         SongDifficultyId = songDifficultyId,
         ScoreSaberScoreId = score.Id,
+        HasReplay = score.HasReplay,
 
         BaseScore = BaseScore.CreateUnsafe(score.UnmodifiedScore).Value,
         Modifiers = ModifiersMapper.ToModifiers(score.Mods),

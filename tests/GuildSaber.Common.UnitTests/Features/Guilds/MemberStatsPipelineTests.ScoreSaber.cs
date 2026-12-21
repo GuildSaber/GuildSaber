@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using AwesomeAssertions;
 using GuildSaber.Api.Features.Players.Pipelines;
+using GuildSaber.Api.Features.Scores.Http;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Features.Scores.Services;
 using GuildSaber.Api.Features.Scores.Workers;
@@ -120,6 +121,7 @@ public partial class MemberStatsPipelineTests
         var ranked = await db.ValidRankedScores.SingleAsync();
 
         stored.ScoreSaberScoreId.Should().Be(clear.Score.Id);
+        stored.HasReplay.Should().BeTrue();
         stored.SetAt.Should().Be(clear.Score.CreatedAt);
         (stored.Statistics?.WinTracker.PauseStatistics).Should().Be(new PauseStatistics(1, 1.5f));
         stored.Statistics!.AccuracyTracker.AccuracyGrid.Should().Equal(9, 10, 11, 12, 5, 6, 7, 8, 1, 2, 3, 4);
@@ -196,12 +198,49 @@ public partial class MemberStatsPipelineTests
         requests.Select(x => x.AbsolutePath).Should().Equal(
             $"/api/v2/players/{native}/scores", "/api/v2/scores/112/stats", "/api/v2/scores/113/stats");
 
-        var stored = await db.ScoreSaberScores.ToDictionaryAsync(x => x.ScoreSaberScoreId);
+        var responses = await db.Scores
+            .Select(x => x.Map())
+            .ToArrayAsync();
+        var stored = responses
+            .Cast<ScoreResponses.Score.ScoreSaberScore>()
+            .ToDictionary(x => x.ScoreSaberScoreId);
 
         stored.Should().HaveCount(3);
-        stored[clear.Id].Statistics!.WinTracker.PauseStatistics.Should().Be(new PauseStatistics(1, 1.5f));
-        stored[personalBest.Id].Statistics.Should().BeNull();
-        stored[unavailable.Id].Statistics.Should().BeNull();
+        stored[clear.Id].HasReplay.Should().BeFalse();
+        stored[clear.Id].PauseStatistics.Should().Be(new ScoreResponses.PauseStatistics(1, 1.5f));
+        stored[personalBest.Id].HasStatistics.Should().BeFalse();
+        stored[unavailable.Id].HasReplay.Should().BeTrue();
+        stored[unavailable.Id].HasStatistics.Should().BeFalse();
+    }
+
+    [Test]
+    public async Task ScoreSaberImport_ShouldKeepALateReplayAcrossStatisticsRefreshes()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        await using var provider = Services(database, new StatsQueries());
+        var db = database.Context;
+        var native = ScoreSaberNativeId.TryCreate(ScoreSaberNativeId.MinValue).Value;
+        var details = LiveScore(107, native, PlayOutcome.Clear);
+        var withoutReplay = details.Score with { HasReplay = false };
+
+        await db.Players.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.LinkedAccounts.ScoreSaberNativeId, native));
+
+        await ImportScoreSaberAsync(provider, withoutReplay, details.ScoreStats);
+        await ImportScoreSaberAsync(provider, details.Score, null);
+
+        var updated = await db.ScoreSaberScores.SingleAsync();
+
+        updated.HasReplay.Should().BeTrue();
+        updated.Statistics!.WinTracker.PauseStatistics.Should().Be(new PauseStatistics(1, 1.5f));
+
+        await ImportScoreSaberAsync(provider, withoutReplay, CreateScoreSaberStatistics(0, 0));
+
+        var refreshed = await db.ScoreSaberScores.SingleAsync();
+
+        refreshed.Id.Should().Be(updated.Id);
+        refreshed.HasReplay.Should().BeTrue();
+        refreshed.Statistics!.WinTracker.PauseStatistics.Should().Be(new PauseStatistics(0, 0));
     }
 
     [Test]

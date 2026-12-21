@@ -14,8 +14,8 @@ using NpgsqlTypes;
 namespace GuildSaber.Database.Contexts.Server.Migrations;
 
 [DbContext(typeof(ServerDbContext))]
-[Migration("20261220231452_Initial")]
-partial class _20261220231452_Initial
+[Migration("20261221161948_Initial")]
+partial class _20261221161948_Initial
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -2461,6 +2461,9 @@ partial class _20261220231452_Initial
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Scores.ScoreSaberScore", b =>
             {
                 b.HasBaseType("GuildSaber.Database.Models.Server.Scores.AbstractScore");
+
+                b.Property<bool>("HasReplay")
+                    .HasColumnType("boolean");
 
                 b.Property<int>("ScoreSaberScoreId")
                     .HasColumnType("integer");
