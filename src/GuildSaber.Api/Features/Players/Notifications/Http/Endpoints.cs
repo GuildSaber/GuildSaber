@@ -97,6 +97,7 @@ public sealed class NotificationEndpoints : IEndpoints
 
         await query.Where(x => !x.Read && x.Id <= request.ThroughId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Read, true), token);
+
         return TypedResults.NoContent();
     }
 }

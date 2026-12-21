@@ -76,12 +76,7 @@ public static class RankedScoreExtensions
                     $"Pause duration: **{pauses.TotalPauseDuration:N1}sec**" +
                     $" in **{pauses.PauseCount}** pauses");
 
-            var name = Format.Sanitize(player.PlayerInfo.Username.ReplaceLineEndings(" "));
-            var accounts = player.PlayerLinkedAccounts;
-            var profile = accounts is { SteamId: null, MetaPCId: null, BLNativeId: null }
-                ? name
-                : $"[{name}](https://beatleader.com/u/{accounts.BeatLeaderId})";
-            builder.WithTextDisplay($"### {profile}\n{stringBuilder}")
+            builder.WithTextDisplay($"### {player.ProfileLink}\n{stringBuilder}")
                 .WithAccessory(new ThumbnailBuilder().WithMedia(player.PlayerInfo.AvatarUrl));
 
             return builder;

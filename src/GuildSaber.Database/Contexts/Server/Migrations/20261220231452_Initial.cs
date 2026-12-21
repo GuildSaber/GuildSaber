@@ -9,11 +9,26 @@ using NpgsqlTypes;
 namespace GuildSaber.Database.Contexts.Server.Migrations;
 
 /// <inheritdoc />
-public partial class _20261203235344_Initial : Migration
+public partial class _20261220231452_Initial : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.CreateTable(
+            name: "ConsumedCubeCommunityTickets",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                IssuedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                ExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                Subject = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: false),
+                DiscordId = table.Column<decimal>(type: "numeric(20,0)", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_ConsumedCubeCommunityTickets", x => x.Id);
+            });
+
         migrationBuilder.CreateTable(
             name: "Controllers",
             columns: table => new
@@ -35,6 +50,7 @@ public partial class _20261203235344_Initial : Migration
             columns: table => new
             {
                 Id = table.Column<int>(type: "integer", nullable: false)
+                    .Annotation("Npgsql:IdentitySequenceOptions", "'9', '1', '', '', 'False', '1'")
                     .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                 Name = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false)
             },
@@ -48,6 +64,7 @@ public partial class _20261203235344_Initial : Migration
             columns: table => new
             {
                 Id = table.Column<int>(type: "integer", nullable: false)
+                    .Annotation("Npgsql:IdentitySequenceOptions", "'3', '1', '', '', 'False', '1'")
                     .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                 Status = table.Column<byte>(type: "smallint", nullable: false),
                 DiscordInfo_ConfirmedScoreFeedChannelId = table.Column<decimal>(type: "numeric(20,0)", nullable: true),
@@ -93,6 +110,7 @@ public partial class _20261203235344_Initial : Migration
             columns: table => new
             {
                 Id = table.Column<int>(type: "integer", nullable: false)
+                    .Annotation("Npgsql:IdentitySequenceOptions", "'4', '1', '', '', 'False', '1'")
                     .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                 Name = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false)
             },
@@ -130,6 +148,7 @@ public partial class _20261203235344_Initial : Migration
             columns: table => new
             {
                 Id = table.Column<int>(type: "integer", nullable: false)
+                    .Annotation("Npgsql:IdentitySequenceOptions", "'3', '1', '', '', 'False', '1'")
                     .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                 GuildId = table.Column<int>(type: "integer", nullable: false),
                 Type = table.Column<int>(type: "integer", nullable: false),
@@ -153,6 +172,7 @@ public partial class _20261203235344_Initial : Migration
             columns: table => new
             {
                 Id = table.Column<int>(type: "integer", nullable: false)
+                    .Annotation("Npgsql:IdentitySequenceOptions", "'4', '1', '', '', 'False', '1'")
                     .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                 GuildId = table.Column<int>(type: "integer", nullable: false),
                 CurveSettings_Accuracy = table.Column<NpgsqlPoint[]>(type: "point[]", nullable: false),
@@ -199,6 +219,7 @@ public partial class _20261203235344_Initial : Migration
             {
                 Id = table.Column<int>(type: "integer", nullable: false)
                     .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                CubeCommunityId = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: false),
                 Platform = table.Column<int>(type: "integer", nullable: false),
                 HmdId = table.Column<short>(type: "smallint", nullable: true),
                 IsManager = table.Column<bool>(type: "boolean", nullable: false),
@@ -206,16 +227,27 @@ public partial class _20261203235344_Initial : Migration
                 Info_Country = table.Column<string>(type: "text", nullable: false),
                 Info_CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 Info_Username = table.Column<string>(type: "text", nullable: false),
-                LinkedAccounts_BLNativeId = table.Column<decimal>(type: "numeric(20,0)", nullable: true),
+                LinkedAccounts_BeatLeaderId = table.Column<decimal>(type: "numeric(20,0)", nullable: true),
+                LinkedAccounts_BeatLeaderNativeId = table.Column<decimal>(type: "numeric(20,0)", nullable: true),
                 LinkedAccounts_DiscordId = table.Column<decimal>(type: "numeric(20,0)", nullable: true),
                 LinkedAccounts_MetaPCId = table.Column<decimal>(type: "numeric(20,0)", nullable: true),
+                LinkedAccounts_MetaPCIdSource = table.Column<byte>(type: "smallint", nullable: false),
                 LinkedAccounts_ScoreSaberId = table.Column<decimal>(type: "numeric(20,0)", nullable: true),
+                LinkedAccounts_ScoreSaberNativeId = table.Column<decimal>(type: "numeric(20,0)", nullable: true),
                 LinkedAccounts_SteamId = table.Column<decimal>(type: "numeric(20,0)", nullable: true),
+                LinkedAccounts_SteamIdSource = table.Column<byte>(type: "smallint", nullable: false),
                 SubscriptionInfo_Tier = table.Column<int>(type: "integer", nullable: false)
             },
             constraints: table =>
             {
                 table.PrimaryKey("PK_Players", x => x.Id);
+                table.CheckConstraint("CK_Players_BeatLeaderId_Range", "\"LinkedAccounts_BeatLeaderId\"\n    BETWEEN 1 AND 99999999\nOR \"LinkedAccounts_BeatLeaderId\"\n    BETWEEN 100000000000000 AND 99999999999999999");
+                table.CheckConstraint("CK_Players_BeatLeaderNativeId_Range", "\"LinkedAccounts_BeatLeaderNativeId\" BETWEEN 1 AND 99999999");
+                table.CheckConstraint("CK_Players_MetaPCId_Range", "\"LinkedAccounts_MetaPCId\" BETWEEN 100000000000000 AND 69999999999999999");
+                table.CheckConstraint("CK_Players_ScoreSaberId_Range", "\"LinkedAccounts_ScoreSaberId\"\n    BETWEEN 100000000000000 AND 99999999999999999\nOR \"LinkedAccounts_ScoreSaberId\"\n    BETWEEN 1000000000000000000 AND 9999999999999999999");
+                table.CheckConstraint("CK_Players_ScoreSaberNativeId_Match", "\"LinkedAccounts_ScoreSaberId\"\n    NOT BETWEEN 1000000000000000000 AND 9999999999999999999\nOR \"LinkedAccounts_ScoreSaberNativeId\" IS NOT DISTINCT FROM \"LinkedAccounts_ScoreSaberId\"");
+                table.CheckConstraint("CK_Players_ScoreSaberNativeId_Range", "\"LinkedAccounts_ScoreSaberNativeId\" BETWEEN 1000000000000000000 AND 9999999999999999999");
+                table.CheckConstraint("CK_Players_SteamId_Range", "\"LinkedAccounts_SteamId\" BETWEEN 70000000000000000 AND 99999999999999999");
                 table.ForeignKey(
                     name: "FK_Players_Hmds_HmdId",
                     column: x => x.HmdId,
@@ -291,6 +323,7 @@ public partial class _20261203235344_Initial : Migration
                     .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                 ContextId = table.Column<int>(type: "integer", nullable: false),
                 GuildId = table.Column<int>(type: "integer", nullable: false),
+                SourceCategoryId = table.Column<int>(type: "integer", nullable: true),
                 LegacyCategoryId = table.Column<int>(type: "integer", nullable: true),
                 Info_Description = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                 Info_Name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false)
@@ -300,8 +333,40 @@ public partial class _20261203235344_Initial : Migration
                 table.PrimaryKey("PK_Categories", x => x.Id);
                 table.UniqueConstraint("AK_Categories_ContextId_Id", x => new { x.ContextId, x.Id });
                 table.ForeignKey(
+                    name: "FK_Categories_Categories_SourceCategoryId",
+                    column: x => x.SourceCategoryId,
+                    principalTable: "Categories",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
+                table.ForeignKey(
                     name: "FK_Categories_Contexts_GuildId_ContextId",
                     columns: x => new { x.GuildId, x.ContextId },
+                    principalTable: "Contexts",
+                    principalColumns: new[] { "GuildId", "Id" },
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "ContextSyncs",
+            columns: table => new
+            {
+                GuildId = table.Column<int>(type: "integer", nullable: false),
+                SourceContextId = table.Column<int>(type: "integer", nullable: false),
+                TargetContextId = table.Column<int>(type: "integer", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_ContextSyncs", x => x.GuildId);
+                table.CheckConstraint("CK_ContextSyncs_DistinctContexts", "\"SourceContextId\" <> \"TargetContextId\"");
+                table.ForeignKey(
+                    name: "FK_ContextSyncs_Contexts_GuildId_SourceContextId",
+                    columns: x => new { x.GuildId, x.SourceContextId },
+                    principalTable: "Contexts",
+                    principalColumns: new[] { "GuildId", "Id" },
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_ContextSyncs_Contexts_GuildId_TargetContextId",
+                    columns: x => new { x.GuildId, x.TargetContextId },
                     principalTable: "Contexts",
                     principalColumns: new[] { "GuildId", "Id" },
                     onDelete: ReferentialAction.Cascade);
@@ -376,12 +441,49 @@ public partial class _20261203235344_Initial : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "GuildModerationEntries",
+            columns: table => new
+            {
+                Id = table.Column<long>(type: "bigint", nullable: false)
+                    .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                GuildId = table.Column<int>(type: "integer", nullable: false),
+                PlayerId = table.Column<int>(type: "integer", nullable: false),
+                ModeratorId = table.Column<int>(type: "integer", nullable: false),
+                Action = table.Column<byte>(type: "smallint", nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                Reason = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_GuildModerationEntries", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_GuildModerationEntries_Guilds_GuildId",
+                    column: x => x.GuildId,
+                    principalTable: "Guilds",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_GuildModerationEntries_Players_ModeratorId",
+                    column: x => x.ModeratorId,
+                    principalTable: "Players",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_GuildModerationEntries_Players_PlayerId",
+                    column: x => x.PlayerId,
+                    principalTable: "Players",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
             name: "MapRequestThreads",
             columns: table => new
             {
                 Id = table.Column<long>(type: "bigint", nullable: false)
                     .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                 ContextId = table.Column<int>(type: "integer", nullable: false),
+                SourceThreadId = table.Column<long>(type: "bigint", nullable: true),
                 AuthorId = table.Column<int>(type: "integer", nullable: true),
                 IsLegacyImport = table.Column<bool>(type: "boolean", nullable: false),
                 CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
@@ -395,6 +497,12 @@ public partial class _20261203235344_Initial : Migration
                     principalTable: "Contexts",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_MapRequestThreads_MapRequestThreads_SourceThreadId",
+                    column: x => x.SourceThreadId,
+                    principalTable: "MapRequestThreads",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
                 table.ForeignKey(
                     name: "FK_MapRequestThreads_Players_AuthorId",
                     column: x => x.AuthorId,
@@ -426,6 +534,36 @@ public partial class _20261203235344_Initial : Migration
                     onDelete: ReferentialAction.Cascade);
                 table.ForeignKey(
                     name: "FK_Members_Players_PlayerId",
+                    column: x => x.PlayerId,
+                    principalTable: "Players",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "PlayerNotifications",
+            columns: table => new
+            {
+                Id = table.Column<long>(type: "bigint", nullable: false)
+                    .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                PlayerId = table.Column<int>(type: "integer", nullable: false),
+                GuildId = table.Column<int>(type: "integer", nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                Kind = table.Column<byte>(type: "smallint", nullable: false),
+                Reason = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true),
+                Read = table.Column<bool>(type: "boolean", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_PlayerNotifications", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_PlayerNotifications_Guilds_GuildId",
+                    column: x => x.GuildId,
+                    principalTable: "Guilds",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_PlayerNotifications_Players_PlayerId",
                     column: x => x.PlayerId,
                     principalTable: "Players",
                     principalColumn: "Id",
@@ -580,6 +718,7 @@ public partial class _20261203235344_Initial : Migration
                     .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                 ContextId = table.Column<int>(type: "integer", nullable: false),
                 HideUntilEarned = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
+                ExcludeFromRankedMaps = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
                 CompletionXp = table.Column<float>(type: "real", nullable: false),
                 CompletionXpCategoryId = table.Column<int>(type: "integer", nullable: true),
                 type = table.Column<byte>(type: "smallint", nullable: false),
@@ -765,6 +904,37 @@ public partial class _20261203235344_Initial : Migration
                     principalTable: "Members",
                     principalColumns: new[] { "GuildId", "PlayerId" },
                     onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "GuildApplications",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                GuildId = table.Column<int>(type: "integer", nullable: false),
+                PlayerId = table.Column<int>(type: "integer", nullable: false),
+                SubmittedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                Introduction = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true),
+                ReviewedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                ReviewedById = table.Column<int>(type: "integer", nullable: true),
+                Accepted = table.Column<bool>(type: "boolean", nullable: true),
+                RefusalReason = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_GuildApplications", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_GuildApplications_Members_GuildId_PlayerId",
+                    columns: x => new { x.GuildId, x.PlayerId },
+                    principalTable: "Members",
+                    principalColumns: new[] { "GuildId", "PlayerId" },
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_GuildApplications_Players_ReviewedById",
+                    column: x => x.ReviewedById,
+                    principalTable: "Players",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
             });
 
         migrationBuilder.CreateTable(
@@ -1468,9 +1638,35 @@ public partial class _20261203235344_Initial : Migration
             unique: true);
 
         migrationBuilder.CreateIndex(
+            name: "IX_Categories_ContextId_SourceCategoryId",
+            table: "Categories",
+            columns: new[] { "ContextId", "SourceCategoryId" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
             name: "IX_Categories_GuildId_ContextId",
             table: "Categories",
             columns: new[] { "GuildId", "ContextId" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Categories_SourceCategoryId",
+            table: "Categories",
+            column: "SourceCategoryId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_ConsumedCubeCommunityTickets_DiscordId_IssuedAt",
+            table: "ConsumedCubeCommunityTickets",
+            columns: new[] { "DiscordId", "IssuedAt" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_ConsumedCubeCommunityTickets_ExpiresAt",
+            table: "ConsumedCubeCommunityTickets",
+            column: "ExpiresAt");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_ConsumedCubeCommunityTickets_Subject_IssuedAt",
+            table: "ConsumedCubeCommunityTickets",
+            columns: new[] { "Subject", "IssuedAt" });
 
         migrationBuilder.CreateIndex(
             name: "IX_ContextMainAchievementLines_ContextId_LineId",
@@ -1498,6 +1694,16 @@ public partial class _20261203235344_Initial : Migration
             columns: new[] { "ContextId", "LineId" });
 
         migrationBuilder.CreateIndex(
+            name: "IX_ContextSyncs_GuildId_SourceContextId",
+            table: "ContextSyncs",
+            columns: new[] { "GuildId", "SourceContextId" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_ContextSyncs_GuildId_TargetContextId",
+            table: "ContextSyncs",
+            columns: new[] { "GuildId", "TargetContextId" });
+
+        migrationBuilder.CreateIndex(
             name: "IX_Controllers_BeatLeaderControllerId",
             table: "Controllers",
             column: "BeatLeaderControllerId",
@@ -1514,6 +1720,39 @@ public partial class _20261203235344_Initial : Migration
             table: "Controllers",
             column: "ScoreSaberKey",
             unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_GuildApplications_GuildId_PlayerId",
+            table: "GuildApplications",
+            columns: new[] { "GuildId", "PlayerId" },
+            unique: true,
+            filter: "\"ReviewedAt\" IS NULL");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_GuildApplications_GuildId_SubmittedAt_Id",
+            table: "GuildApplications",
+            columns: new[] { "GuildId", "SubmittedAt", "Id" },
+            filter: "\"ReviewedAt\" IS NULL");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_GuildApplications_ReviewedById",
+            table: "GuildApplications",
+            column: "ReviewedById");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_GuildModerationEntries_GuildId_CreatedAt_Id",
+            table: "GuildModerationEntries",
+            columns: new[] { "GuildId", "CreatedAt", "Id" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_GuildModerationEntries_ModeratorId",
+            table: "GuildModerationEntries",
+            column: "ModeratorId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_GuildModerationEntries_PlayerId",
+            table: "GuildModerationEntries",
+            column: "PlayerId");
 
         migrationBuilder.CreateIndex(
             name: "IX_GuildScoreVerdicts_ScoreId",
@@ -1584,9 +1823,15 @@ public partial class _20261203235344_Initial : Migration
             column: "AuthorId");
 
         migrationBuilder.CreateIndex(
-            name: "IX_MapRequestThreads_ContextId",
+            name: "IX_MapRequestThreads_ContextId_SourceThreadId",
             table: "MapRequestThreads",
-            column: "ContextId");
+            columns: new[] { "ContextId", "SourceThreadId" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_MapRequestThreads_SourceThreadId",
+            table: "MapRequestThreads",
+            column: "SourceThreadId");
 
         migrationBuilder.CreateIndex(
             name: "IX_MapVersions_PlayModeId",
@@ -1660,34 +1905,73 @@ public partial class _20261203235344_Initial : Migration
             column: "PlayerId");
 
         migrationBuilder.CreateIndex(
+            name: "IX_PlayerNotifications_GuildId",
+            table: "PlayerNotifications",
+            column: "GuildId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_PlayerNotifications_PlayerId_GuildId_Id",
+            table: "PlayerNotifications",
+            columns: new[] { "PlayerId", "GuildId", "Id" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_PlayerNotifications_PlayerId_Id",
+            table: "PlayerNotifications",
+            columns: new[] { "PlayerId", "Id" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Players_CubeCommunityId",
+            table: "Players",
+            column: "CubeCommunityId",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
             name: "IX_Players_HmdId",
             table: "Players",
             column: "HmdId");
 
         migrationBuilder.CreateIndex(
-            name: "IX_Players_LinkedAccounts_BLNativeId",
+            name: "IX_Players_LinkedAccounts_BeatLeaderId",
             table: "Players",
-            column: "LinkedAccounts_BLNativeId");
+            column: "LinkedAccounts_BeatLeaderId",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Players_LinkedAccounts_BeatLeaderNativeId",
+            table: "Players",
+            column: "LinkedAccounts_BeatLeaderNativeId",
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_Players_LinkedAccounts_DiscordId",
             table: "Players",
-            column: "LinkedAccounts_DiscordId");
+            column: "LinkedAccounts_DiscordId",
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_Players_LinkedAccounts_MetaPCId",
             table: "Players",
-            column: "LinkedAccounts_MetaPCId");
+            column: "LinkedAccounts_MetaPCId",
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_Players_LinkedAccounts_ScoreSaberId",
             table: "Players",
-            column: "LinkedAccounts_ScoreSaberId");
+            column: "LinkedAccounts_ScoreSaberId",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Players_LinkedAccounts_ScoreSaberNativeId",
+            table: "Players",
+            column: "LinkedAccounts_ScoreSaberNativeId",
+            unique: true,
+            filter: "\"LinkedAccounts_ScoreSaberNativeId\" IS NOT NULL");
 
         migrationBuilder.CreateIndex(
             name: "IX_Players_LinkedAccounts_SteamId",
             table: "Players",
-            column: "LinkedAccounts_SteamId");
+            column: "LinkedAccounts_SteamId",
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_Points_GuildId",
@@ -1833,7 +2117,7 @@ public partial class _20261203235344_Initial : Migration
                 ADD CONSTRAINT "UQ_AchievementLineCheckpoints_Position"
                 UNIQUE ("ContextId", "LineId", "Position") DEFERRABLE INITIALLY DEFERRED;
 
-            -- Check protected references after all context deletion cascades have run.
+            -- Context deletion cascades may remove the protected reference later in the transaction.
             ALTER TABLE "AchievementLineCheckpoints"
                 ALTER CONSTRAINT "FK_AchievementLineCheckpoints_Achievement" DEFERRABLE INITIALLY DEFERRED;
             ALTER TABLE "AchievementPoolCategories"
@@ -1920,6 +2204,30 @@ public partial class _20261203235344_Initial : Migration
                 AFTER INSERT OR UPDATE ON "AchievementRankedMaps" DEFERRABLE INITIALLY DEFERRED
                 FOR EACH ROW EXECUTE FUNCTION check_achievement_map_pool();
             """);
+
+        // Separate GiST indexes keep distant Quest and Steam IDs from spanning the Meta PC range.
+        migrationBuilder.Sql("""
+            CREATE FUNCTION platform_ids(min_id numeric, max_id numeric, VARIADIC ids numeric[])
+                RETURNS nummultirange LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+                SELECT range_agg(numrange(id, id, '[]'))
+                FROM unnest(ids) AS account(id)
+                WHERE id BETWEEN min_id AND max_id;
+            $$;
+
+            ALTER TABLE "Players"
+                ADD CONSTRAINT "EX_Players_SteamId" EXCLUDE USING gist (
+                    platform_ids(70000000000000000, 99999999999999999,
+                        "LinkedAccounts_SteamId", "LinkedAccounts_BeatLeaderId", "LinkedAccounts_ScoreSaberId") WITH &&
+                ),
+                ADD CONSTRAINT "EX_Players_MetaPCId" EXCLUDE USING gist (
+                    platform_ids(100000000000000, 69999999999999999,
+                        "LinkedAccounts_MetaPCId", "LinkedAccounts_BeatLeaderId", "LinkedAccounts_ScoreSaberId") WITH &&
+                ),
+                ADD CONSTRAINT "EX_Players_BeatLeaderNativeId" EXCLUDE USING gist (
+                    platform_ids(1, 99999999,
+                        "LinkedAccounts_BeatLeaderNativeId", "LinkedAccounts_BeatLeaderId") WITH &&
+                );
+            """);
     }
 
     /// <inheritdoc />
@@ -1941,6 +2249,9 @@ public partial class _20261203235344_Initial : Migration
             name: "Boosts");
 
         migrationBuilder.DropTable(
+            name: "ConsumedCubeCommunityTickets");
+
+        migrationBuilder.DropTable(
             name: "ContextMainAchievementLines");
 
         migrationBuilder.DropTable(
@@ -1948,6 +2259,15 @@ public partial class _20261203235344_Initial : Migration
 
         migrationBuilder.DropTable(
             name: "ContextProfileItems");
+
+        migrationBuilder.DropTable(
+            name: "ContextSyncs");
+
+        migrationBuilder.DropTable(
+            name: "GuildApplications");
+
+        migrationBuilder.DropTable(
+            name: "GuildModerationEntries");
 
         migrationBuilder.DropTable(
             name: "GuildScoreVerdicts");
@@ -1987,6 +2307,9 @@ public partial class _20261203235344_Initial : Migration
 
         migrationBuilder.DropTable(
             name: "MemberProfileItems");
+
+        migrationBuilder.DropTable(
+            name: "PlayerNotifications");
 
         migrationBuilder.DropTable(
             name: "RankedMapCategories");
@@ -2064,5 +2387,6 @@ public partial class _20261203235344_Initial : Migration
             name: "Hmds");
 
         migrationBuilder.Sql("DROP FUNCTION check_achievement_map_pool();");
+        migrationBuilder.Sql("DROP FUNCTION platform_ids(numeric, numeric, numeric[]);");
     }
 }

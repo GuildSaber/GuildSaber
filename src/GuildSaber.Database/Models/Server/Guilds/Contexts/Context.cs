@@ -53,7 +53,8 @@ public class ContextConfiguration : IEntityTypeConfiguration<Context>
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id)
             .HasConversion(from => from.Value, to => new ContextId(to))
-            .UseIdentityByDefaultColumn();
+            .UseIdentityByDefaultColumn()
+            .HasIdentityOptions(startValue: 3);
         builder.ComplexProperty(x => x.Info).Configure(new ContextInfoConfiguration());
 
         builder.HasMany(x => x.Points)

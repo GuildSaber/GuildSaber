@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using CSharpFunctionalExtensions;
+using GuildSaber.Api.Features.Players;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.RankedScores.Pipelines;
 using GuildSaber.Api.Features.Scores.Calculations;
@@ -111,12 +112,41 @@ public sealed class ScoreAddOrUpdatePipeline(
     /// </remarks>
     public async Task<PipelineResult> ExecuteAsync(
         AbstractScore scoreToAdd, bool refreshCurveBenchmarks = false, CancellationToken token = default)
-    {
-        if (!(await UpdateScoreIfChangedAsync(scoreToAdd, dbContext, token)).TryGetValue(out var score))
-            score = await dbContext.AddAndSaveAsync(scoreToAdd, static score => new ScoreUpdate(score, null), token);
+        => await RankScoreAsync(await SaveScoreAsync(scoreToAdd, dbContext, token), null, refreshCurveBenchmarks,
+            token);
 
-        return await RankScoreAsync(score, null, refreshCurveBenchmarks, token);
+    internal async Task<PipelineResult?> ImportAsync(
+        AbstractScore score, PlatformAccountId platformId, CancellationToken token)
+    {
+        var update = await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
+            (dbContext, score, platformId, score.Id, retry: (score as BeatLeaderScore)?.StatisticsRetry),
+            static async (state, token) =>
+            {
+                // A failed attempt can assign a generated ID or advance the statistics retry state.
+                state.dbContext.ChangeTracker.Clear();
+                state.score.Id = state.Id;
+                if (state.score is BeatLeaderScore beatLeader) beatLeader.StatisticsRetry = state.retry;
+
+                await using var transaction = await state.dbContext.Database.BeginTransactionAsync(token);
+
+                if (!await state.dbContext.LockedPlayer(state.score.PlayerId)
+                        .OwnsPlatformAsync(state.platformId, token))
+                    return (ScoreUpdate?)null;
+
+                var result = await SaveScoreAsync(state.score, state.dbContext, token);
+
+                await transaction.CommitAsync(token);
+                return result;
+            }, token);
+
+        return update is { } saved ? await RankScoreAsync(saved, null, refreshCurveBenchmarks: false, token) : null;
     }
+
+    private static async Task<ScoreUpdate> SaveScoreAsync(
+        AbstractScore score, ServerDbContext dbContext, CancellationToken token)
+        => (await UpdateScoreIfChangedAsync(score, dbContext, token)).TryGetValue(out var update)
+            ? update
+            : await dbContext.AddAndSaveAsync(score, static added => new ScoreUpdate(added, null), token);
 
     public Task<PipelineResult> RecalculateAsync(AbstractScore score, GuildId? guildId, CancellationToken token)
         => RankScoreAsync(new ScoreUpdate(score, score), guildId, refreshCurveBenchmarks: true, token);

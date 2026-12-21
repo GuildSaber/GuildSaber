@@ -65,6 +65,7 @@ public class ServerDbContext : DbContext
 
     public DbSet<Player> Players { get; set; }
     public DbSet<PlayerNotification> PlayerNotifications { get; set; }
+    public DbSet<ConsumedCubeCommunityTicket> ConsumedCubeCommunityTickets { get; set; }
     public DbSet<Session> Sessions { get; set; }
 
     public DbSet<RankedMap> RankedMaps { get; set; }

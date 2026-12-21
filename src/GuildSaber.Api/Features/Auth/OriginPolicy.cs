@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.Extensions.Options;
 
 namespace GuildSaber.Api.Features.Auth;
@@ -12,7 +11,7 @@ internal sealed class OriginPolicy(IOptionsMonitor<RedirectSettings> settings, b
             || !uri.IsWellFormedOriginalString())
             return false;
 
-        if (allowLocalHttp && IsLocalOrigin(uri))
+        if (allowLocalHttp && uri.IsLoopback)
             return true;
 
         var origin = uri.GetLeftPart(UriPartial.Authority);
@@ -21,13 +20,5 @@ internal sealed class OriginPolicy(IOptionsMonitor<RedirectSettings> settings, b
             Uri.TryCreate(configuredOrigin, UriKind.Absolute, out var configuredUri)
             && string.Equals(configuredUri.GetLeftPart(UriPartial.Authority), origin,
                 StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static bool IsLocalOrigin(Uri uri)
-    {
-        if (uri.IsLoopback)
-            return true;
-
-        return IPAddress.TryParse(uri.Host, out var address) && address.GetAddressBytes() is [192, 168, _, _];
     }
 }

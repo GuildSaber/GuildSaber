@@ -251,10 +251,8 @@ file static class FlexCommand
             builder.WithContainer(container.WithAccentColor(prevColor));
 
         var stringBuilder = new StringBuilder();
-        stringBuilder.Append("### [")
-            .Append(player.PlayerInfo.Username).Append("'s flex](https://beatleader.com/u/")
-            .Append(player.PlayerLinkedAccounts.BeatLeaderId)
-            .Append(")\n");
+
+        stringBuilder.Append("### ").Append(player.ProfileLink).AppendLine("'s flex");
 
         var hasChanges = false;
         if (previousFlexHistory is not null)

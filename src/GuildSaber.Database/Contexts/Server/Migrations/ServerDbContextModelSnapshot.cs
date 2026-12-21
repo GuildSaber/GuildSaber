@@ -18,7 +18,7 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212030653_GuildModerationHistory";
+    public override string LastMigrationId => "20261220231452_Initial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -78,6 +78,36 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PointsId");
 
                 b.ToTable("ContextPoint");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Auth.ConsumedCubeCommunityTicket", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal?>("DiscordId")
+                    .HasColumnType("numeric(20,0)");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("IssuedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Subject")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ExpiresAt");
+
+                b.HasIndex("DiscordId", "IssuedAt");
+
+                b.HasIndex("Subject", "IssuedAt");
+
+                b.ToTable("ConsumedCubeCommunityTickets");
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Auth.Session", b =>
@@ -435,6 +465,7 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+                NpgsqlPropertyBuilderExtensions.HasIdentityOptions(id, 3L, null, null, null, null, null);
 
                 b.Property<int>("GuildId")
                     .HasColumnType("integer");
@@ -565,6 +596,7 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+                NpgsqlPropertyBuilderExtensions.HasIdentityOptions(id, 3L, null, null, null, null, null);
 
                 b.Property<byte>("Status")
                     .HasColumnType("smallint");
@@ -876,6 +908,7 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+                NpgsqlPropertyBuilderExtensions.HasIdentityOptions(id, 4L, null, null, null, null, null);
 
                 b.Property<int>("GuildId")
                     .HasColumnType("integer");
@@ -1322,6 +1355,11 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
+                b.Property<string>("CubeCommunityId")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
+
                 b.Property<short?>("HmdId")
                     .HasColumnType("smallint");
 
@@ -1359,7 +1397,10 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                     {
                         b1.IsRequired();
 
-                        b1.Property<decimal?>("BLNativeId")
+                        b1.Property<decimal?>("BeatLeaderId")
+                            .HasColumnType("numeric(20,0)");
+
+                        b1.Property<decimal?>("BeatLeaderNativeId")
                             .HasColumnType("numeric(20,0)");
 
                         b1.Property<decimal?>("DiscordId")
@@ -1368,11 +1409,22 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                         b1.Property<decimal?>("MetaPCId")
                             .HasColumnType("numeric(20,0)");
 
+                        b1.Property<byte>("MetaPCIdSource")
+                            .HasColumnType("smallint")
+                            .HasColumnName("LinkedAccounts_MetaPCIdSource");
+
                         b1.Property<decimal?>("ScoreSaberId")
+                            .HasColumnType("numeric(20,0)");
+
+                        b1.Property<decimal?>("ScoreSaberNativeId")
                             .HasColumnType("numeric(20,0)");
 
                         b1.Property<decimal?>("SteamId")
                             .HasColumnType("numeric(20,0)");
+
+                        b1.Property<byte>("SteamIdSource")
+                            .HasColumnType("smallint")
+                            .HasColumnName("LinkedAccounts_SteamIdSource");
                     });
 
                 b.ComplexProperty(typeof(Dictionary<string, object>), "SubscriptionInfo", "GuildSaber.Database.Models.Server.Players.Player.SubscriptionInfo#PlayerSubscriptionInfo", b1 =>
@@ -1386,19 +1438,49 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("LinkedAccounts.BLNativeId");
+                b.HasIndex("LinkedAccounts.BeatLeaderId")
+                    .IsUnique();
 
-                b.HasIndex("LinkedAccounts.DiscordId");
+                b.HasIndex("LinkedAccounts.BeatLeaderNativeId")
+                    .IsUnique();
+
+                b.HasIndex("CubeCommunityId")
+                    .IsUnique();
+
+                b.HasIndex("LinkedAccounts.DiscordId")
+                    .IsUnique();
 
                 b.HasIndex("HmdId");
 
-                b.HasIndex("LinkedAccounts.MetaPCId");
+                b.HasIndex("LinkedAccounts.MetaPCId")
+                    .IsUnique();
 
-                b.HasIndex("LinkedAccounts.ScoreSaberId");
+                b.HasIndex("LinkedAccounts.ScoreSaberId")
+                    .IsUnique();
 
-                b.HasIndex("LinkedAccounts.SteamId");
+                b.HasIndex("LinkedAccounts.ScoreSaberNativeId")
+                    .IsUnique()
+                    .HasFilter("\"LinkedAccounts_ScoreSaberNativeId\" IS NOT NULL");
 
-                b.ToTable("Players");
+                b.HasIndex("LinkedAccounts.SteamId")
+                    .IsUnique();
+
+                b.ToTable("Players", t =>
+                    {
+                        t.HasCheckConstraint("CK_Players_BeatLeaderId_Range", "\"LinkedAccounts_BeatLeaderId\"\n    BETWEEN 1 AND 99999999\nOR \"LinkedAccounts_BeatLeaderId\"\n    BETWEEN 100000000000000 AND 99999999999999999");
+
+                        t.HasCheckConstraint("CK_Players_BeatLeaderNativeId_Range", "\"LinkedAccounts_BeatLeaderNativeId\" BETWEEN 1 AND 99999999");
+
+                        t.HasCheckConstraint("CK_Players_MetaPCId_Range", "\"LinkedAccounts_MetaPCId\" BETWEEN 100000000000000 AND 69999999999999999");
+
+                        t.HasCheckConstraint("CK_Players_ScoreSaberId_Range", "\"LinkedAccounts_ScoreSaberId\"\n    BETWEEN 100000000000000 AND 99999999999999999\nOR \"LinkedAccounts_ScoreSaberId\"\n    BETWEEN 1000000000000000000 AND 9999999999999999999");
+
+                        t.HasCheckConstraint("CK_Players_ScoreSaberNativeId_Match", "\"LinkedAccounts_ScoreSaberId\"\n    NOT BETWEEN 1000000000000000000 AND 9999999999999999999\nOR \"LinkedAccounts_ScoreSaberNativeId\" IS NOT DISTINCT FROM \"LinkedAccounts_ScoreSaberId\"");
+
+                        t.HasCheckConstraint("CK_Players_ScoreSaberNativeId_Range", "\"LinkedAccounts_ScoreSaberNativeId\" BETWEEN 1000000000000000000 AND 9999999999999999999");
+
+                        t.HasCheckConstraint("CK_Players_SteamId_Range", "\"LinkedAccounts_SteamId\" BETWEEN 70000000000000000 AND 99999999999999999");
+                    });
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Players.PlayerNotification", b =>
@@ -1477,6 +1559,7 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+                NpgsqlPropertyBuilderExtensions.HasIdentityOptions(id, 4L, null, null, null, null, null);
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -1988,6 +2071,7 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+                NpgsqlPropertyBuilderExtensions.HasIdentityOptions(id, 9L, null, null, null, null, null);
 
                 b.Property<string>("Name")
                     .IsRequired()

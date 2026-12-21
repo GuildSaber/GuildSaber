@@ -1,7 +1,7 @@
 using CSharpFunctionalExtensions;
+using GuildSaber.Api.Features.Players;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Features.Scores.Services;
-using GuildSaber.Api.Features.Scores.Workers;
 using GuildSaber.Common.Services.BeatLeader;
 using GuildSaber.Common.Services.BeatLeader.Models;
 using GuildSaber.Common.Services.ScoreSaber;
@@ -69,14 +69,16 @@ public class AddRankedMapPipeline(
                                    .GetValueOrDefault()?.Scores ?? [])
                                .WithCancellation(token))
             {
-                if (!(await BeatLeaderScoreSyncWorker.GetPlayerIdAsync(score.PlayerId, dbContext, token))
-                    .TryGetValue(out var playerId)) continue;
+                var platformId = score.PlayerId.PlatformAccountId;
+
+                if (await dbContext.FindByPlatformAsync(platformId, token) is not { } playerId)
+                    continue;
 
                 var abstractScore = await score.MapAsync(playerId, songDifficulty.Id,
                     await beatLeaderApi.FetchStatisticsForImportAsync(score.Id, logger, token),
                     hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync, token);
 
-                await scoreAddOrUpdatePipeline.ExecuteAsync(abstractScore, token: token);
+                await scoreAddOrUpdatePipeline.ImportAsync(abstractScore, platformId, token);
             }
         }
 
@@ -100,16 +102,15 @@ public class AddRankedMapPipeline(
                                .Where(x => x.PlayOutcome == PlayOutcome.Clear)
                                .WithCancellation(token))
             {
-                if (await dbContext.Players
-                        .Where(x => x.LinkedAccounts.ScoreSaberId == score.Player.Id)
-                        .Select(x => x.Id)
-                        .Cast<PlayerId?>()
-                        .FirstOrDefaultAsync(token) is not { } playerId) continue;
+                var platformId = score.Player.Id.PlatformAccountId;
+
+                if (await dbContext.FindByPlatformAsync(platformId, token) is not { } playerId)
+                    continue;
 
                 var abstractScore = await score.MapAsync(playerId, songDifficulty.Id,
                     hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync, token);
 
-                await scoreAddOrUpdatePipeline.ExecuteAsync(abstractScore, token: token);
+                await scoreAddOrUpdatePipeline.ImportAsync(abstractScore, platformId, token);
             }
         }
 

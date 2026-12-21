@@ -11,7 +11,5 @@ public static class AuthConstants
     public const string ManagerPolicy = "Manager";
     public const string ManagerRole = "Manager";
     public const string GuildPermissionClaimPrefix = "Guild_";
-    public const string BeatLeaderCookieScheme = "BeatLeaderCookies";
-    public const string DiscordCookieScheme = "DiscordCookies";
     public static string GuildPermissionClaimType(string guildId) => $"{GuildPermissionClaimPrefix}{guildId}";
 }

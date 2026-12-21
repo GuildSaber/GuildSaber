@@ -19,7 +19,8 @@ public sealed class PlayerClient(
 {
     private Uri GetPlayersUrl(string? search, PaginatedRequestOptions<PlayerRequests.EPlayerSorter> requestOptions)
         => new(
-            $"players?{(search is null ? "" : $"search={search}&")}page={requestOptions.Page}&pageSize={requestOptions.PageSize}" +
+            $"players?{(search is null ? "" : $"search={search}&")}page={requestOptions.Page}&pageSize={requestOptions.PageSize}"
+            +
             $"&order={requestOptions.Order}&sortBy={requestOptions.SortBy}",
             UriKind.Relative
         );
@@ -118,22 +119,24 @@ public sealed class PlayerClient(
         };
 
     /// <summary>
-    /// Looks up a player's ID by their linked BeatLeader account ID.
+    /// Looks up a player by their linked game platform ID.
     /// </summary>
-    /// <param name="beatleaderId">The BeatLeader ID to look up.</param>
+    /// <param name="platformAccountId">A Steam, Meta PC, BeatLeader Quest or 19-digit native ScoreSaber ID.</param>
     /// <param name="token">Cancellation token.</param>
     /// <returns>A result containing the player ID if found, or null if not found.</returns>
-    public async Task<Result<PlayerId?>> LookupPlayerIdByBeatLeaderIdAsync(
-        BeatLeaderId beatleaderId, CancellationToken token = default)
-        => await httpClient.GetAsync($"players/lookup/beatleader/{beatleaderId}", token).ConfigureAwait(false) switch
-        {
-            { StatusCode: HttpStatusCode.NotFound } => Success<PlayerId?>(null),
-            { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
-                => Failure<PlayerId?>(
-                    $"Failed to lookup player by BeatLeader ID {beatleaderId}, status code: {(int)statusCode} ({reasonPhrase})"),
-            var response => await TryAsync(() => response.Content
-                .ReadFromJsonAsync<PlayerId?>(jsonOptions, cancellationToken: token), token).ConfigureAwait(false)
-        };
+    public async Task<Result<PlayerId?>> LookupPlayerIdByPlatformAccountIdAsync(
+        PlatformAccountId platformAccountId, CancellationToken token = default)
+        => await httpClient.GetAsync($"players/lookup/platform/{platformAccountId}", token)
+                .ConfigureAwait(false) switch
+            {
+                { StatusCode: HttpStatusCode.NotFound } => Success<PlayerId?>(null),
+                { IsSuccessStatusCode: false, StatusCode: var statusCode, ReasonPhrase: var reasonPhrase }
+                    => Failure<PlayerId?>(
+                        $"Failed to look up player by platform ID {platformAccountId}, " +
+                        $"status code: {(int)statusCode} ({reasonPhrase})"),
+                var response => await TryAsync(() => response.Content
+                    .ReadFromJsonAsync<PlayerId?>(jsonOptions, cancellationToken: token), token).ConfigureAwait(false)
+            };
 
     /// <summary>
     /// Deletes a player.

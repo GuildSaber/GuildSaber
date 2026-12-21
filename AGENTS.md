@@ -12,4 +12,4 @@ Before changing a feature, read the relevant [glossary entries](GLOSSARY.md) and
 ## Collaboration
 
 For tickets and specs, follow the [GitHub Issues workflow](docs/agents/issue-tracker.md). Use the [triage labels](docs/agents/triage-labels.md) when triaging tickets.
-Follow the [contribution guide](CONTRIBUTING.md) and sign off commits with `git commit -s`.
+Follow the [contribution guide](CONTRIBUTING.md). Use `git commit -s` for contributors and omit `-s` for Kuurama's own commits.

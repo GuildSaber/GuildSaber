@@ -14,15 +14,15 @@ using NpgsqlTypes;
 namespace GuildSaber.Database.Contexts.Server.Migrations;
 
 [DbContext(typeof(ServerDbContext))]
-[Migration("20261203235344_Initial")]
-partial class _20261203235344_Initial
+[Migration("20261220231452_Initial")]
+partial class _20261220231452_Initial
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -76,6 +76,36 @@ partial class _20261203235344_Initial
                 b.HasIndex("PointsId");
 
                 b.ToTable("ContextPoint");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Auth.ConsumedCubeCommunityTicket", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal?>("DiscordId")
+                    .HasColumnType("numeric(20,0)");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("IssuedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Subject")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ExpiresAt");
+
+                b.HasIndex("DiscordId", "IssuedAt");
+
+                b.HasIndex("Subject", "IssuedAt");
+
+                b.ToTable("ConsumedCubeCommunityTickets");
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Auth.Session", b =>
@@ -133,6 +163,11 @@ partial class _20261203235344_Initial
 
                 b.Property<int>("ContextId")
                     .HasColumnType("integer");
+
+                b.Property<bool>("ExcludeFromRankedMaps")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
 
                 b.Property<bool>("HideUntilEarned")
                     .ValueGeneratedOnAdd()
@@ -428,6 +463,7 @@ partial class _20261203235344_Initial
                     .HasColumnType("integer");
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+                NpgsqlPropertyBuilderExtensions.HasIdentityOptions(id, 3L, null, null, null, null, null);
 
                 b.Property<int>("GuildId")
                     .HasColumnType("integer");
@@ -495,6 +531,9 @@ partial class _20261203235344_Initial
                 b.Property<int?>("LegacyCategoryId")
                     .HasColumnType("integer");
 
+                b.Property<int?>("SourceCategoryId")
+                    .HasColumnType("integer");
+
                 b.ComplexProperty(typeof(Dictionary<string, object>), "Info", "GuildSaber.Database.Models.Server.Guilds.Contexts.Categories.Category.Info#CategoryInfo", b1 =>
                     {
                         b1.IsRequired();
@@ -512,12 +551,40 @@ partial class _20261203235344_Initial
 
                 b.HasKey("Id");
 
+                b.HasIndex("SourceCategoryId");
+
                 b.HasIndex("ContextId", "LegacyCategoryId")
+                    .IsUnique();
+
+                b.HasIndex("ContextId", "SourceCategoryId")
                     .IsUnique();
 
                 b.HasIndex("GuildId", "ContextId");
 
                 b.ToTable("Categories");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Contexts.ContextSync", b =>
+            {
+                b.Property<int>("GuildId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("SourceContextId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("TargetContextId")
+                    .HasColumnType("integer");
+
+                b.HasKey("GuildId");
+
+                b.HasIndex("GuildId", "SourceContextId");
+
+                b.HasIndex("GuildId", "TargetContextId");
+
+                b.ToTable("ContextSyncs", t =>
+                    {
+                        t.HasCheckConstraint("CK_ContextSyncs_DistinctContexts", "\"SourceContextId\" <> \"TargetContextId\"");
+                    });
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Guild", b =>
@@ -527,6 +594,7 @@ partial class _20261203235344_Initial
                     .HasColumnType("integer");
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+                NpgsqlPropertyBuilderExtensions.HasIdentityOptions(id, 3L, null, null, null, null, null);
 
                 b.Property<byte>("Status")
                     .HasColumnType("smallint");
@@ -613,6 +681,89 @@ partial class _20261203235344_Initial
                 b.HasKey("Id");
 
                 b.ToTable("Guilds");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Members.GuildApplication", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<bool?>("Accepted")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("GuildId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Introduction")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<int>("PlayerId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("RefusalReason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<DateTimeOffset?>("ReviewedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("ReviewedById")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("SubmittedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ReviewedById");
+
+                b.HasIndex("GuildId", "PlayerId")
+                    .IsUnique()
+                    .HasFilter("\"ReviewedAt\" IS NULL");
+
+                b.HasIndex("GuildId", "SubmittedAt", "Id")
+                    .HasFilter("\"ReviewedAt\" IS NULL");
+
+                b.ToTable("GuildApplications");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Members.GuildModerationEntry", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<byte>("Action")
+                    .HasColumnType("smallint");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("GuildId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("ModeratorId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("PlayerId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ModeratorId");
+
+                b.HasIndex("PlayerId");
+
+                b.HasIndex("GuildId", "CreatedAt", "Id");
+
+                b.ToTable("GuildModerationEntries");
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Members.Member", b =>
@@ -755,6 +906,7 @@ partial class _20261203235344_Initial
                     .HasColumnType("integer");
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+                NpgsqlPropertyBuilderExtensions.HasIdentityOptions(id, 4L, null, null, null, null, null);
 
                 b.Property<int>("GuildId")
                     .HasColumnType("integer");
@@ -1013,11 +1165,17 @@ partial class _20261203235344_Initial
                 b.Property<bool>("IsLegacyImport")
                     .HasColumnType("boolean");
 
+                b.Property<long?>("SourceThreadId")
+                    .HasColumnType("bigint");
+
                 b.HasKey("Id");
 
                 b.HasIndex("AuthorId");
 
-                b.HasIndex("ContextId");
+                b.HasIndex("SourceThreadId");
+
+                b.HasIndex("ContextId", "SourceThreadId")
+                    .IsUnique();
 
                 b.ToTable("MapRequestThreads");
             });
@@ -1195,6 +1353,11 @@ partial class _20261203235344_Initial
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
+                b.Property<string>("CubeCommunityId")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
+
                 b.Property<short?>("HmdId")
                     .HasColumnType("smallint");
 
@@ -1232,7 +1395,10 @@ partial class _20261203235344_Initial
                     {
                         b1.IsRequired();
 
-                        b1.Property<decimal?>("BLNativeId")
+                        b1.Property<decimal?>("BeatLeaderId")
+                            .HasColumnType("numeric(20,0)");
+
+                        b1.Property<decimal?>("BeatLeaderNativeId")
                             .HasColumnType("numeric(20,0)");
 
                         b1.Property<decimal?>("DiscordId")
@@ -1241,11 +1407,22 @@ partial class _20261203235344_Initial
                         b1.Property<decimal?>("MetaPCId")
                             .HasColumnType("numeric(20,0)");
 
+                        b1.Property<byte>("MetaPCIdSource")
+                            .HasColumnType("smallint")
+                            .HasColumnName("LinkedAccounts_MetaPCIdSource");
+
                         b1.Property<decimal?>("ScoreSaberId")
+                            .HasColumnType("numeric(20,0)");
+
+                        b1.Property<decimal?>("ScoreSaberNativeId")
                             .HasColumnType("numeric(20,0)");
 
                         b1.Property<decimal?>("SteamId")
                             .HasColumnType("numeric(20,0)");
+
+                        b1.Property<byte>("SteamIdSource")
+                            .HasColumnType("smallint")
+                            .HasColumnName("LinkedAccounts_SteamIdSource");
                     });
 
                 b.ComplexProperty(typeof(Dictionary<string, object>), "SubscriptionInfo", "GuildSaber.Database.Models.Server.Players.Player.SubscriptionInfo#PlayerSubscriptionInfo", b1 =>
@@ -1259,19 +1436,87 @@ partial class _20261203235344_Initial
 
                 b.HasKey("Id");
 
-                b.HasIndex("LinkedAccounts.BLNativeId");
+                b.HasIndex("LinkedAccounts.BeatLeaderId")
+                    .IsUnique();
 
-                b.HasIndex("LinkedAccounts.DiscordId");
+                b.HasIndex("LinkedAccounts.BeatLeaderNativeId")
+                    .IsUnique();
+
+                b.HasIndex("CubeCommunityId")
+                    .IsUnique();
+
+                b.HasIndex("LinkedAccounts.DiscordId")
+                    .IsUnique();
 
                 b.HasIndex("HmdId");
 
-                b.HasIndex("LinkedAccounts.MetaPCId");
+                b.HasIndex("LinkedAccounts.MetaPCId")
+                    .IsUnique();
 
-                b.HasIndex("LinkedAccounts.ScoreSaberId");
+                b.HasIndex("LinkedAccounts.ScoreSaberId")
+                    .IsUnique();
 
-                b.HasIndex("LinkedAccounts.SteamId");
+                b.HasIndex("LinkedAccounts.ScoreSaberNativeId")
+                    .IsUnique()
+                    .HasFilter("\"LinkedAccounts_ScoreSaberNativeId\" IS NOT NULL");
 
-                b.ToTable("Players");
+                b.HasIndex("LinkedAccounts.SteamId")
+                    .IsUnique();
+
+                b.ToTable("Players", t =>
+                    {
+                        t.HasCheckConstraint("CK_Players_BeatLeaderId_Range", "\"LinkedAccounts_BeatLeaderId\"\n    BETWEEN 1 AND 99999999\nOR \"LinkedAccounts_BeatLeaderId\"\n    BETWEEN 100000000000000 AND 99999999999999999");
+
+                        t.HasCheckConstraint("CK_Players_BeatLeaderNativeId_Range", "\"LinkedAccounts_BeatLeaderNativeId\" BETWEEN 1 AND 99999999");
+
+                        t.HasCheckConstraint("CK_Players_MetaPCId_Range", "\"LinkedAccounts_MetaPCId\" BETWEEN 100000000000000 AND 69999999999999999");
+
+                        t.HasCheckConstraint("CK_Players_ScoreSaberId_Range", "\"LinkedAccounts_ScoreSaberId\"\n    BETWEEN 100000000000000 AND 99999999999999999\nOR \"LinkedAccounts_ScoreSaberId\"\n    BETWEEN 1000000000000000000 AND 9999999999999999999");
+
+                        t.HasCheckConstraint("CK_Players_ScoreSaberNativeId_Match", "\"LinkedAccounts_ScoreSaberId\"\n    NOT BETWEEN 1000000000000000000 AND 9999999999999999999\nOR \"LinkedAccounts_ScoreSaberNativeId\" IS NOT DISTINCT FROM \"LinkedAccounts_ScoreSaberId\"");
+
+                        t.HasCheckConstraint("CK_Players_ScoreSaberNativeId_Range", "\"LinkedAccounts_ScoreSaberNativeId\" BETWEEN 1000000000000000000 AND 9999999999999999999");
+
+                        t.HasCheckConstraint("CK_Players_SteamId_Range", "\"LinkedAccounts_SteamId\" BETWEEN 70000000000000000 AND 99999999999999999");
+                    });
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Players.PlayerNotification", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("GuildId")
+                    .HasColumnType("integer");
+
+                b.Property<byte>("Kind")
+                    .HasColumnType("smallint");
+
+                b.Property<int>("PlayerId")
+                    .HasColumnType("integer");
+
+                b.Property<bool>("Read")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GuildId");
+
+                b.HasIndex("PlayerId", "Id");
+
+                b.HasIndex("PlayerId", "GuildId", "Id");
+
+                b.ToTable("PlayerNotifications");
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.RankedMaps.MapVersions.MapVersion", b =>
@@ -1312,6 +1557,7 @@ partial class _20261203235344_Initial
                     .HasColumnType("integer");
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+                NpgsqlPropertyBuilderExtensions.HasIdentityOptions(id, 4L, null, null, null, null, null);
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -1823,6 +2069,7 @@ partial class _20261203235344_Initial
                     .HasColumnType("integer");
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+                NpgsqlPropertyBuilderExtensions.HasIdentityOptions(id, 9L, null, null, null, null, null);
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -2624,6 +2871,11 @@ partial class _20261203235344_Initial
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Contexts.Categories.Category", b =>
             {
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Contexts.Categories.Category", null)
+                    .WithMany()
+                    .HasForeignKey("SourceCategoryId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("GuildSaber.Database.Models.Server.Guilds.Context", "Context")
                     .WithMany("Categories")
                     .HasForeignKey("GuildId", "ContextId")
@@ -2632,6 +2884,64 @@ partial class _20261203235344_Initial
                     .IsRequired();
 
                 b.Navigation("Context");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Contexts.ContextSync", b =>
+            {
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Context", null)
+                    .WithMany()
+                    .HasForeignKey("GuildId", "SourceContextId")
+                    .HasPrincipalKey("GuildId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Context", null)
+                    .WithMany()
+                    .HasForeignKey("GuildId", "TargetContextId")
+                    .HasPrincipalKey("GuildId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Members.GuildApplication", b =>
+            {
+                b.HasOne("GuildSaber.Database.Models.Server.Players.Player", null)
+                    .WithMany()
+                    .HasForeignKey("ReviewedById")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Members.Member", "Member")
+                    .WithMany()
+                    .HasForeignKey("GuildId", "PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Member");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Members.GuildModerationEntry", b =>
+            {
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Guild", null)
+                    .WithMany()
+                    .HasForeignKey("GuildId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GuildSaber.Database.Models.Server.Players.Player", "Moderator")
+                    .WithMany()
+                    .HasForeignKey("ModeratorId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GuildSaber.Database.Models.Server.Players.Player", "Player")
+                    .WithMany()
+                    .HasForeignKey("PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Moderator");
+
+                b.Navigation("Player");
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Guilds.Members.Member", b =>
@@ -2766,6 +3076,11 @@ partial class _20261203235344_Initial
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
+                b.HasOne("GuildSaber.Database.Models.Server.MapRequests.MapRequestThread", null)
+                    .WithMany()
+                    .HasForeignKey("SourceThreadId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.Navigation("Author");
             });
 
@@ -2885,6 +3200,23 @@ partial class _20261203235344_Initial
                     .OnDelete(DeleteBehavior.Restrict);
 
                 b.Navigation("Hmd");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.Players.PlayerNotification", b =>
+            {
+                b.HasOne("GuildSaber.Database.Models.Server.Guilds.Guild", "Guild")
+                    .WithMany()
+                    .HasForeignKey("GuildId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GuildSaber.Database.Models.Server.Players.Player", null)
+                    .WithMany()
+                    .HasForeignKey("PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Guild");
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.RankedMaps.MapVersions.MapVersion", b =>

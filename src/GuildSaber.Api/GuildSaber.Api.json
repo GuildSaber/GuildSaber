@@ -2919,17 +2919,17 @@
         }
       }
     },
-    "/players/lookup/beatleader/{beatleaderId}": {
+    "/players/lookup/platform/{id}": {
       "get": {
         "tags": [
           "Players"
         ],
-        "summary": "Lookup player ID by BeatLeader ID",
-        "description": "Resolve a player's ID from their linked BeatLeader account ID.",
-        "operationId": "LookupPlayerByBeatLeaderId",
+        "summary": "Look up a player by game platform ID",
+        "description": "Resolve any linked Steam, Meta PC, BeatLeader Quest or native ScoreSaber ID to its owner. This includes IDs used by BeatLeader or ScoreSaber that differ from the preferred platform ID.",
+        "operationId": "LookupPlayerByPlatformAccountId",
         "parameters": [
           {
-            "name": "beatleaderId",
+            "name": "id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2948,6 +2948,24 @@
               }
             }
           },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "GET players/lookup/platform/{id}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -2959,7 +2977,7 @@
                   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
                   "title": "Not Found",
                   "status": 404,
-                  "instance": "GET players/lookup/beatleader/{beatleaderId}",
+                  "instance": "GET players/lookup/platform/{id}",
                   "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
               }
@@ -11402,6 +11420,7 @@
         ],
         "summary": "Enqueue BeatLeader player scores import.",
         "description": "Queues a background task to import all scores for the specified player from BeatLeader.",
+        "operationId": "EnqueueBeatLeaderPlayerScoresImport",
         "parameters": [
           {
             "name": "playerId",
@@ -11419,9 +11438,35 @@
           "404": {
             "description": "Not Found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": null,
+                  "instance": "POST debug/import-beatleader-scores/{playerId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc4918#section-11.2",
+                  "title": "Unprocessable Entity",
+                  "status": 422,
+                  "detail": null,
+                  "instance": "POST debug/import-beatleader-scores/{playerId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
               }
             }
@@ -11445,6 +11490,7 @@
         ],
         "summary": "Enqueue ScoreSaber player scores import.",
         "description": "Queues a background task to import all scores for the specified player from ScoreSaber.",
+        "operationId": "EnqueueScoreSaberPlayerScoresImport",
         "parameters": [
           {
             "name": "playerId",
@@ -11462,9 +11508,17 @@
           "404": {
             "description": "Not Found",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": null,
+                  "instance": "POST debug/import-scoresaber-scores/{playerId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
               }
             }
@@ -11472,9 +11526,17 @@
           "422": {
             "description": "Unprocessable Entity",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc4918#section-11.2",
+                  "title": "Unprocessable Entity",
+                  "status": 422,
+                  "detail": null,
+                  "instance": "POST debug/import-scoresaber-scores/{playerId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
               }
             }
@@ -11819,587 +11881,6 @@
         ]
       }
     },
-    "/auth/login/beatleader": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Login with BeatLeader",
-        "description": "Initiate the BeatLeader authentication flow with optional callback path.",
-        "operationId": "BeatLeaderLogin",
-        "parameters": [
-          {
-            "name": "returnUrl",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/auth/login/discord": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Login with Discord",
-        "description": "Initiate the Discord authentication flow with optional callback path.",
-        "operationId": "DiscordLogin",
-        "parameters": [
-          {
-            "name": "returnUrl",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/auth/link/discord": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Initiate linking Discord from authentication flow.",
-        "description": "Initiate the Discord authentication flow to link Discord account to an existing authenticated user with optional callback path.",
-        "operationId": "DiscordLink",
-        "parameters": [
-          {
-            "name": "returnUrl",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "SessionCookie": [ ]
-          }
-        ]
-      }
-    },
-    "/auth/callback/link/discord": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Link Discord account to existing authenticated user.",
-        "description": "Handles the callback from Discord to link Discord account to existing authenticated user.",
-        "operationId": "DiscordLinkCallback",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RedirectHttpResult"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
-                  "title": "Unauthorized",
-                  "status": 401,
-                  "instance": "GET auth/callback/link/discord",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Entity",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc4918#section-11.2",
-                  "title": "Unprocessable Entity",
-                  "status": 422,
-                  "detail": null,
-                  "instance": "GET auth/callback/link/discord",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "SessionCookie": [ ]
-          }
-        ]
-      }
-    },
-    "/auth/callback/link/discord/redirect": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Link Discord account to existing authenticated user with redirect.",
-        "description": "Handles the callback from Discord after authentication to link Discord account to an existing authenticated user and redirects to a specified path from the calling origin with ?type=discordLink&{error}&status as query params.",
-        "operationId": "DiscordLinkCallbackWithRedirect",
-        "parameters": [
-          {
-            "name": "returnUrl",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RedirectHttpResult"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
-                  "title": "Unauthorized",
-                  "status": 401,
-                  "instance": "GET auth/callback/link/discord/redirect",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Entity",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc4918#section-11.2",
-                  "title": "Unprocessable Entity",
-                  "status": 422,
-                  "detail": null,
-                  "instance": "GET auth/callback/link/discord/redirect",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "SessionCookie": [ ]
-          }
-        ]
-      }
-    },
-    "/auth/callback/beatleader": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Create a session cookie after authenticating with BeatLeader.",
-        "description": "Handles the callback from BeatLeader and sets the GuildSaber session cookie.",
-        "operationId": "BeatLeaderCallback",
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
-                  "title": "Unauthorized",
-                  "status": 401,
-                  "instance": "GET auth/callback/beatleader",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Entity",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc4918#section-11.2",
-                  "title": "Unprocessable Entity",
-                  "status": 422,
-                  "detail": null,
-                  "instance": "GET auth/callback/beatleader",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "423": {
-            "description": "Locked",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "title": "Locked",
-                  "status": 423,
-                  "detail": null,
-                  "instance": "GET auth/callback/beatleader",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "title": "Too Many Requests",
-                  "status": 429,
-                  "detail": null,
-                  "instance": "GET auth/callback/beatleader",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/auth/callback/discord": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Create a session cookie after authenticating with Discord.",
-        "description": "Handles the callback from Discord and sets the GuildSaber session cookie.",
-        "operationId": "DiscordCallback",
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
-                  "title": "Unauthorized",
-                  "status": 401,
-                  "instance": "GET auth/callback/discord",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Entity",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc4918#section-11.2",
-                  "title": "Unprocessable Entity",
-                  "status": 422,
-                  "detail": null,
-                  "instance": "GET auth/callback/discord",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "423": {
-            "description": "Locked",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "title": "Locked",
-                  "status": 423,
-                  "detail": null,
-                  "instance": "GET auth/callback/discord",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "title": "Too Many Requests",
-                  "status": 429,
-                  "detail": null,
-                  "instance": "GET auth/callback/discord",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/auth/callback/discord/redirect": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Set the session cookie and redirect after Discord authentication.",
-        "description": "Handles the callback from Discord, sets the GuildSaber session cookie, and redirects with authentication status or error query parameters.",
-        "operationId": "DiscordCallbackWithRedirect",
-        "parameters": [
-          {
-            "name": "returnUrl",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RedirectHttpResult"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
-                  "title": "Unauthorized",
-                  "status": 401,
-                  "instance": "GET auth/callback/discord/redirect",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Entity",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc4918#section-11.2",
-                  "title": "Unprocessable Entity",
-                  "status": 422,
-                  "detail": null,
-                  "instance": "GET auth/callback/discord/redirect",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "423": {
-            "description": "Locked",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "title": "Locked",
-                  "status": 423,
-                  "detail": null,
-                  "instance": "GET auth/callback/discord/redirect",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "title": "Too Many Requests",
-                  "status": 429,
-                  "detail": null,
-                  "instance": "GET auth/callback/discord/redirect",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/auth/callback/beatleader/redirect": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Set the session cookie and redirect after BeatLeader authentication.",
-        "description": "Handles the callback from BeatLeader, sets the GuildSaber session cookie, and redirects with authentication status or error query parameters.",
-        "operationId": "BeatLeaderCallbackWithRedirect",
-        "parameters": [
-          {
-            "name": "returnUrl",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RedirectHttpResult"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
-                  "title": "Unauthorized",
-                  "status": 401,
-                  "instance": "GET auth/callback/beatleader/redirect",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Entity",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "type": "https://tools.ietf.org/html/rfc4918#section-11.2",
-                  "title": "Unprocessable Entity",
-                  "status": 422,
-                  "detail": null,
-                  "instance": "GET auth/callback/beatleader/redirect",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "423": {
-            "description": "Locked",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "title": "Locked",
-                  "status": 423,
-                  "detail": null,
-                  "instance": "GET auth/callback/beatleader/redirect",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                },
-                "example": {
-                  "title": "Too Many Requests",
-                  "status": 429,
-                  "detail": null,
-                  "instance": "GET auth/callback/beatleader/redirect",
-                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/auth/logout": {
       "post": {
         "tags": [
@@ -12410,6 +11891,42 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": null,
+                  "instance": "POST auth/logout",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.4",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": null,
+                  "instance": "POST auth/logout",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -12430,6 +11947,42 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": null,
+                  "instance": "POST auth/logout-all",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.4",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": null,
+                  "instance": "POST auth/logout-all",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -12440,62 +11993,331 @@
         ]
       }
     },
-    "/auth/logout/redirect": {
-      "post": {
+    "/auth/login/cc": {
+      "get": {
         "tags": [
           "Auth"
         ],
-        "summary": "Log out the current user by invalidating their session and redirecting.",
-        "operationId": "LogoutWithRedirect",
+        "summary": "Sign in with Cube Community",
+        "description": "Sign in or create a player with a verified BeatLeader or ScoreSaber account.",
+        "operationId": "CubeCommunityLogin",
         "parameters": [
           {
             "name": "returnUrl",
             "in": "query",
-            "required": true,
+            "description": "Absolute URL on an allowed website origin. The callback redirects there with type (auth or ccLink),\nstatus and an error code on failure. Omit to receive 204 or Problem Details directly.",
             "schema": {
               "type": "string"
             }
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "302": {
+            "description": "Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "GET auth/login/cc",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/link/cc": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Refresh linked accounts through Cube Community",
+        "description": "Verify the current player's accounts without creating a new GuildSaber session.",
+        "operationId": "CubeCommunityLink",
+        "parameters": [
+          {
+            "name": "returnUrl",
+            "in": "query",
+            "description": "Absolute URL on an allowed website origin. The callback redirects there with type (auth or ccLink),\nstatus and an error code on failure. Omit to receive 204 or Problem Details directly.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "GET auth/link/cc",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": null,
+                  "instance": "GET auth/link/cc",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "SessionCookie": [ ],
-            "X-GuildSaber-Request": [ ]
+            "SessionCookie": [ ]
           }
         ]
       }
     },
-    "/auth/logout-all/redirect": {
-      "post": {
+    "/auth/callback/cc": {
+      "get": {
         "tags": [
           "Auth"
         ],
-        "summary": "Log out the current user from all sessions by invalidating all their sessions and redirecting.",
-        "operationId": "LogoutAllWithRedirect",
-        "parameters": [
-          {
-            "name": "returnUrl",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
+        "summary": "Finish signing in with Cube Community",
+        "description": "Account conflicts return HTTP 409 with code account_conflict, a reason code and guidance in detail. Website redirects carry the status, error and reason codes.",
+        "operationId": "CubeCommunityCallback",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "302": {
+            "description": "Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "GET auth/callback/cc",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": null,
+                  "instance": "GET auth/callback/cc",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.4",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": null,
+                  "instance": "GET auth/callback/cc",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "GET auth/callback/cc",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc4918#section-11.2",
+                  "title": "Unprocessable Entity",
+                  "status": 422,
+                  "detail": null,
+                  "instance": "GET auth/callback/cc",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "title": "Too Many Requests",
+                  "status": 429,
+                  "detail": null,
+                  "instance": "GET auth/callback/cc",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
             }
           }
+        }
+      }
+    },
+    "/auth/callback/link/cc": {
+      "get": {
+        "tags": [
+          "Auth"
         ],
+        "summary": "Finish refreshing the current player's linked accounts",
+        "description": "Account conflicts return HTTP 409 with code account_conflict, a reason code and guidance in detail. Website redirects carry the status, error and reason codes.",
+        "operationId": "CubeCommunityLinkCallback",
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
+          },
+          "302": {
+            "description": "Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "GET auth/callback/link/cc",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": null,
+                  "instance": "GET auth/callback/link/cc",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "GET auth/callback/link/cc",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc4918#section-11.2",
+                  "title": "Unprocessable Entity",
+                  "status": 422,
+                  "detail": null,
+                  "instance": "GET auth/callback/link/cc",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "SessionCookie": [ ],
-            "X-GuildSaber-Request": [ ]
+            "SessionCookie": [ ]
           }
         ]
       }
@@ -17085,12 +16907,13 @@
         "properties": {
           "steamId": {
             "examples": [
-              "12345678901234567"
+              "76561198000000000"
             ],
             "type": [
               "null",
               "string"
             ],
+            "description": "The linked Steam account, if any.",
             "format": "int64"
           },
           "metaPCId": {
@@ -17101,26 +16924,51 @@
               "null",
               "string"
             ],
+            "description": "The linked Meta PC account, if any.",
             "format": "int64"
           },
-          "blNativeId": {
+          "beatLeaderNativeId": {
             "examples": [
-              "123456789"
+              "711"
             ],
             "type": [
               "null",
               "string"
             ],
+            "description": "The linked BeatLeader Quest account, if any.",
             "format": "int64"
+          },
+          "scoreSaberNativeId": {
+            "examples": [
+              "9100000000000000001"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The linked 19-digit ScoreSaber ID, if known, even when Steam or Meta PC is primary."
           },
           "scoreSaberId": {
             "examples": [
-              "12345678901234567"
+              "76561198000000000",
+              "1234567890123456",
+              "9100000000000000001"
             ],
             "type": [
               "null",
               "string"
             ],
+            "description": "The ScoreSaber ID verified by Cube Community for score imports, if any."
+          },
+          "beatLeaderId": {
+            "examples": [
+              "76561198000000000"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The linked BeatLeader account, independent of the player's platform IDs.",
             "format": "int64"
           },
           "discordId": {
@@ -17131,6 +16979,7 @@
               "null",
               "string"
             ],
+            "description": "The linked Discord account, if any.",
             "format": "int64"
           }
         }
@@ -19000,23 +18849,6 @@
           }
         },
         "description": "Rating snapshot, resolved before a draft can be submitted."
-      },
-      "RedirectHttpResult": {
-        "type": "object",
-        "properties": {
-          "permanent": {
-            "type": "boolean"
-          },
-          "preserveMethod": {
-            "type": "boolean"
-          },
-          "url": {
-            "type": "string"
-          },
-          "acceptLocalUrlOnly": {
-            "type": "boolean"
-          }
-        }
       },
       "Requirement": {
         "required": [

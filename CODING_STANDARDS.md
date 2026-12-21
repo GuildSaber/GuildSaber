@@ -13,6 +13,7 @@ Put `CancellationToken` last in C# parameter lists, after optional filters, pagi
 ### Style and cleanup
 
 - Use the nearest comparable feature to understand the code's ownership and flow. Follow established conventions for structure and style.
+- Group related local declarations together. Leave a blank line between the last declaration and the next statement, including a guard, loop or return.
 - Use the repository's [EditorConfig](.editorconfig) and [Rider settings](GuildSaber.slnx.DotSettings). Run the maintainer's Rider **Full Cleanup** profile on changed C# files. Match the established parameter wrapping, spacing, and query layout where the profile leaves a choice. Report when the profile is unavailable.
 
 ### Feature layout
@@ -39,6 +40,7 @@ Put `CancellationToken` last in C# parameter lists, after optional filters, pagi
 
 ### Queries and mapping
 
+- Prefer a vertical layout for LINQ chains. Put the source on the first line and each operator, including the terminal call, on its own indented line. Short queries with a single operator can stay inline. See [player lookups](src/GuildSaber.Api/Features/Players/PlayerQueries.cs).
 - Compose scope, filters, and ordering on `IQueryable`, then project to the response before materializing. Put DTO projections in `Mappers.cs`. Pass the expression directly to `Select` for query-only mappings. Use an `[Expandable]` mapper when callers need both query and in-memory mapping, and back both with the same expression. Compose shared subprojections with `.Invoke(...)` or an expandable `.Map()` call. See the [ranked-map mappers](src/GuildSaber.Api/Features/RankedMaps/Http/Mappers.cs).
 - The API configures LINQKit's `WithExpressionExpanding()` and no-tracking reads on `ServerDbContext`. Verify new or changed projections with those defaults. Inspect the generated SQL for scope, filters, and selected columns. Check the executed statements for split queries. See the [database setup](src/GuildSaber.Api/Setup/Database.cs) and [mapper tests](tests/GuildSaber.Common.UnitTests/Features/RankedMaps/RankedMapMapperTests.cs).
 - Project only the fields the caller needs. Use `ServerDbContext`'s named sets and its default no-tracking behavior for reads. Opt into tracking for entities you will mutate and save. Use set-based updates and deletes when the operation only needs the database change and affected row count. Where raw SQL is needed, parameterize values and use `nameof` for mapped identifiers where they match the SQL names. See the [rank update pipeline](src/GuildSaber.Api/Features/RankedScores/Pipelines/RankedScoreUpdateRankPipeline.cs).

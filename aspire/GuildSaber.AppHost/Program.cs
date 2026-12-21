@@ -73,7 +73,8 @@ var apiService = builder.AddDotnetProject("api", "../../src/GuildSaber.Api",
     });
 
 if (builder.ExecutionContext.IsRunMode)
-    apiService.WithEnvironment("AuthSettings__AllowLocalHttp", "true");
+    apiService.WithEnvironment("AuthSettings__AllowLocalHttp", "true")
+        .WithEnvironment("AuthSettings__CubeCommunity__ClientId", "MIzWtcqVReWdLqaJRgRxqtKWmpbCYNhU");
 
 BindParameters(apiService, ["S3Settings:Endpoint", "S3Settings:BucketName"], useServiceSettingsWhenUnset: true);
 BindParameters(apiService, ["S3Settings:AccessKeyId", "S3Settings:SecretAccessKey"], secret: true,
@@ -117,8 +118,8 @@ if (builder.ExecutionContext.IsPublishMode)
         "AuthSettings:Session:MaxSessionCount",
         "AuthSettings:SessionCookie:Issuer",
         "AuthSettings:SessionCookie:Audience",
-        "AuthSettings:BeatLeader:ClientId",
-        "AuthSettings:Discord:ClientId",
+        "AuthSettings:CubeCommunity:ClientId",
+        "AuthSettings:CubeCommunity:AllowRegistration",
         "AuthSettings:Redirect:AllowedOriginUrls:0",
         "AuthSettings:Redirect:AllowedOriginUrls:1",
         "AuthSettings:Redirect:AllowedOriginUrls:2",
@@ -133,8 +134,7 @@ if (builder.ExecutionContext.IsPublishMode)
     BindParameters(apiService,
     [
         "AuthSettings:SessionCookie:SigningKey",
-        "AuthSettings:BeatLeader:ClientSecret",
-        "AuthSettings:Discord:ClientSecret"
+        "AuthSettings:CubeCommunity:ClientSecret"
     ], secret: true);
 
     BindParameters(discordBot,

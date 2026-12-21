@@ -7,6 +7,7 @@ using Client::GuildSaber.Api.Shared;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Database.Models.Server.Guilds.Members;
 using GuildSaber.Database.Models.Server.Players;
+using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.EntityFrameworkCore;
 using MemberRequests = Client::GuildSaber.Api.Features.Guilds.Members.Http.MemberRequests;
 using Role = Client::GuildSaber.Api.Features.Guilds.Members.Http.MemberResponses.EPermission;
@@ -46,7 +47,8 @@ public partial class MapProposalServiceTests
         var teammate = new PlayerId(3);
         db.Players.Add(new Player
         {
-            Id = teammate, Info = new PlayerInfo("Community member", "", "", _createdAt),
+            Id = teammate, CubeCommunityId = CubeCommunityId.TryParse("player-3").Value,
+            Info = new PlayerInfo("Community member", "", "", _createdAt),
             Platform = default, LinkedAccounts = default, SubscriptionInfo = default
         });
         db.Members.AddRange(

@@ -5,7 +5,9 @@ using AwesomeAssertions;
 using GuildSaber.Api.Features.Guilds.GuildStats.Http;
 using GuildSaber.Api.Shared;
 using GuildSaber.Common.Services.BeatLeader;
+using GuildSaber.Common.Services.BeatLeader.Models.StrongTypes;
 using GuildSaber.Common.StrongTypes;
+using GuildSaber.Common.UnitTests.Utils;
 using GuildSaber.Database.Models.Server.Guilds.Members;
 using Microsoft.EntityFrameworkCore;
 using MemberResponses = Client::GuildSaber.Api.Features.Guilds.Members.Http.MemberResponses;
@@ -258,14 +260,19 @@ public partial class MapProposalServiceTests
         {
             1 => new HttpResponseMessage(HttpStatusCode.NotFound),
             2 => new HttpResponseMessage(HttpStatusCode.BadGateway),
+            3 => BeatLeaderProfileResponse.Create("711"),
             _ => throw new HttpRequestException("Connection failed.")
         })) { BaseAddress = new Uri("https://beatleader.test/") };
+
         await RunApiAsync(database, async (client, queue) =>
         {
             var http = client.HttpClient;
             await ConfigureAdmissionAsync(database, requireSubmission: true);
+            await database.Context.Guilds.ExecuteUpdateAsync(setters =>
+                setters.SetProperty(x => x.Requirements.MinPlayCount, 1));
             AsPlayer(http, _applicant);
             (await http.PostAsync(MembersUrl, null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+            (await http.PostAsync(MembersUrl, null)).StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
             (await http.PostAsync(MembersUrl, null)).StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
             (await http.PostAsync(MembersUrl, null)).StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
 
@@ -286,26 +293,14 @@ public partial class MapProposalServiceTests
         var db = database.Context;
         await db.Guilds.ExecuteUpdateAsync(setters =>
             setters.SetProperty(x => x.Requirements.RequireSubmission, requireSubmission));
-        var steamId = SteamId.TryCreate(76561198126131670).Value;
-        await db.Players.Where(x => x.Id == _applicant)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LinkedAccounts.SteamId, steamId));
+        var beatLeaderId = BeatLeaderId.TryCreate(76561198126131670).Value;
+
+        await db.Players
+            .Where(x => x.Id == _applicant)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LinkedAccounts.BeatLeaderId, beatLeaderId));
     }
 
     private static HttpClient CreateApplicantProfile(int firstScoreTime = 0, int rank = 50)
-        => new(new RatingHandler(_ => JsonResponse($$"""
-                                                     {
-                                                       "id": "76561198126131670", "name": "Community member", "platform": "Steam", "avatar": "", "country": "",
-                                                       "bot": false, "pp": 100, "rank": {{rank}}, "countryRank": 1, "banned": false, "inactive": false,
-                                                       "banDescription": null, "externalProfileUrl": "", "linkedIds": null,
-                                                       "scoreStats": {
-                                                         "id": 1, "totalScore": 0, "totalUnrankedScore": 0, "totalRankedScore": 0, "firstScoreTime": {{firstScoreTime}},
-                                                         "firstUnrankedScoreTime": 0, "firstRankedScoreTime": 0, "lastScoreTime": 0, "lastUnrankedScoreTime": 0,
-                                                         "lastRankedScoreTime": 0, "averageRankedAccuracy": 0, "averageWeightedRankedAccuracy": 0,
-                                                         "averageUnrankedAccuracy": 0, "averageAccuracy": 0, "medianRankedAccuracy": 0, "medianAccuracy": 0,
-                                                         "topRankedAccuracy": 0, "topUnrankedAccuracy": 0, "topAccuracy": 0, "topPp": 0, "rankedPlayCount": 0,
-                                                         "unrankedPlayCount": 0, "totalPlayCount": 0, "averageRankedRank": 0, "averageWeightedRankedRank": 0,
-                                                         "averageUnrankedRank": 0, "averageRank": 0, "topPlatform": "Steam", "topHMD": 0
-                                                       }
-                                                     }
-                                                     """))) { BaseAddress = new Uri("https://beatleader.test/") };
+        => new(new RatingHandler(_ => BeatLeaderProfileResponse.Create("76561198126131670",
+            firstScoreTime: firstScoreTime, rank: rank))) { BaseAddress = new Uri("https://beatleader.test/") };
 }

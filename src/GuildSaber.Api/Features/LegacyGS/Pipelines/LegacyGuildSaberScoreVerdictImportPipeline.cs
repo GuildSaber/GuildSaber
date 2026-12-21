@@ -36,8 +36,7 @@ public class LegacyGuildSaberScoreVerdictImportPipeline(
             join score in dbContext.Scores on member.PlayerId equals score.PlayerId
             join difficulty in dbContext.SongDifficulties on score.SongDifficultyId equals difficulty.Id
             let accounts = member.Player.LinkedAccounts
-            where accounts.SteamId != null || accounts.MetaPCId != null || accounts.BLNativeId != null
-                  || accounts.ScoreSaberId != null
+            where accounts.BeatLeaderId != null || accounts.ScoreSaberId != null
             where difficulty.BLLeaderboardId != null || difficulty.SSLeaderboardId != null
             where reviewedDifficulties.Any(x => x.GuildId == member.GuildId && x.SongDifficultyId == difficulty.Id)
             where score.Verdicts.All(x => x.GuildId != member.GuildId)
@@ -47,9 +46,7 @@ public class LegacyGuildSaberScoreVerdictImportPipeline(
                 ScoreId = score.Id,
                 score.BaseScore,
                 score.SetAt,
-                accounts.SteamId,
-                accounts.MetaPCId,
-                accounts.BLNativeId,
+                accounts.BeatLeaderId,
                 accounts.ScoreSaberId,
                 difficulty.BLLeaderboardId,
                 difficulty.SSLeaderboardId,
@@ -74,13 +71,12 @@ public class LegacyGuildSaberScoreVerdictImportPipeline(
 
             foreach (var score in batch)
             {
-                var beatLeaderId = (BeatLeaderId?)score.SteamId ?? (BeatLeaderId?)score.MetaPCId ?? score.BLNativeId;
                 var result = score.HasEqualScore
                     ? await legacyGuildSaberApi.GetRankedScoreStateByTimeAsync(
-                        score.GuildId, beatLeaderId, score.ScoreSaberId, score.Hash, score.Difficulty,
+                        score.GuildId, score.BeatLeaderId, score.ScoreSaberId, score.Hash, score.Difficulty,
                         score.GameMode, score.BaseScore, score.SetAt, token)
                     : await legacyGuildSaberApi.GetRankedScoreStateAsync(
-                        score.GuildId, beatLeaderId, score.ScoreSaberId, score.BLLeaderboardId,
+                        score.GuildId, score.BeatLeaderId, score.ScoreSaberId, score.BLLeaderboardId,
                         score.SSLeaderboardId, score.BaseScore, token);
 
                 if (!result.TryGetValue(out var state))

@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
+using GuildSaber.Api.Features.Players;
 using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Common.Services.BeatLeader;
@@ -118,7 +119,8 @@ public sealed class MemberService(
         GuildApplication? application = null;
         if (member.JoinState == Member.EJoinState.Requested)
         {
-            application = await dbContext.GuildApplications.AsTracking()
+            application = await dbContext.GuildApplications
+                .AsTracking()
                 .SingleOrDefaultAsync(x => x.GuildId == guildId && x.PlayerId == playerId && x.ReviewedAt == null,
                     token);
             if (application is null || request is ModerateMember.BanApplicant(var id, _) && application.Id != id)
@@ -213,38 +215,85 @@ public sealed class MemberService(
         return new RoleChange.Saved();
     }
 
+    private static bool RequiresBeatLeaderProfile(GuildRequirements requirements)
+        => requirements
+            .Collect()
+            .Any(requirement => requirement is not (RequireSubmission or AccountAgeUnix(<= 0)));
+
     public async Task<JoinResponse> JoinGuildAsync(
         GuildId guildId, PlayerId playerId, string? introduction = null, CancellationToken token = default)
     {
         var existing = await dbContext.Members
             .SingleOrDefaultAsync(x => x.GuildId == guildId && x.PlayerId == playerId, token);
         if (existing is not null && !CanRejoin(existing)) return new AlreadyMember(existing);
-        if (!await dbContext.Guilds.AnyAsync(x => x.Id == guildId, token)) return new GuildNotFound();
 
-        var player = await dbContext.Players.Where(x => x.Id == playerId)
-            .Select(x => new { x.LinkedAccounts }).SingleOrDefaultAsync(token);
-        if (player is null || player.LinkedAccounts is { SteamId: null, MetaPCId: null, BLNativeId: null })
-            return new PlayerNotFound();
+        var target = dbContext.Guilds
+            .Where(x => x.Id == guildId)
+            .Select(x => new { x.Requirements });
+        var initial = await target.SingleOrDefaultAsync(token);
 
-        // Fetch the profile before taking any lock. Recheck membership and requirements inside the transaction.
-        var beatLeaderId = player.LinkedAccounts.BeatLeaderId();
-        if (!(await beatLeaderApi.GetPlayerProfileWithStatsAsync(beatLeaderId, token)).TryGetValue(out var profile,
-                out _))
-            return new BeatLeaderUnavailable();
-        if (profile is null) return new BeatLeaderProfileNotFound(beatLeaderId);
+        if (initial is null) return new GuildNotFound();
+
+        var player = await dbContext.Players
+            .Where(x => x.Id == playerId)
+            .Select(x => new { x.LinkedAccounts.BeatLeaderId, x.LinkedAccounts.ScoreSaberId })
+            .SingleOrDefaultAsync(token);
+
+        if (player is null or { BeatLeaderId: null, ScoreSaberId: null }) return new PlayerNotFound();
+
+        // Never hold the guild lock while waiting for BeatLeader.
+        PlayerResponseFullWithStats? profile = null;
+
+        if (player.BeatLeaderId is { } beatLeaderId && RequiresBeatLeaderProfile(initial.Requirements))
+        {
+            if (!(await beatLeaderApi.GetPlayerProfileWithStatsAsync(beatLeaderId, token)).TryGetValue(out profile))
+                return new BeatLeaderUnavailable();
+            if (profile is null) return new BeatLeaderProfileNotFound(beatLeaderId);
+        }
 
         var response = await InGuildTransactionAsync<JoinResponse>(guildId, async token =>
         {
-            var guild = await dbContext.Guilds.Where(x => x.Id == guildId)
-                .Select(x => new { x.Requirements }).SingleOrDefaultAsync(token);
+            var guild = await target.SingleOrDefaultAsync(token);
+
             if (guild is null) return new GuildNotFound();
 
-            var member = await dbContext.Members.AsTracking()
+            var member = await dbContext.Members
+                .AsTracking()
                 .SingleOrDefaultAsync(x => x.GuildId == guildId && x.PlayerId == playerId, token);
+
             if (member is not null && !CanRejoin(member)) return new AlreadyMember(member);
 
-            var requirements = GetRequirementsErrorAsFailure(guild.Requirements, profile);
-            if (requirements.IsFailure) return new RequirementsFailure(requirements.Error);
+            if (RequiresBeatLeaderProfile(guild.Requirements))
+            {
+                if (player.BeatLeaderId is not { } verifiedId)
+                    return new RequirementsFailure([
+                        new KeyValuePair<string, string[]>(nameof(BeatLeaderId),
+                            ["This guild checks BeatLeader stats. Link a BeatLeader account before joining."])
+                    ]);
+                if (profile is null)
+                    return new RequirementsFailure([
+                        new KeyValuePair<string, string[]>(nameof(Guild.Requirements),
+                            ["The guild requirements changed. Please try again."])
+                    ]);
+
+                var requiresScoreStats = guild.Requirements is { MinPlayCount: > 0 } or { AccountAgeUnix: > 0 };
+
+                if (!profile.TryGetProfileId(verifiedId, out var profileId)
+                    || requiresScoreStats && profile.ScoreStats is null)
+                    return new BeatLeaderUnavailable();
+
+                if (!await dbContext.LockedPlayer(playerId)
+                        .Where(x => x.LinkedAccounts.BeatLeaderId == verifiedId)
+                        .OwnsPlatformAsync(profileId.PlatformAccountId, token))
+                    return new RequirementsFailure([
+                        new KeyValuePair<string, string[]>(nameof(BeatLeaderId),
+                            ["We couldn't verify your BeatLeader account. Check your linked accounts and try again."])
+                    ]);
+
+                var requirements = GetRequirementsErrorAsFailure(guild.Requirements, profile);
+
+                if (requirements.IsFailure) return new RequirementsFailure(requirements.Error);
+            }
 
             // The edit time in the immediate response must match the value PostgreSQL stores.
             var instant = timeProvider.GetUtcNow();
@@ -292,8 +341,11 @@ public sealed class MemberService(
     {
         var response = await InGuildTransactionAsync<ReviewResponse>(guildId, async token =>
         {
-            var application = await dbContext.GuildApplications.AsTracking().Include(x => x.Member)
+            var application = await dbContext.GuildApplications
+                .AsTracking()
+                .Include(x => x.Member)
                 .SingleOrDefaultAsync(x => x.GuildId == guildId && x.Id == applicationId, token);
+
             if (application is null) return new ReviewResponse.NotFound();
             if (application.ReviewedAt is not null || application.Member.JoinState != Member.EJoinState.Requested)
                 return new ReviewResponse.NotPending();
@@ -346,9 +398,10 @@ public sealed class MemberService(
     private async Task EnrollAsync(Member member, CancellationToken token)
     {
         var contexts = await dbContext.Contexts
-            .Where(x => x.GuildId == member.GuildId && !x.ContextMembers.Any(m => m.PlayerId == member.PlayerId))
+            .Where(x => x.GuildId == member.GuildId && x.ContextMembers.All(m => m.PlayerId != member.PlayerId))
             .Select(x => x.Id)
             .ToArrayAsync(token);
+
         foreach (var contextId in contexts)
             dbContext.ContextMembers.Add(new ContextMember
             {
@@ -394,17 +447,19 @@ public sealed class MemberService(
                     [$"Your PP ({profile.Pp}) is below the minimum required PP ({requirements.MinPP})."]),
                 MaxPP when profile.Pp > requirements.MaxPP => new KeyValuePair<string, string[]>(nameof(MaxPP),
                     [$"Your PP ({profile.Pp}) is above the maximum allowed PP ({requirements.MaxPP})."]),
-                MinPlayCount when profile.ScoreStats.TotalPlayCount < requirements.MinPlayCount
+                MinPlayCount(var minimum) when profile.ScoreStats is { TotalPlayCount: var count } && count < minimum
                     => new KeyValuePair<string, string[]>(nameof(MinPlayCount),
                     [
-                        $"Your play count ({profile.ScoreStats.TotalPlayCount}) is below the minimum required play count ({requirements.MinPlayCount})."
+                        $"Your play count ({count}) is below the minimum required play count ({minimum})."
                     ]),
-                AccountAgeUnix(var seconds) when seconds > 0 => CheckFirstScore(profile.ScoreStats.FirstScoreTime,
-                    seconds),
+                AccountAgeUnix(> 0 and var seconds) when profile.ScoreStats is { } stats
+                    => CheckFirstScore(stats.FirstScoreTime, seconds),
                 _ => null
             })
             .Where(x => x is not null)
-            .Select(errors => errors!.Value).DistinctBy(error => error.Key).ToArray() switch
+            .Select(errors => errors!.Value)
+            .DistinctBy(error => error.Key)
+            .ToArray() switch
         {
             var errors when errors.Length != 0 => Failure<IEnumerable<KeyValuePair<string, string[]>>>(errors),
             _ => UnitResult.Success<IEnumerable<KeyValuePair<string, string[]>>>()

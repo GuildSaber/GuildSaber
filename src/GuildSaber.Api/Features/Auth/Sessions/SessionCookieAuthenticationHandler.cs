@@ -2,9 +2,10 @@ using System.Text.Encodings.Web;
 using GuildSaber.Api.Features.Auth.Authorization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.Tokens;
 
 namespace GuildSaber.Api.Features.Auth.Sessions;
+
+internal delegate Task SessionChallenge(HttpContext context);
 
 public sealed class SessionCookieAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -21,30 +22,23 @@ public sealed class SessionCookieAuthenticationHandler(
             string.IsNullOrWhiteSpace(token))
             return AuthenticateResult.NoResult();
 
-        try
-        {
-            var principal = tokenService.ValidateToken(token);
-            var sessionId = principal.GetSessionId();
-            if (sessionId is null)
-                return AuthenticateResult.Fail("Session ID not found in session cookie.");
+        if (!(await tokenService.ValidateTokenAsync(token)).TryGetValue(out var principal, out var error))
+            return AuthenticateResult.Fail(error);
+        if (principal.GetSessionId() is not { } sessionId)
+            return AuthenticateResult.Fail("Session ID not found in session cookie.");
 
-            var validationResult = await sessionValidator.ValidateAndApplySessionAsync(sessionId.Value, principal);
-            return validationResult.TryGetError(out var error)
-                ? AuthenticateResult.Fail(error)
-                : AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
-        }
-        catch (SecurityTokenException)
-        {
-            return AuthenticateResult.Fail("Invalid session cookie.");
-        }
-        catch (ArgumentException)
-        {
-            return AuthenticateResult.Fail("Invalid session cookie.");
-        }
+        var validation = await sessionValidator.ValidateAndApplySessionAsync(sessionId, principal);
+
+        return validation.TryGetError(out var sessionError)
+            ? AuthenticateResult.Fail(sessionError)
+            : AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
     }
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
     {
+        if (Context.GetEndpoint()?.Metadata.GetMetadata<SessionChallenge>() is { } challenge)
+            return challenge(Context);
+
         Response.StatusCode = StatusCodes.Status401Unauthorized;
         return Task.CompletedTask;
     }

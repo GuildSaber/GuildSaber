@@ -31,6 +31,7 @@ using GuildSaber.Database.Models.Server.Scores;
 using GuildSaber.Database.Models.Server.Songs;
 using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
 using GuildSaber.Database.Models.Server.Songs.SongDifficulties.GameModes;
+using GuildSaber.Database.Models.StrongTypes;
 using LinqKit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -124,8 +125,7 @@ public partial class MapProposalServiceTests : IDisposable
                 .AddInterceptors(interceptor)
                 .Options);
 
-        public static async Task<TestDatabase> CreateAsync(
-            MapProposalRating? rating = null, string? targetMigration = null)
+        public static async Task<TestDatabase> CreateAsync(MapProposalRating? rating = null)
         {
             var connectionString = await PostgresTestServer.GetConnectionStringAsync();
             var connection = new NpgsqlConnectionStringBuilder(connectionString)
@@ -139,7 +139,7 @@ public partial class MapProposalServiceTests : IDisposable
             var database = new TestDatabase(optionsBuilder.Options);
             try
             {
-                await database.Context.Database.MigrateAsync(targetMigration);
+                await database.Context.Database.MigrateAsync();
                 await SeedAsync(database.Context, rating);
                 return database;
             }
@@ -164,7 +164,8 @@ public partial class MapProposalServiceTests : IDisposable
                 new Context { Id = new ContextId(2), GuildId = new GuildId(1), Info = new ContextInfo("Other", "") },
                 new Player
                 {
-                    Id = new PlayerId(1), Info = new PlayerInfo("Author", "", "", _createdAt), Platform = default,
+                    Id = new PlayerId(1), CubeCommunityId = CubeCommunityId.TryParse("player-1").Value,
+                    Info = new PlayerInfo("Author", "", "", _createdAt), Platform = default,
                     LinkedAccounts = new PlayerLinkedAccounts { DiscordId = DiscordId.TryCreate(1).Value },
                     SubscriptionInfo = default
                 },
@@ -714,7 +715,8 @@ public partial class MapProposalServiceTests : IDisposable
             if (id > 1)
                 db.Players.Add(new Player
                 {
-                    Id = new PlayerId(id), Info = new PlayerInfo($"Reviewer {id}", "", "", _createdAt),
+                    Id = new PlayerId(id), CubeCommunityId = CubeCommunityId.TryParse($"player-{id}").Value,
+                    Info = new PlayerInfo($"Reviewer {id}", "", "", _createdAt),
                     Platform = default, LinkedAccounts = default, SubscriptionInfo = default
                 });
             db.MapProposalVotes.Add(new RankingTeamProposalVote

@@ -126,6 +126,7 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
             new Player
             {
                 Id = new PlayerId(1),
+                CubeCommunityId = CubeCommunityId.TryParse("player-1").Value,
                 Info = new PlayerInfo("Player", "", "", now),
                 Platform = default,
                 LinkedAccounts = default,
@@ -240,6 +241,7 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
         Context.AddRange(new Player
         {
             Id = new PlayerId(id),
+            CubeCommunityId = CubeCommunityId.TryParse($"player-{id}").Value,
             Info = new PlayerInfo($"Player {id}", "", "", now),
             Platform = default,
             LinkedAccounts = default,

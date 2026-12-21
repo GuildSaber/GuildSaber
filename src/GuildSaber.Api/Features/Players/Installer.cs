@@ -5,6 +5,7 @@ namespace GuildSaber.Api.Features.Players;
 public static class PlayersInstaller
 {
     public static IServiceCollection AddPlayersFeature(this IServiceCollection services) => services
+        .AddTransient<BeatLeaderProfilePipeline>()
         .AddTransient<PlayerScoresPipeline>()
         .AddTransient<PlayerDeletionPipeline>();
 }

@@ -112,7 +112,7 @@ internal static class MemberRolesView
     {
         var leader = editor.Permissions.HasFlag(EPermission.GuildLeader) ? " · 👑 Guild leader" : "";
         var hint = editor.DiscordId is null
-            ? "They'll need to link Discord to use bot commands."
+            ? "They'll need to link Discord on Cube Community and refresh their links on GuildSaber."
             : "Changes apply on save.";
         var panel = new ContainerBuilder()
             .WithTextDisplay(

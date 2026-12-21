@@ -61,14 +61,14 @@ public sealed class GuildSaberManager(
 
     private async Task<GuildSaberRuntimeState> LoadInitialStateAsync(GuildSaberClient client, CancellationToken token)
     {
-        if (!BeatLeaderId.TryCreate(platform.user.userId).TryGetValue(out var beatLeaderId, out var parseError))
-            return new Failed($"Failed to identify the local BeatLeader player: {parseError}");
+        if (!PlatformAccountId.TryCreate(platform.user.userId).TryGetValue(out var platformId))
+            return new Failed("Unable to identify your game platform account.");
 
-        if (!(await client.Players.LookupPlayerIdByBeatLeaderIdAsync(beatLeaderId, token))
+        if (!(await client.Players.LookupPlayerIdByPlatformAccountIdAsync(platformId, token))
             .TryGetValue(out var playerId, out var lookupError))
             return new Failed(lookupError);
         if (playerId is null)
-            return new AccountRequired(beatLeaderId);
+            return new AccountRequired(platformId);
 
         if (!(await client.Players.GetExtendedByIdAsync(playerId.Value, token))
                 .TryGetValue(out var player, out var playerError) || player is null)

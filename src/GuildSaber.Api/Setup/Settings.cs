@@ -1,5 +1,6 @@
 using System.Reflection;
 using GuildSaber.Api.Features.Auth;
+using GuildSaber.Api.Features.Auth.CubeCommunity;
 using GuildSaber.Api.Features.Guilds;
 using GuildSaber.Api.Features.Guilds.Contexts;
 using GuildSaber.Api.Features.MapRequests.Settings;
@@ -25,12 +26,15 @@ public static class SettingsSetup
         builder.Services
             .AddOptionsWithValidateOnStart<SessionCookieAuthSettings>()
             .Bind(authSettings.GetSection(nameof(AuthSettings.SessionCookie))).ValidateDataAnnotations();
-        builder.Services
-            .AddOptionsWithValidateOnStart<BeatLeaderAuthSettings>()
-            .Bind(authSettings.GetSection(nameof(AuthSettings.BeatLeader))).ValidateDataAnnotations();
-        builder.Services
-            .AddOptionsWithValidateOnStart<DiscordAuthSettings>()
-            .Bind(authSettings.GetSection(nameof(AuthSettings.Discord))).ValidateDataAnnotations();
+
+        var local = AuthSettings.AllowsLocalHttp(builder);
+        var cubeCommunity = builder.Services.AddOptions<CubeCommunityAuthSettings>()
+            .Bind(authSettings.GetSection(nameof(AuthSettings.CubeCommunity))).ValidateDataAnnotations()
+            .Validate(x => local
+                    ? x.ClientId == CubeCommunityDefaults.LocalClientId && string.IsNullOrEmpty(x.ClientSecret)
+                    : x.ClientId != CubeCommunityDefaults.LocalClientId && !string.IsNullOrWhiteSpace(x.ClientSecret),
+                "Use the public Cube Community client only for local development. Hosted APIs require a client secret.");
+
         builder.Services
             .AddOptionsWithValidateOnStart<ApiKeyAuthSettings>()
             .Bind(authSettings.GetSection(nameof(AuthSettings.ApiKey))).ValidateDataAnnotations();
@@ -54,9 +58,19 @@ public static class SettingsSetup
             .Validate(x => x.Endpoint is { IsAbsoluteUri: true, Scheme: "https" },
                 "S3 requires an absolute HTTPS endpoint.");
 
-        // The OpenAPI build starts a mock host without the deployment's storage settings.
+        var links = builder.Services.AddOptions<LinkSettings>()
+            .Bind(builder.Configuration.GetSection(LinkSettings.LinkSettingsSectionsKey))
+            .ValidateDataAnnotations()
+            .Validate(x => local || x.ApiBaseUri is { IsAbsoluteUri: true, Scheme: "https", UserInfo.Length: 0 },
+                "The hosted Cube Community callback requires an HTTPS API base URI.");
+
+        // OpenAPI generation starts a mock host without deployment settings.
         if (Assembly.GetEntryAssembly()?.GetName().Name != "GetDocument.Insider")
+        {
             s3Options.ValidateOnStart();
+            cubeCommunity.ValidateOnStart();
+            links.ValidateOnStart();
+        }
 
         builder.Services
             .AddOptionsWithValidateOnStart<RankedMapSettings>()
@@ -73,10 +87,6 @@ public static class SettingsSetup
         builder.Services
             .AddOptionsWithValidateOnStart<MapRequestSettings>()
             .Bind(builder.Configuration.GetSection(MapRequestSettings.SectionKey))
-            .ValidateDataAnnotations();
-        builder.Services
-            .AddOptionsWithValidateOnStart<LinkSettings>()
-            .Bind(builder.Configuration.GetSection(LinkSettings.LinkSettingsSectionsKey))
             .ValidateDataAnnotations();
 
         return builder;

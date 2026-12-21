@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using GuildSaber.Api.Features.Guilds.Members.Http;
 using GuildSaber.Api.Features.Hardware.Http;
 
@@ -23,17 +22,22 @@ public static class PlayerResponses
         DateTimeOffset CreatedAt
     );
 
+    /// <param name="SteamId">The linked Steam account, if any.</param>
+    /// <param name="MetaPCId">The linked Meta PC account, if any.</param>
+    /// <param name="BeatLeaderNativeId">The linked BeatLeader Quest account, if any.</param>
+    /// <param name="ScoreSaberNativeId">The linked 19-digit ScoreSaber ID, if known, even when Steam or Meta PC is primary.</param>
+    /// <param name="ScoreSaberId">The ScoreSaber ID verified by Cube Community for score imports, if any.</param>
+    /// <param name="BeatLeaderId">The linked BeatLeader account, independent of the player's platform IDs.</param>
+    /// <param name="DiscordId">The linked Discord account, if any.</param>
     public readonly record struct PlayerLinkedAccounts(
         SteamId? SteamId,
         MetaPCId? MetaPCId,
-        BLNativeId? BLNativeId,
+        BeatLeaderNativeId? BeatLeaderNativeId,
+        ScoreSaberNativeId? ScoreSaberNativeId,
         ScoreSaberId? ScoreSaberId,
+        BeatLeaderId? BeatLeaderId,
         DiscordId? DiscordId
-    )
-    {
-        [JsonIgnore]
-        public BeatLeaderId BeatLeaderId => ((BeatLeaderId?)SteamId ?? (BeatLeaderId?)MetaPCId ?? BLNativeId)!.Value;
-    }
+    );
 
     public readonly record struct PlayerSubscriptionInfo(
         ESubscriptionTier Tier

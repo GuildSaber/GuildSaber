@@ -43,13 +43,19 @@ public class DebugEndpoints : IEndpoints
             .RequireManager();
 
         group.MapPost("/import-beatleader-scores/{playerId}", EnqueueBeatLeaderPlayerScoresImportAsync)
+            .WithName("EnqueueBeatLeaderPlayerScoresImport")
             .WithSummary("Enqueue BeatLeader player scores import.")
             .WithDescription("Queues a background task to import all scores for the specified player from BeatLeader.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .RequireManager();
 
         group.MapPost("/import-scoresaber-scores/{playerId}", EnqueueScoreSaberPlayerScoresImportAsync)
+            .WithName("EnqueueScoreSaberPlayerScoresImport")
             .WithSummary("Enqueue ScoreSaber player scores import.")
             .WithDescription("Queues a background task to import all scores for the specified player from ScoreSaber.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .RequireManager();
 
         group.MapPost("/remove-all-scores", async (ServerDbContext dbContext) =>
@@ -199,8 +205,7 @@ public class DebugEndpoints : IEndpoints
             {
                 var players = await remaining
                     .OrderBy(x => x.Id)
-                    .Select(x => new
-                        { x.Id, BeatLeaderId = x.LinkedAccounts.BeatLeaderId(), x.LinkedAccounts.ScoreSaberId })
+                    .Select(x => new { x.Id, x.LinkedAccounts.BeatLeaderId, x.LinkedAccounts.ScoreSaberId })
                     .Take(128)
                     .ToArrayAsync(token);
 
@@ -208,23 +213,31 @@ public class DebugEndpoints : IEndpoints
 
                 foreach (var player in players)
                 {
-                    await using var playerScope = scope.ServiceProvider.CreateAsyncScope();
-                    var pipeline = playerScope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>();
-                    try
-                    {
-                        await pipeline.ImportBeatLeaderScoresAsync(player.Id, player.BeatLeaderId, token);
+                    if (player.BeatLeaderId is { } beatLeaderId)
+                        await ImportAsync(player.Id, "BeatLeader",
+                            pipeline => pipeline.ImportBeatLeaderScoresAsync(player.Id, beatLeaderId, token));
 
-                        if (player.ScoreSaberId is { } scoreSaberId)
-                            await pipeline.ImportScoreSaberScoresAsync(player.Id, scoreSaberId, token);
-                    }
-                    catch (Exception e) when (e is not OperationCanceledException || !token.IsCancellationRequested)
-                    {
-                        logger.LogError(e, "Error refetching scores from BL and SS for player {PlayerId}", player.Id);
-                    }
+                    if (player.ScoreSaberId is { } scoreSaberId)
+                        await ImportAsync(player.Id, "ScoreSaber",
+                            pipeline => pipeline.ImportScoreSaberScoresAsync(player.Id, scoreSaberId, token));
                 }
 
                 var after = players[^1].Id;
                 remaining = candidates.Where(x => x.Id > after);
+            }
+
+            async Task ImportAsync(PlayerId playerId, string provider, Func<PlayerScoresPipeline, Task> import)
+            {
+                await using var playerScope = serviceScopeFactory.CreateAsyncScope();
+
+                try
+                {
+                    await import(playerScope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>());
+                }
+                catch (Exception e) when (e is not OperationCanceledException || !token.IsCancellationRequested)
+                {
+                    logger.LogError(e, "Error refetching {Provider} scores for player {PlayerId}", provider, playerId);
+                }
             }
         });
 
@@ -278,31 +291,39 @@ public class DebugEndpoints : IEndpoints
         return TypedResults.Ok();
     }
 
-    public static async Task<Results<Accepted, NotFound<string>>> EnqueueBeatLeaderPlayerScoresImportAsync(
-        PlayerId playerId,
-        ServerDbContext dbContext,
-        IBackgroundTaskQueue taskQueue,
-        IServiceScopeFactory serviceScopeFactory,
-        CancellationToken cancellationToken)
+    public static async Task<Results<Accepted, ProblemHttpResult>>
+        EnqueueBeatLeaderPlayerScoresImportAsync(
+            PlayerId playerId,
+            ServerDbContext dbContext,
+            IBackgroundTaskQueue taskQueue,
+            IServiceScopeFactory serviceScopeFactory,
+            CancellationToken cancellationToken)
     {
         var player = await dbContext.Players
             .Where(x => x.Id == playerId)
+            .Select(x => new { x.LinkedAccounts.BeatLeaderId })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (player is null)
-            return TypedResults.NotFound($"Player with ID {playerId} not found.");
+            return TypedResults.Problem($"Player with ID {playerId} not found.",
+                statusCode: StatusCodes.Status404NotFound);
+
+        if (player.BeatLeaderId is not { } beatLeaderId)
+            return TypedResults.Problem("Player does not have a linked BeatLeader account.",
+                statusCode: StatusCodes.Status422UnprocessableEntity);
 
         await taskQueue.QueueBackgroundWorkItemAsync(async token =>
         {
             await using var scope = serviceScopeFactory.CreateAsyncScope();
+
             await scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>()
-                .ImportBeatLeaderScoresAsync(playerId, player.LinkedAccounts.BeatLeaderId(), token);
+                .ImportBeatLeaderScoresAsync(playerId, beatLeaderId, token);
         });
 
         return TypedResults.Accepted((string?)null);
     }
 
-    public static async Task<Results<Accepted, NotFound<string>, UnprocessableEntity<string>>>
+    public static async Task<Results<Accepted, ProblemHttpResult>>
         EnqueueScoreSaberPlayerScoresImportAsync(
             PlayerId playerId,
             ServerDbContext dbContext,
@@ -312,19 +333,23 @@ public class DebugEndpoints : IEndpoints
     {
         var player = await dbContext.Players
             .Where(x => x.Id == playerId)
+            .Select(x => new { x.LinkedAccounts.ScoreSaberId })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (player is null)
-            return TypedResults.NotFound($"Player with ID {playerId} not found.");
+            return TypedResults.Problem($"Player with ID {playerId} not found.",
+                statusCode: StatusCodes.Status404NotFound);
 
-        if (player.LinkedAccounts.ScoreSaberId is null)
-            return TypedResults.UnprocessableEntity("Player does not have a linked ScoreSaber account.");
+        if (player.ScoreSaberId is not { } scoreSaberId)
+            return TypedResults.Problem("Player does not have a linked ScoreSaber account.",
+                statusCode: StatusCodes.Status422UnprocessableEntity);
 
         await taskQueue.QueueBackgroundWorkItemAsync(async token =>
         {
             await using var scope = serviceScopeFactory.CreateAsyncScope();
+
             await scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>()
-                .ImportScoreSaberScoresAsync(playerId, player.LinkedAccounts.ScoreSaberId.Value, token);
+                .ImportScoreSaberScoresAsync(playerId, scoreSaberId, token);
         });
 
         return TypedResults.Accepted((string?)null);

@@ -6,7 +6,10 @@ using GuildSaber.Api.Features.PointCurves.Http;
 using GuildSaber.Api.Features.RankedScores.Pipelines;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Queuing;
+using GuildSaber.Common.Services.BeatLeader.Models.StrongTypes;
+using GuildSaber.Common.Services.ScoreSaber.Models.StrongTypes;
 using GuildSaber.Common.StrongTypes;
+using GuildSaber.Common.UnitTests.Utils;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.RankedScores;
@@ -149,7 +152,7 @@ public class ScoreWriteConcurrencyTests
             .AddHybridCache()
             .Services
             .AddSingleton(TimeProvider.System)
-            .AddSingleton<IHeavyBackgroundTaskQueue>(queue ?? new UnusedQueue())
+            .AddSingleton(queue ?? new UnusedQueue())
             .AddScoped(_ => database.CreateContext(interceptor, retry))
             .AddScoped<PointCurveService>()
             .AddTransient<ScoreAddOrUpdatePipeline>()
@@ -159,6 +162,78 @@ public class ScoreWriteConcurrencyTests
             .AddTransient<MemberStatsPipeline>()
             .AddTransient<MemberAchievementStatsPipeline>()
             .BuildServiceProvider();
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task IncomingScore_ShouldDiscardANewPlayWhenThePlatformIdChangesOwnerDuringImport(bool beatLeader)
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var score = await database.AddScoreAsync(1, 600, beatLeader: beatLeader);
+
+        await db.Scores.ExecuteDeleteAsync();
+        var linked = SteamId.TryCreate(76561198126131670).Value;
+
+        await db.Players.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LinkedAccounts.SteamId, linked));
+        var stored = await database.AddScoreAsync(2, 500, beatLeader: beatLeader);
+
+        await database.AddPlayerAsync(2);
+
+        await using var provider = Services(database, retry: true);
+        await using var scope = provider.CreateAsyncScope();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var token = timeout.Token;
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+
+        await db.Players
+            .Where(x => x.Id == score.PlayerId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LinkedAccounts.SteamId, (SteamId?)null), token);
+        await db.Players
+            .Where(x => x.Id == new PlayerId(2))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LinkedAccounts.SteamId, linked), token);
+
+        var import = scores.ImportAsync(score, linked, token);
+
+        await PostgresTestServer.WaitForBlockedCommandAsync(db, import, token);
+        import.IsCompleted.Should().BeFalse();
+        await transaction.CommitAsync(token);
+
+        (await import).Should().BeNull();
+        var remaining = await db.Scores.SingleAsync(token);
+
+        remaining.Id.Should().Be(stored.Id);
+        remaining.PlayerId.Should().Be(stored.PlayerId);
+        (await db.RankedScores.AnyAsync(token)).Should().BeFalse();
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task IncomingScore_ShouldAcceptAPlatformIdLinkedThroughTheOtherProvider(bool beatLeader)
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var score = await database.AddScoreAsync(1, 600, beatLeader: beatLeader);
+
+        await db.Scores.ExecuteDeleteAsync();
+        var linked = SteamId.TryCreate(76561198126131670).Value;
+
+        if (beatLeader)
+            await db.Players.ExecuteUpdateAsync(setters =>
+                setters.SetProperty(x => x.LinkedAccounts.ScoreSaberId, (ScoreSaberId)linked));
+        else
+            await db.Players.ExecuteUpdateAsync(setters =>
+                setters.SetProperty(x => x.LinkedAccounts.BeatLeaderId, (BeatLeaderId)linked));
+
+        await using var provider = Services(database, retry: true);
+        await using var scope = provider.CreateAsyncScope();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+
+        (await scores.ImportAsync(score, linked, CancellationToken.None)).Should().NotBeNull();
+        (await db.Scores.SingleAsync()).PlayerId.Should().Be(score.PlayerId);
+    }
 
     [Test]
     [UsedImplicitly(Reason = "TUnit invokes this method on a test instance.")]

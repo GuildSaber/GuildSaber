@@ -6,18 +6,31 @@ namespace GuildSaber.DiscordBot.Core.Extensions;
 
 public static class PlayerExtensions
 {
-    extension(MemberResponses.Member member)
-    {
-        // Legacy guild creators can hold leadership without an explicit Joined state.
-        public bool IsActive => member.JoinState == MemberResponses.EJoinState.Joined ||
-                                member.JoinState == MemberResponses.EJoinState.None &&
-                                member.Permissions.HasFlag(MemberResponses.EPermission.GuildLeader);
-    }
-
     extension(PlayerResponses.PlayerExtended player)
     {
         public MemberResponses.Member? ActiveMember(GuildId guildId)
-            => player.Members.FirstOrDefault(x => x.GuildId == guildId && x.IsActive);
+            => player.Members.FirstOrDefault(x =>
+                x.GuildId == guildId && x.JoinState == MemberResponses.EJoinState.Joined);
+    }
+
+    extension(PlayerResponses.Player player)
+    {
+        public (string Provider, string Url)? LeaderboardProfile => player.PlayerLinkedAccounts switch
+        {
+            { BeatLeaderId: { } id } => ("BeatLeader", $"https://beatleader.com/u/{id}"),
+            { ScoreSaberId: { } id } => ("ScoreSaber", $"https://scoresaber.com/u/{id}"),
+            _ => null
+        };
+
+        public string ProfileLink
+        {
+            get
+            {
+                var name = Format.Sanitize(player.PlayerInfo.Username.ReplaceLineEndings(" "));
+
+                return player.LeaderboardProfile is { } profile ? $"[{name}](<{profile.Url}>)" : name;
+            }
+        }
     }
 
     extension(ContainerBuilder self)

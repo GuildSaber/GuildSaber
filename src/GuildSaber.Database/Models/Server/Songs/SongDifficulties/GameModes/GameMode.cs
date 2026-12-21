@@ -38,7 +38,8 @@ public class GameModeConfiguration : IEntityTypeConfiguration<GameMode>
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id)
             .HasGenericConversion<GameMode.GameModeId, int>()
-            .ValueGeneratedOnAdd();
+            .UseIdentityByDefaultColumn()
+            .HasIdentityOptions(startValue: 9);
         builder.Property(x => x.Name).HasMaxLength(128);
     }
 }

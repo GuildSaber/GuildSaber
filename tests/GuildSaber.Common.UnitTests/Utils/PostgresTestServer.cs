@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Testcontainers.PostgreSql;
 
 namespace GuildSaber.Common.UnitTests.Utils;
@@ -19,6 +20,19 @@ internal static class PostgresTestServer
             + "or set GUILDSABER_TEST_POSTGRES to an isolated PostgreSQL server.");
 
         return (await _container.Value).GetConnectionString();
+    }
+
+    public static async Task WaitForBlockedCommandAsync(DbContext db, Task command, CancellationToken token)
+    {
+        const string waiting = """
+                               SELECT EXISTS (
+                                   SELECT 1 FROM pg_locks
+                                   WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+                               ) AS "Value"
+                               """;
+
+        while (!command.IsCompleted && !await db.Database.SqlQueryRaw<bool>(waiting).SingleAsync(token))
+            await Task.Delay(25, token);
     }
 
     private static async Task<PostgreSqlContainer> StartAsync()

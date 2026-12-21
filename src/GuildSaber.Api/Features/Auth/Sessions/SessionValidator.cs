@@ -25,7 +25,7 @@ public class SessionValidator(IServiceScopeFactory scopeFactory, HybridCache cac
 
     private readonly record struct SessionLightDto(UuidV7 SessionId, PlayerId PlayerId, bool IsValid);
 
-    public static ValueTask ClearSessionCache(UuidV7 sessionId, HybridCache cache)
+    internal ValueTask ClearCacheAsync(UuidV7 sessionId)
         => cache.RemoveAsync($"{SessionCacheKeyPrefix}{sessionId}");
 
     private ValueTask<SessionLightDto> GetSessionByIdAsync(UuidV7 sessionId)
@@ -38,16 +38,7 @@ public class SessionValidator(IServiceScopeFactory scopeFactory, HybridCache cac
                 return await _getSessionByIdQuery(dbContext, state.sessionId);
             }, _cacheEntryOptions);
 
-    /// <summary>
-    /// Validates session existence and validity in database.
-    /// If valid, enriches the principal with a claim containing the PlayerId.
-    /// </summary>
-    /// <param name="sessionId">Session identifier to validate</param>
-    /// <param name="principal">Principal to enrich if session is valid</param>
-    /// <remarks>
-    /// It doesn't check for the session time because the jwt should have been checked by its authentication handler.
-    /// </remarks>
-    /// <returns>True if session is valid, otherwise False</returns>
+    // The authentication handler has already checked token expiry.
     public async Task<UnitResult<string>> ValidateAndApplySessionAsync(UuidV7 sessionId, ClaimsPrincipal? principal)
     {
         if (principal?.Identity is not ClaimsIdentity identity)

@@ -7,6 +7,7 @@ using GuildSaber.Database.Models.Server.MapRequests.Proposals.Types;
 using GuildSaber.Database.Models.Server.MapRequests.Votes;
 using GuildSaber.Database.Models.Server.Players;
 using GuildSaber.Database.Models.Server.RankedMaps;
+using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.EntityFrameworkCore;
 
 namespace GuildSaber.Common.UnitTests.Features.MapRequests;
@@ -48,6 +49,7 @@ public class MapVotePersistenceTests
         var player = new Player
         {
             Id = new PlayerId(1),
+            CubeCommunityId = CubeCommunityId.TryParse("player-1").Value,
             Info = new PlayerInfo("Voter", "", "", timestamp),
             Platform = default,
             LinkedAccounts = default,

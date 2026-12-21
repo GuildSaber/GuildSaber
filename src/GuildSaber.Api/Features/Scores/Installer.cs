@@ -1,3 +1,4 @@
+using System.Reflection;
 using GuildSaber.Api.Features.Scores.Jobs;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Features.Scores.Services;
@@ -8,12 +9,17 @@ namespace GuildSaber.Api.Features.Scores;
 
 public static class ScoresInstaller
 {
-    public static IServiceCollection AddScoresFeature(this IServiceCollection services) => services
-        .AddScoped<HmdResolverService>()
-        .AddScoped<ControllerResolverService>()
-        .AddTransient<ScoreAddOrUpdatePipeline>()
-        .AddTransient<ScoreDeletionPipeline>()
-        .AddHostedService<BeatLeaderScoreSyncWorker>()
-        .AddCronJob<RetryBeatLeaderScoreStatisticsJob>(
-            "0 0 4 * * *", static (job, token) => job.DoWorkAsync(token));
+    public static IServiceCollection AddScoresFeature(this IServiceCollection services)
+    {
+        if (Assembly.GetEntryAssembly()?.GetName().Name != "GetDocument.Insider")
+            services.AddHostedService<BeatLeaderScoreSyncWorker>();
+
+        return services
+            .AddScoped<HmdResolverService>()
+            .AddScoped<ControllerResolverService>()
+            .AddTransient<ScoreAddOrUpdatePipeline>()
+            .AddTransient<ScoreDeletionPipeline>()
+            .AddCronJob<RetryBeatLeaderScoreStatisticsJob>(
+                "0 0 4 * * *", static (job, token) => job.DoWorkAsync(token));
+    }
 }

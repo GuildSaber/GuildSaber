@@ -149,8 +149,7 @@ file static class SearchCommand
         builder.WithContainer(content => content
             .WithSection(section => section
                 .WithTextDisplay(
-                    $"### [{player.PlayerInfo.Username}'s ggp](https://beatleader.com/u/{player.PlayerLinkedAccounts.BeatLeaderId})\n"
-                    +
+                    $"### {player.ProfileLink}'s ggp\n" +
                     $"At difficulty star **{difficultyStar}**" +
                     (categoryName is null ? "" : $" in **{Format.Sanitize(categoryName)}**") +
                     requestFilters.NeedConfirmation switch

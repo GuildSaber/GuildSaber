@@ -7,14 +7,9 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <InternalsVisibleTo Include="GuildSaber.Database.Tests" />
-    </ItemGroup>
-
-    <ItemGroup>
         <PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
         <PackageReference Include="JetBrains.Annotations" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
-
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
@@ -24,20 +19,6 @@
 
     <ItemGroup>
         <ProjectReference Include="..\GuildSaber.Common\GuildSaber.Common.csproj" />
-    </ItemGroup>
-
-    <ItemGroup>
-        <Folder Include="Contexts\DiscordBot\Migrations\" />
-        <Folder Include="Contexts\Server\Migrations\" />
-    </ItemGroup>
-
-    <ItemGroup>
-        <Content Include="Contexts\Server\Migrations\**\*.*">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-        </Content>
-        <Content Include="Contexts\DiscordBot\Migrations\**\*.*">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-        </Content>
     </ItemGroup>
 
 </Project>

@@ -117,9 +117,11 @@ public sealed class ScoreVerdictTests
         var player = await db.Players
             .AsTracking()
             .SingleAsync();
+
         player.LinkedAccounts = player.LinkedAccounts with
         {
-            SteamId = scoreSaberOnly ? null : SteamId.TryCreate(76561198126131670).Value,
+            SteamId = SteamId.TryCreate(76561198126131670).Value,
+            BeatLeaderId = scoreSaberOnly ? null : BeatLeaderId.TryCreate(76561198126131670).Value,
             ScoreSaberId = ScoreSaberId.TryCreate(76561198126131670).Value
         };
         await db.SaveChangesAsync();
@@ -157,7 +159,11 @@ public sealed class ScoreVerdictTests
         await using var database = await PointCurveTestDatabase.CreateAsync();
         var db = database.Context;
         var player = await db.Players.AsTracking().SingleAsync();
-        player.LinkedAccounts = player.LinkedAccounts with { SteamId = SteamId.TryCreate(76561198126131670).Value };
+
+        player.LinkedAccounts = player.LinkedAccounts with
+        {
+            BeatLeaderId = BeatLeaderId.TryCreate(76561198126131670).Value
+        };
         await db.SaveChangesAsync();
         await db.RankedMaps.ExecuteUpdateAsync(setters
             => setters.SetProperty(x => x.Requirements.NeedConfirmation, true));

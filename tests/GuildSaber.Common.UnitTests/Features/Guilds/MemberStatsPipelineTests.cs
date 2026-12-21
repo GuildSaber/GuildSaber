@@ -20,6 +20,7 @@ using GuildSaber.Common.Services.BeatLeader.Models.Responses;
 using GuildSaber.Common.Services.BeatLeader.Models.StrongTypes;
 using GuildSaber.Common.Services.BeatSaver.Models.StrongTypes;
 using GuildSaber.Common.Services.ScoreSaber;
+using GuildSaber.Common.Services.ScoreSaber.Models;
 using GuildSaber.Common.Services.ScoreSaber.Models.StrongTypes;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Common.UnitTests.Features.PointCurves;
@@ -43,6 +44,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Color = System.Drawing.Color;
 using Context = GuildSaber.Database.Models.Server.Guilds.Context;
+using ScoreSaberResponses = GuildSaber.Common.Services.ScoreSaber.Models.Responses;
 using SongDifficultyId = GuildSaber.Database.Models.Server.Songs.SongDifficulties.SongDifficulty.SongDifficultyId;
 using StatisticsRetry = GuildSaber.Database.Models.Server.Scores.BeatLeaderScore.EStatisticsRetry;
 
@@ -749,6 +751,161 @@ public class MemberStatsPipelineTests
     }
 
     [Test]
+    public async Task ScoreSaberPlayerScores_ShouldPropagateCallerCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var http = new HttpClient(new ScoreHandler((_, token) =>
+        {
+            cancellation.Cancel();
+            return Task.FromCanceled<HttpResponseMessage>(token);
+        })) { BaseAddress = new Uri("https://scoresaber.test/") };
+
+        var linked = ScoreSaberId.TryParse("76561198126131670").Value;
+        var request = new ScoreSaberApi.PaginatedRequestOptions<PlayerScoresSortBy>(Page: 1);
+        var scores = new ScoreSaberApi(http).GetPlayerScores(linked, request, cancellation.Token);
+        await using var pages = scores.GetAsyncEnumerator();
+
+        await pages.Invoking(x => x.MoveNextAsync().AsTask()).Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ScoreSaberImport_ShouldRefreshCommittedPassesBeforeReportingAFailedPage(bool transportFailure)
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var linked = ScoreSaberId.TryParse("76561198126131670").Value;
+        var native = ScoreSaberNativeId.TryParse("9151344419390780414").Value;
+        var leaderboardId = SSLeaderboardId.TryCreate(123).Value;
+
+        await db.Players.ExecuteUpdateAsync(setters => setters
+            .SetProperty(x => x.LinkedAccounts.ScoreSaberId, linked)
+            .SetProperty(x => x.LinkedAccounts.ScoreSaberNativeId, native));
+        await db.SongDifficulties.ExecuteUpdateAsync(setters =>
+            setters.SetProperty(x => x.SSLeaderboardId, leaderboardId));
+        db.Achievements.Add(new DiffStarAchievement(default, new ContextId(2),
+            new AchievementInfo("One pass", Color.White), default, default, DifficultyStar.CreateUnsafe(0), 1));
+        await db.SaveChangesAsync();
+
+        var now = DateTimeOffset.UtcNow;
+        var player = new ScoreSaberResponses.Player(linked, "Player", "Player", "FR", null, "", 0, 0);
+        var score = new ScoreSaberResponses.Score(0.8, 0, now, null, true, false,
+            ScoreSaberScoreId.TryCreate(101).Value, null, 10, 0, 800, [], true, player,
+            ScoreSaberResponses.PlayOutcome.Clear, null, 0, 1, 800, null, 0);
+        var nativeScore = score with
+        {
+            Id = ScoreSaberScoreId.TryCreate(102).Value,
+            CreatedAt = now.AddMinutes(-1),
+            Player = player with { Id = native }
+        };
+        var leaderboard = new ScoreSaberResponses.Leaderboard(now, 1,
+            new ScoreSaberResponses.Difficulty(leaderboardId, EDifficulty.ExpertPlus,
+                SSGameMode.TryCreate("SoloStandard").Value, "_ExpertPlus_SoloStandard"),
+            leaderboardId,
+            new ScoreSaberResponses.Map(1, new string('a', 40), null, "Test", "", "Artist", "Mapper", 120, "", false),
+            1000,
+            new ScoreSaberResponses.Realm(0, "Default", ScoreSaberResponses.LeaderboardStatus.Unranked, false, 0, null,
+                null, null), 1);
+        var firstPage = new ScoreSaberResponses.ScoreCollection<ScoreSaberResponses.PlayerScore>(
+            [
+                new ScoreSaberResponses.PlayerScore(score, leaderboard),
+                new ScoreSaberResponses.PlayerScore(nativeScore, leaderboard)
+            ],
+            new ScoreSaberResponses.PaginationMetadata(1, 2, 3, 2));
+        var pages = 0;
+        using var http = new HttpClient(new ScoreHandler((_, _) =>
+        {
+            if (++pages == 1)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(firstPage)
+                });
+
+            if (transportFailure) throw new HttpRequestException("Disconnected");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        })) { BaseAddress = new Uri("https://scoresaber.test/") };
+
+        await using var provider = Services(database, new StatsQueries(), http);
+        await using var scope = provider.CreateAsyncScope();
+        var pipeline = scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>();
+
+        await pipeline.Invoking(x => x.ImportScoreSaberScoresAsync(new PlayerId(1), linked, default))
+            .Should().ThrowAsync<RustExtensions.ErrorException>().WithMessage("*page 2*");
+
+        pages.Should().Be(2);
+        var imported = await db.ScoreSaberScores
+            .OrderBy(x => x.ScoreSaberScoreId)
+            .Select(x => x.ScoreSaberScoreId)
+            .ToArrayAsync();
+
+        imported.Should().Equal(score.Id, nativeScore.Id);
+        (await db.MemberPointStats.SingleAsync()).PassCount.Should().Be(1);
+        (await db.MemberAchievementStats.SingleAsync()).IsEarned.Should().BeTrue();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task BeatLeaderImport_ShouldRecheckTheReturnedSteamIdAfterDownloadingStatistics(bool unlinkSteam)
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var linked = BeatLeaderId.TryParse("711").Value;
+        var steam = SteamId.TryCreate(76561198126131670).Value;
+        var leaderboard = BLLeaderboardId.TryCreate("test").Value;
+
+        await db.Players.ExecuteUpdateAsync(setters => setters
+            .SetProperty(x => x.LinkedAccounts.BeatLeaderId, linked)
+            .SetProperty(x => x.LinkedAccounts.SteamId, steam));
+        await db.SongDifficulties.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.BLLeaderboardId, leaderboard));
+
+        var page = 0;
+        using var http = new HttpClient(new ScoreHandler(async (uri, token) =>
+        {
+            if (uri.Host == "cdn.scorestats.beatleader.com")
+            {
+                if (unlinkSteam && uri.AbsolutePath == "/101.json")
+                    await db.Players.ExecuteUpdateAsync(setters =>
+                        setters.SetProperty(x => x.LinkedAccounts.SteamId, (SteamId?)null), token);
+                return ScoreStatisticsResponse();
+            }
+
+            uri.AbsolutePath.Should().Be($"/player/{linked}/scores");
+            if (++page > 1) return new HttpResponseMessage(HttpStatusCode.NotFound);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    metadata = new { itemsPerPage = 100, page, total = 2 },
+                    data = new[]
+                    {
+                        PlayerScore(steam, leaderboard, DateTimeOffset.UtcNow, 101, 800, 1),
+                        PlayerScore(linked, leaderboard, DateTimeOffset.UtcNow, 102, 900, 2)
+                    }
+                })
+            };
+        })) { BaseAddress = new Uri("https://beatleader.test/") };
+
+        await using var provider = Services(database, new StatsQueries(), http);
+        await using var scope = provider.CreateAsyncScope();
+
+        await scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>()
+            .ImportBeatLeaderScoresAsync(new PlayerId(1), linked, default);
+
+        (await db.Players.SingleAsync()).LinkedAccounts.SteamId.HasValue.Should().Be(!unlinkSteam);
+        var imported = await db.BeatLeaderScores
+            .OrderBy(x => x.BeatLeaderScoreId)
+            .Select(x => x.BeatLeaderScoreId)
+            .ToArrayAsync();
+        var steamScore = BeatLeaderScoreId.TryCreate(101).Value;
+        var questScore = BeatLeaderScoreId.TryCreate(102).Value;
+
+        imported.Should().Equal(unlinkSteam ? [questScore] : [steamScore, questScore]);
+    }
+
+    [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task PlayerImport_ShouldKeepOrderedScoresAndTotalsWhenALaterPageFails(bool failNextPage)
@@ -763,6 +920,12 @@ public class MemberStatsPipelineTests
             setters.SetProperty(x => x.BLLeaderboardId, leaderboardId));
 
         var player = BeatLeaderId.TryParse("76561198126131670").Value;
+
+        await database.Context.Players
+            .Where(x => x.Id == stored.PlayerId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LinkedAccounts.BeatLeaderId, player));
+        var otherPlayerScore = Score(103, 800, 4) with { PlayerId = BeatLeaderId.TryParse("76561198126131671").Value };
+        var requestedOtherPlayerStatistics = false;
         var lastDownloadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var lastPageStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var overlappedPages = false;
@@ -772,6 +935,12 @@ public class MemberStatsPipelineTests
         {
             if (uri.Host == "cdn.scorestats.beatleader.com")
             {
+                if (uri.AbsolutePath == "/103.json")
+                {
+                    requestedOtherPlayerStatistics = true;
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                }
+
                 if (uri.AbsolutePath == "/102.json")
                 {
                     lastDownloadStarted.TrySetResult();
@@ -802,16 +971,17 @@ public class MemberStatsPipelineTests
             {
                 Content = JsonContent.Create(new
                 {
-                    metadata = new { itemsPerPage = 100, page = pages, total = 3 },
+                    metadata = new { itemsPerPage = 100, page = pages, total = 4 },
                     data = pages switch
                     {
-                        1 => new[] { Score(101, 600, 1) },
+                        1 => new[] { otherPlayerScore, Score(101, 600, 1) },
                         2 => [Score(101, 600, 2), Score(102, 700, 3)],
                         _ => []
                     }
                 })
             };
         }));
+
         http.BaseAddress = new Uri("https://beatleader.test/");
 
         await using var provider = Services(database, new StatsQueries(), http);
@@ -826,6 +996,7 @@ public class MemberStatsPipelineTests
             await pipeline.ImportBeatLeaderScoresAsync(stored.PlayerId, player, token);
 
         pages.Should().Be(3);
+        requestedOtherPlayerStatistics.Should().BeFalse();
         overlappedPages.Should().BeTrue();
         repeatedRequests.Should().Be(3);
         (await database.Context.BeatLeaderScores.CountAsync(token)).Should().Be(2);
@@ -837,11 +1008,17 @@ public class MemberStatsPipelineTests
             .BeatLeaderScoreId.Should().Be(BeatLeaderScoreId.TryCreate(102).Value);
         (await database.Context.MemberPointStats.SingleAsync(token)).PassCount.Should().Be(1);
 
-        ScoreResponse Score(int id, int baseScore, int maxCombo) => new()
+        ScoreResponse Score(int id, int baseScore, int maxCombo)
+            => PlayerScore(player, leaderboardId, stored.SetAt, id, baseScore, maxCombo);
+    }
+
+    private static ScoreResponse PlayerScore(
+        BeatLeaderId player, BLLeaderboardId leaderboardId, DateTimeOffset setAt, int id, int baseScore, int maxCombo)
+        => new()
         {
             Id = BeatLeaderScoreId.TryCreate(id).Value, PlayerId = player, LeaderboardId = leaderboardId,
             BaseScore = baseScore, ModifiedScore = baseScore, MaxCombo = maxCombo,
-            TimeSet = stored.SetAt.ToUnixTimeSeconds().ToString(), TimePost = 0,
+            TimeSet = setAt.ToUnixTimeSeconds().ToString(), TimePost = 0,
             Accuracy = 0.6f, MaxStreak = null, Rank = 1, Country = "", Replay = "", Modifiers = "",
             BadCuts = 0, MissedNotes = 0, BombCuts = 0, WallsHit = 0, Pauses = 0, FullCombo = false,
             Platform = "", Hmd = default, Controller = default, FcAccuracy = 0, Player = null, Pp = 0,
@@ -851,7 +1028,6 @@ public class MemberStatsPipelineTests
                 Id = 0, Frames = 0, Notes = 0, Walls = 0, Heights = 0, Pauses = 0, SaberOffsets = 0, CustomData = 0
             }
         };
-    }
 
     [Test]
     public async Task StatisticsRetry_ShouldRestoreAPauseLimitedPassAndLeaveOnlyFailedDownloadsPending()

@@ -4,6 +4,18 @@ GuildSaber ranks Beat Saber maps and tracks player scores and achievements for g
 
 ## Language
 
+### Players
+
+**Player.** A GuildSaber profile that owns scores, memberships and progression. Each player signs in with one Cube Community identity. Their player ID stays the same when they sign in again or link another account.
+
+**Active member.** A player who has joined a guild. The founder joins as guild leader when the guild is created. Guild roles grant permissions only while the membership is active.
+
+**Linked account.** An external account associated with a player. BeatLeader and ScoreSaber identify score sources. Steam and Meta identify game platforms. Discord identifies the player to the bot.
+
+**Platform account ID.** A Steam ID, Meta PC ID, BeatLeader native Quest ID or native ScoreSaber ID. The mod and incoming scores use this ID to find the current player. Each ID belongs to at most one player. A player can have several IDs for the same platform. A player's 19-digit native ScoreSaber ID can differ from their current ScoreSaber leaderboard ID.
+
+**Leaderboard account ID.** The BeatLeader or ScoreSaber ID that Cube Community verifies for a player. Both services support Steam and Meta PC IDs. BeatLeader also supports native Quest IDs and ScoreSaber supports its own native IDs. BeatLeader can publish scores under a different ID linked to the same profile.
+
 ### Ranking requests
 
 **Context.** An independently configured ranking space within a guild with its own members, ranked maps, categories, achievements, and attached points.

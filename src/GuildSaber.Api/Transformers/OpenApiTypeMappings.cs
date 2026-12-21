@@ -42,15 +42,24 @@ public static class OpenApiTypeMappings
         OpenApiTypeTransformer.MapType<DiscordId>(new OpenApiSchema
             { Type = JsonSchemaType.String, Examples = ["123456789012345678"], Format = "int64" });
         OpenApiTypeTransformer.MapType<SteamId>(new OpenApiSchema
-            { Type = JsonSchemaType.String, Examples = ["12345678901234567"], Format = "int64" });
+            { Type = JsonSchemaType.String, Examples = ["76561198000000000"], Format = "int64" });
         OpenApiTypeTransformer.MapType<MetaPCId>(new OpenApiSchema
             { Type = JsonSchemaType.String, Examples = ["1234567890123456"], Format = "int64" });
-        OpenApiTypeTransformer.MapType<BLNativeId>(new OpenApiSchema
-            { Type = JsonSchemaType.String, Examples = ["123456789"], Format = "int64" });
+        OpenApiTypeTransformer.MapType<BeatLeaderNativeId>(new OpenApiSchema
+            { Type = JsonSchemaType.String, Examples = ["711"], Format = "int64" });
+        OpenApiTypeTransformer.MapType<ScoreSaberNativeId>(new OpenApiSchema
+            { Type = JsonSchemaType.String, Examples = ["9100000000000000001"] });
         OpenApiTypeTransformer.MapType<ScoreSaberId>(new OpenApiSchema
-            { Type = JsonSchemaType.String, Examples = ["12345678901234567"], Format = "int64" });
+        {
+            Type = JsonSchemaType.String, Examples = ["76561198000000000", "1234567890123456", "9100000000000000001"]
+        });
         OpenApiTypeTransformer.MapType<BeatLeaderId>(new OpenApiSchema
             { Type = JsonSchemaType.String, Examples = ["76561198000000000"], Format = "int64" });
+        OpenApiTypeTransformer.MapType<PlatformAccountId>(new OpenApiSchema
+        {
+            Type = JsonSchemaType.String,
+            Examples = ["76561198000000000", "1234567890123456", "711", "9100000000000000001"]
+        });
         OpenApiTypeTransformer.MapType<DiscordGuildId>(new OpenApiSchema
             { Type = JsonSchemaType.String, Examples = ["987654321098765432"] });
         OpenApiTypeTransformer.MapType<DiscordChannelId>(new OpenApiSchema

@@ -48,7 +48,7 @@ public class PlayerScoreStats
 
 public interface IWithPlayerScoreStats
 {
-    public PlayerScoreStats ScoreStats { get; init; }
+    public PlayerScoreStats? ScoreStats { get; init; }
 }
 
 public class PlayerResponse
@@ -68,9 +68,8 @@ public class PlayerResponse
 }
 
 public class PlayerResponseWithStats : PlayerResponse, IWithPlayerScoreStats
-
 {
-    public required PlayerScoreStats ScoreStats { get; init; }
+    public PlayerScoreStats? ScoreStats { get; init; }
 }
 
 public class PlayerResponseFull : PlayerResponse
@@ -80,11 +79,27 @@ public class PlayerResponseFull : PlayerResponse
     public required Ban? BanDescription { get; init; }
     public required string ExternalProfileUrl { get; init; } = "";
     public required LinkResponse? LinkedIds { get; init; }
+
+    /// <summary>BeatLeader may return the main profile for a linked platform ID.</summary>
+    public bool TryGetProfileId(BeatLeaderId requested, out BeatLeaderId profileId)
+    {
+        if (!BeatLeaderId.TryParse(Id, out profileId)) return false;
+        if (profileId == requested) return true;
+        if (LinkedIds is null || requested.PlatformAccountId.Kind == profileId.PlatformAccountId.Kind) return false;
+
+        return requested.PlatformAccountId switch
+        {
+            { SteamId: { } steam } => LinkedIds.SteamId == steam,
+            { MetaPCId: { } meta } => LinkedIds.OculusPCId == meta,
+            { BeatLeaderNativeId: { } quest } => LinkedIds.QuestId == quest,
+            _ => false
+        };
+    }
 }
 
 public class PlayerResponseFullWithStats : PlayerResponseFull, IWithPlayerScoreStats
 {
-    public required PlayerScoreStats ScoreStats { get; init; }
+    public PlayerScoreStats? ScoreStats { get; init; }
 }
 
 public class Ban
@@ -99,8 +114,8 @@ public class Ban
 
 public class LinkResponse
 {
-    [JsonConverter(typeof(NullableBLNativeIdJsonConverter))]
-    public required BLNativeId? QuestId { get; init; }
+    [JsonConverter(typeof(NullableBeatLeaderNativeIdJsonConverter))]
+    public required BeatLeaderNativeId? QuestId { get; init; }
 
     [JsonConverter(typeof(NullableSteamIdJsonConverter))]
     public required SteamId? SteamId { get; init; }

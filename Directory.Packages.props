@@ -15,11 +15,11 @@
     <PackageVersion Include="ILRepack.Lib.MSBuild.Task" Version="2.0.48" />
     <PackageVersion Include="MessagePack" Version="4.1.1" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
-    <PackageVersion Include="AspNet.Security.OAuth.Discord" Version="11.0.0" />
     <PackageVersion Include="Bogus" Version="35.6.5" />
     <PackageVersion Include="BeatSaberModdingTools.Tasks" Version="2.0.0-beta7" />
     <PackageVersion Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" />
     <PackageVersion Include="LinqKit.Microsoft.EntityFrameworkCore" Version="11.0.2" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.JsonPatch.SystemTextJson" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
     <PackageVersion Include="Microsoft.OpenApi" Version="3.11.1" />

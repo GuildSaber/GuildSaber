@@ -1,8 +1,9 @@
-using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using CSharpFunctionalExtensions;
 using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace GuildSaber.Api.Features.Auth.Sessions;
@@ -11,6 +12,8 @@ public sealed class SessionTokenService(
     IOptions<SessionCookieAuthSettings> settings,
     TimeProvider timeProvider)
 {
+    private readonly JsonWebTokenHandler _handler = new() { MapInboundClaims = false };
+
     private readonly TokenValidationParameters _tokenValidationParameters = new()
     {
         ValidIssuer = settings.Value.Issuer,
@@ -39,26 +42,23 @@ public sealed class SessionTokenService(
         var utcNow = timeProvider.GetUtcNow();
         var expireAt = utcNow.Add(expiration);
         var identifier = UuidV7.Create(utcNow);
-        var signingKey = _tokenValidationParameters.IssuerSigningKey;
-        var tokenHandler = new JwtSecurityTokenHandler { MapInboundClaims = false };
-        var token = tokenHandler.CreateJwtSecurityToken(new SecurityTokenDescriptor
+        var token = _handler.CreateToken(new SecurityTokenDescriptor
         {
             Issuer = settings.Value.Issuer,
             Audience = settings.Value.Audience,
-            Subject = new ClaimsIdentity([new Claim(JwtRegisteredClaimNames.Jti, identifier.ToString())]),
+            Claims = new Dictionary<string, object> { [JwtRegisteredClaimNames.Jti] = identifier.ToString() },
             IssuedAt = utcNow.UtcDateTime,
             Expires = expireAt.UtcDateTime,
-            SigningCredentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256)
+            SigningCredentials = new SigningCredentials(_tokenValidationParameters.IssuerSigningKey,
+                SecurityAlgorithms.HmacSha256)
         });
 
-        return new SessionTokenInfo(
-            Token: tokenHandler.WriteToken(token),
-            Identifier: identifier,
-            IssuedAt: utcNow,
-            ExpireAt: expireAt
-        );
+        return new SessionTokenInfo(token, identifier, utcNow, expireAt);
     }
 
-    public ClaimsPrincipal ValidateToken(string token) => new JwtSecurityTokenHandler { MapInboundClaims = false }
-        .ValidateToken(token, _tokenValidationParameters, out _);
+    public async Task<Result<ClaimsPrincipal>> ValidateTokenAsync(string token)
+        => await _handler.ValidateTokenAsync(token, _tokenValidationParameters)
+            is { IsValid: true, ClaimsIdentity: { } identity }
+            ? new ClaimsPrincipal(identity)
+            : Failure<ClaimsPrincipal>("Invalid session cookie.");
 }

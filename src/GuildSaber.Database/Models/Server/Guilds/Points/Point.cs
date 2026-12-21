@@ -43,7 +43,8 @@ public class PointConfiguration : IEntityTypeConfiguration<Point>
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id)
             .HasGenericConversion<Point.PointId, int>()
-            .ValueGeneratedOnAdd();
+            .UseIdentityByDefaultColumn()
+            .HasIdentityOptions(startValue: 4);
         builder.HasOne<Guild>().WithMany(x => x.Points).HasForeignKey(x => x.GuildId);
         builder.ComplexProperty(x => x.Info).Configure(new PointInfoConfiguration());
         builder.ComplexProperty(x => x.ModifierValues);

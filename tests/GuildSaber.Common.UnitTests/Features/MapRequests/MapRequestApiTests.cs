@@ -47,6 +47,7 @@ using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds.Members;
 using GuildSaber.Database.Models.Server.MapRequests;
 using GuildSaber.Database.Models.Server.Players;
+using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -110,13 +111,13 @@ public partial class MapProposalServiceTests
             });
         database.Context.Players.Add(new Player
         {
-            Id = new PlayerId(2), Info = new PlayerInfo("Community member", "", "", _createdAt),
+            Id = new PlayerId(2), CubeCommunityId = CubeCommunityId.TryParse("player-2").Value,
+            Info = new PlayerInfo("Community member", "", "", _createdAt),
             Platform = default, LinkedAccounts = new PlayerLinkedAccounts { DiscordId = DiscordId.TryCreate(2).Value },
             SubscriptionInfo = default
         });
         await database.Context.SaveChangesAsync();
         await database.Context.Database.ExecuteSqlRawAsync("""
-                                                           SELECT setval(pg_get_serial_sequence('"Contexts"', 'Id'), (SELECT MAX("Id") FROM "Contexts"));
                                                            SELECT setval(pg_get_serial_sequence('"Categories"', 'Id'), (SELECT MAX("Id") FROM "Categories"));
                                                            SELECT setval(pg_get_serial_sequence('"Achievements"', 'Id'), (SELECT MAX("Id") FROM "Achievements"));
                                                            SELECT setval(pg_get_serial_sequence('"MapRequestThreads"', 'Id'), (SELECT MAX("Id") FROM "MapRequestThreads"));
@@ -151,6 +152,10 @@ public partial class MapProposalServiceTests
         builder.Services.AddPointCurvesFeature();
         builder.Services.AddTransient<ScoreAddOrUpdatePipeline>();
         builder.Services.AddScoped<PlayerDeletionPipeline>();
+        builder.Services.AddSingleton(Options.Create(new GuildSettings
+        {
+            Creation = new GuildCreationSettings { MaxGuildCountPerUser = 1 }
+        }));
         builder.Services.AddSingleton(Options.Create(new GuildContextSettings { RequiredBoostPoints = 3 }));
         builder.Services.AddHttpClient();
         var unusedUri = new Uri("http://127.0.0.1:1/");

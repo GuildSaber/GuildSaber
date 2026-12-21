@@ -33,6 +33,7 @@ using GuildSaber.Database.Models.Server.RankedMaps.MapVersions.PlayModes;
 using GuildSaber.Database.Models.Server.Songs;
 using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
 using GuildSaber.Database.Models.Server.Songs.SongDifficulties.GameModes;
+using GuildSaber.Database.Models.StrongTypes;
 using JetBrains.Annotations;
 using LinqKit;
 using Microsoft.EntityFrameworkCore;
@@ -494,7 +495,8 @@ public class SongDifficultyResolutionTests
             new Context { Id = new ContextId(2), GuildId = new GuildId(1), Info = new ContextInfo("Other", "") },
             new Player
             {
-                Id = new PlayerId(1), Info = new PlayerInfo("Author", "", "", _createdAt), Platform = default,
+                Id = new PlayerId(1), CubeCommunityId = CubeCommunityId.TryParse("player-1").Value,
+                Info = new PlayerInfo("Author", "", "", _createdAt), Platform = default,
                 LinkedAccounts = default, SubscriptionInfo = default
             },
             new PlayMode { Id = new PlayMode.PlayModeId(1), Name = "Standard" },

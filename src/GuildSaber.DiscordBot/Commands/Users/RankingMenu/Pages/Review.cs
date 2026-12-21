@@ -259,7 +259,8 @@ internal static class RankingProposalActions
             builder.WithTextDisplay(sb.ToString());
 
         if (viewer is null)
-            return builder.WithTextDisplay("Link your Discord account on GuildSaber to vote or manage your proposals.");
+            return builder.WithTextDisplay(
+                "Link Discord on Cube Community, then refresh your links on GuildSaber to vote or manage proposals.");
 
         if (proposal is not Proposal.Draft)
         {

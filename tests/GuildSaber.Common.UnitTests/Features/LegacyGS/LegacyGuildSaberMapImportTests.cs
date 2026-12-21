@@ -9,8 +9,7 @@ using GuildSaber.Api.Features.LegacyGS.Pipelines;
 using GuildSaber.Api.Features.MapRequests;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.RankedMaps;
-using GuildSaber.Api.Features.Scores.Pipelines;
-using GuildSaber.Api.Features.Scores.Services;
+using GuildSaber.Api.Features.Scores;
 using GuildSaber.Api.Features.Songs;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Common.Services.BeatLeader;
@@ -156,10 +155,8 @@ public class LegacyGuildSaberMapImportTests
             .AddPointCurvesFeature()
             .AddMapRequestsFeature()
             .AddRankedMapsFeature()
+            .AddScoresFeature()
             .AddSongsFeature()
-            .AddScoped<HmdResolverService>()
-            .AddScoped<ControllerResolverService>()
-            .AddTransient<ScoreAddOrUpdatePipeline>()
             .AddTransient<LegacyGuildSaberMapImportPipeline>()
             .BuildServiceProvider();
 

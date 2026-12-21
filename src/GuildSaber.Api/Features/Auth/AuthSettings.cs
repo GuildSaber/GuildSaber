@@ -10,11 +10,14 @@ public class AuthSettings
 
     [Required] public required SessionSettings Session { get; init; }
     [Required] public required SessionCookieAuthSettings SessionCookie { get; init; }
-    [Required] public required BeatLeaderAuthSettings BeatLeader { get; init; }
-    [Required] public required DiscordAuthSettings Discord { get; init; }
+    [Required] public required CubeCommunityAuthSettings CubeCommunity { get; init; }
     [Required] public required RedirectSettings Redirect { get; init; }
     [Required] public required ManagerSettings Manager { get; init; }
     [Required] public required ApiKeyAuthSettings ApiKey { get; init; }
+
+    internal static bool AllowsLocalHttp(WebApplicationBuilder builder)
+        => builder.Environment.IsDevelopment()
+           && builder.Configuration.GetValue<bool>($"{AuthSettingsSectionKey}:{nameof(AllowLocalHttp)}");
 }
 
 public class ManagerSettings
@@ -40,16 +43,11 @@ public class SessionCookieAuthSettings
     [Required, MinLength(32)] public required string SigningKey { get; init; }
 }
 
-public class BeatLeaderAuthSettings
+public class CubeCommunityAuthSettings
 {
     [Required] public required string ClientId { get; init; }
-    [Required] public required string ClientSecret { get; init; }
-}
-
-public class DiscordAuthSettings
-{
-    [Required] public required string ClientId { get; init; }
-    [Required] public required string ClientSecret { get; init; }
+    public string? ClientSecret { get; init; }
+    public bool AllowRegistration { get; init; } = true;
 }
 
 public class ApiKeyAuthSettings

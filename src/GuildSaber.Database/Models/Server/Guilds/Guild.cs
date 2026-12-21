@@ -39,7 +39,8 @@ public class GuildConfiguration : IEntityTypeConfiguration<Guild>
     {
         builder.Property(x => x.Id)
             .HasConversion(from => from.Value, to => new GuildId(to))
-            .ValueGeneratedOnAdd();
+            .UseIdentityByDefaultColumn()
+            .HasIdentityOptions(startValue: 3);
         builder.ComplexProperty(x => x.Info).Configure(new GuildInfoConfiguration());
         builder.ComplexProperty(x => x.Requirements).Configure(new GuildJoinRequirementsConfiguration());
         builder.ComplexProperty(x => x.DiscordInfo).Configure(new GuildDiscordInfoConfiguration());

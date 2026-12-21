@@ -8,6 +8,9 @@ and design decisions. But for now, you can find the API documentation in the nex
 - API (Dev): https://api-dev.guildsaber.com
 - API Documentation: OpenAPI/Scalar documentation available at the API URL
 
+The mod uses `GET /players/lookup/platform/{id}` to resolve a Steam, Meta PC, BeatLeader Native or
+ScoreSaber Native ID. Release the updated mod with this API.
+
 ## Scheduled jobs
 
 `AddCronJob<TJob>` registers a typed job with a six-field Cronos expression that includes
@@ -23,9 +26,6 @@ Scheduling is in memory. Startup waits for the next future occurrence, and a del
 queues one execution per due job rather than replaying every missed occurrence. Queued work
 does not survive a restart. Multiple API instances would each schedule their own executions,
 so run a single API instance until distributed coordination is added.
-
-The refactor's migration history creates only application tables on a fresh database.
-Reusing a database with already applied migrations does not remove obsolete scheduler tables.
 
 ## Getting Started
 
@@ -61,10 +61,24 @@ Pretty neat eh?
 
 In case you need to populate the database with some data, you might wanna have a look at the Debug endpoint of this API.
 
-A basic authentication flow is mostly about going to /auth/login/beatleader, then copying the token you get and use it
-in the scalar client.
+### Sign in with Cube Community
 
-You might also need to add the following URLs to your oauth2 client configuration for both Discord and BeatLeader
-respectively:
-http://localhost:5042/signin-discord
-http://localhost:5042/signin-beatleader
+Run the AppHost in Development, then open [the website](http://localhost:5044/auth) or use
+[the API login](http://localhost:5042/auth/login/cc) for Scalar. Link BeatLeader or ScoreSaber on
+[Cube Community](https://cube.community/settings/linking) first. The public development client uses PKCE and requires
+the exact callback `http://localhost:5042/signin-cc`. Aspire supplies the client ID. No local OAuth secret is needed.
+Only loopback origins are automatically trusted with local HTTP enabled. Add any other trusted website origin
+explicitly to `AuthSettings:Redirect:AllowedOriginUrls`.
+
+For the hosted API, configure `AuthSettings:CubeCommunity:ClientId` and `AuthSettings:CubeCommunity:ClientSecret`
+using the confidential web client with `client_secret_post` and PKCE. The callback uses the HTTPS host from
+`LinkSettings:ApiBaseUri` with `/signin-cc`. Register this exact address for each deployment. Production uses
+`https://api.guildsaber.com/signin-cc`. Keep the secret on the server. Set
+`AuthSettings:CubeCommunity:AllowRegistration` to `false` to pause new players while allowing existing players to sign in.
+In Docker Compose, use `AUTHSETTINGS_CUBECOMMUNITY_ALLOWREGISTRATION=false`.
+
+Start with fresh server and Discord bot databases. The [migrator](../GuildSaber.Database/README.md)
+applies each context's initial migration. Reusing the bot's `/flex` history after a server reset can
+attach old snapshots to another player when IDs are reused.
+
+Every player receives a unique `CubeCommunityId` on first sign-in. See the [identity decision](../../docs/adr/0007-bind-players-to-cube-community.md).

@@ -11,7 +11,6 @@ public static class DatabaseSetup
         builder.Services.AddDbContext<ServerDbContext>((_, options) =>
             options.UseNpgsql(builder.Configuration.GetConnectionString(Constants.ServerDbConnectionStringKey))
                 .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
-                .EnableSensitiveDataLogging(builder.Environment.IsDevelopment())
                 /* Allows methods (and mapping with ExpandableAttribute) to be translated to lambdas.
                  * This also makes .Compile() and .Invoke() crash in expressions when .AsExpandable isn't called.
                  * (Instead of allowing it to pull all the data instead of just what's needed)

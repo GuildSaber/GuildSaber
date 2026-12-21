@@ -147,14 +147,10 @@ Reciprocally, if the requirements are met, the play button will be of its normal
 The website is currently in early stage development. (It got remade from scratch at the same time as the API)
 Currently, it offers the following features:
 
-- The ability to sign in using BeatLeader, creating a new account, which is necessary to use the mod and the bot.
-  ![Sign in page](src/GuildSaber.Website/docs/images/sign-in.png)
-
-- A small stepper that makes you join Challenge Saber and then link discord:
-  ![Sign in stepper](src/GuildSaber.Website/docs/images/signin-stepper.png)
-
-- A small dashboard where you can link your Discord account to use the bot, but also join the Challenge Saber guild.
-  ![Signed in page](src/GuildSaber.Website/docs/images/signed-in.png)
+- Sign in with Cube Community after linking [BeatLeader or ScoreSaber](https://cube.community/settings/linking).
+  Each sign-in updates the profile and imports scores for newly linked leaderboards.
+- Join a guild or apply for membership. Link Discord on Cube Community to use the bot, then choose
+  **Refresh linked accounts** on your GuildSaber account page.
 
 - A page to view the guilds in detail with map searching and filtering capabilities. (Still a WIP, but things are
   getting there)

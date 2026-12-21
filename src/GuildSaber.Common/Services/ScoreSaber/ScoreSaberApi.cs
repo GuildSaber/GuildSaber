@@ -80,17 +80,20 @@ public class ScoreSaberApi(HttpClient httpClient)
     {
         while (requestOptions.Page <= requestOptions.MaxPage)
         {
-            var url = GetPlayerScoreUrl(playerId, requestOptions);
-            using var response = await httpClient.GetAsync(url, token);
-            var result = response switch
+            var result = await Try(async () =>
             {
-                { StatusCode: HttpStatusCode.NotFound } => Success<ScoreCollection<PlayerScore>?>(null),
-                { IsSuccessStatusCode: false } => Failure<ScoreCollection<PlayerScore>?>(
-                    $"Failed to retrieve scores of player {playerId} at page {requestOptions.Page}" +
-                    $": {response.StatusCode} {response.ReasonPhrase}"),
-                _ => await Try(()
-                    => response.Content.ReadFromJsonAsync<ScoreCollection<PlayerScore>>(_jsonOptions, token))
-            };
+                using var response = await httpClient.GetAsync(GetPlayerScoreUrl(playerId, requestOptions), token);
+
+                if (response.StatusCode == HttpStatusCode.NotFound) return null;
+
+                var scores = await response.EnsureSuccessStatusCode().Content
+                    .ReadFromJsonAsync<ScoreCollection<PlayerScore>>(_jsonOptions, token);
+
+                return scores is { Data: not null, Metadata: not null }
+                    ? scores
+                    : throw new JsonException("Expected a ScoreSaber player score page.");
+            }, exception =>
+                $"Failed to retrieve scores of player {playerId} at page {requestOptions.Page}: {exception.Message}");
 
             token.ThrowIfCancellationRequested();
             requestOptions.Page++;
@@ -155,7 +158,8 @@ public class ScoreSaberApi(HttpClient httpClient)
         }, exception =>
         {
             token.ThrowIfCancellationRequested();
-            return $"Failed to retrieve leaderboard info from ScoreSaber for hash {hash}, difficulty {difficulty}, game mode {gameMode}: {exception.Message}";
+            return
+                $"Failed to retrieve leaderboard info from ScoreSaber for hash {hash}, difficulty {difficulty}, game mode {gameMode}: {exception.Message}";
         });
 
     public async Task<Result<bool>> PlayerExistsAsync(ScoreSaberId scoreSaberId, CancellationToken token = default)

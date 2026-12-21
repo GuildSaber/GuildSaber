@@ -13,6 +13,7 @@ using GuildSaber.Database.Models.Server.MapRequests.Proposals.Types;
 using GuildSaber.Database.Models.Server.MapRequests.Votes;
 using GuildSaber.Database.Models.Server.Players;
 using GuildSaber.Database.Models.Server.RankedMaps;
+using GuildSaber.Database.Models.StrongTypes;
 using LinqKit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -106,8 +107,8 @@ public class MapRequestBoostServiceTests
                 for (var id = 1; id <= 2; id++)
                     db.Players.Add(new Player
                     {
-                        Id = new PlayerId(id), Info = new PlayerInfo("Supporter", "", "", _createdAt),
-                        Platform = default,
+                        Id = new PlayerId(id), CubeCommunityId = CubeCommunityId.TryParse($"player-{id}").Value,
+                        Info = new PlayerInfo("Supporter", "", "", _createdAt), Platform = default,
                         LinkedAccounts = default, SubscriptionInfo = new PlayerSubscriptionInfo(tier)
                     });
                 for (var id = 1; id <= 4; id++)

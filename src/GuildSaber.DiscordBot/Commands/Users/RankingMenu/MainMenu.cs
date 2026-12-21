@@ -62,7 +62,8 @@ public partial class UserModuleSlash
                 .WithTextDisplay("-# Find ranked maps with /search to open their threads."));
 
         if (allowance is null)
-            component.WithTextDisplay("Draft limits unavailable. Link your Discord account on GuildSaber or refresh.");
+            component.WithTextDisplay(
+                "Draft limits unavailable. Link Discord on Cube Community, then refresh your links on GuildSaber.");
 
         var viewer = viewerResult.GetValueOrDefault();
         var permissions = viewer?.ActiveMember(guild.Id)?.Permissions

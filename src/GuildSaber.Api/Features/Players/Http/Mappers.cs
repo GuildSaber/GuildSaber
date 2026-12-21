@@ -38,8 +38,10 @@ public static class PlayerMappers
             new PlayerResponses.PlayerLinkedAccounts(
                 self.LinkedAccounts.SteamId,
                 self.LinkedAccounts.MetaPCId,
-                self.LinkedAccounts.BLNativeId,
+                self.LinkedAccounts.BeatLeaderNativeId,
+                self.LinkedAccounts.ScoreSaberNativeId,
                 self.LinkedAccounts.ScoreSaberId,
+                self.LinkedAccounts.BeatLeaderId,
                 self.LinkedAccounts.DiscordId
             ),
             new PlayerResponses.PlayerSubscriptionInfo(
@@ -49,13 +51,6 @@ public static class PlayerMappers
             self.Platform.ToString(),
             self.IsManager
         );
-
-    extension(Player)
-    {
-        public static Expression<Func<Player, bool>> BeatLeaderIdEquals(BeatLeaderId id) => self =>
-            self.LinkedAccounts.SteamId == id || self.LinkedAccounts.MetaPCId == id ||
-            self.LinkedAccounts.BLNativeId == id;
-    }
 
     [Expandable(nameof(MapPlayerExpression))]
     public static PlayerResponses.Player Map(this Player self)

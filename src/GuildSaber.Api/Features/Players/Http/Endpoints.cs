@@ -61,10 +61,13 @@ public class PlayerEndpoints : IEndpoints
             .WithSummary("Lookup player ID by Discord ID")
             .WithDescription("Resolve a player's ID from their linked Discord account ID.");
 
-        group.MapGet("/lookup/beatleader/{beatleaderId}", LookupPlayerIdByBeatLeaderIdAsync)
-            .WithName("LookupPlayerByBeatLeaderId")
-            .WithSummary("Lookup player ID by BeatLeader ID")
-            .WithDescription("Resolve a player's ID from their linked BeatLeader account ID.");
+        group.MapGet("/lookup/platform/{id}", LookupPlayerIdByPlatformAccountIdAsync)
+            .WithName("LookupPlayerByPlatformAccountId")
+            .WithSummary("Look up a player by game platform ID")
+            .WithDescription(
+                "Resolve any linked Steam, Meta PC, BeatLeader Quest or native ScoreSaber ID to its owner. " +
+                "This includes IDs used by BeatLeader or ScoreSaber that differ from the preferred platform ID.")
+            .ProducesProblem(StatusCodes.Status400BadRequest);
     }
 
     private static async Task<Results<Ok<Player>, NotFound>> GetPlayerAsync(
@@ -121,26 +124,16 @@ public class PlayerEndpoints : IEndpoints
             : TypedResults.NotFound();
 
     private static async Task<Results<Ok<PlayerId>, NotFound>> LookupPlayerIdByDiscordIdAsync(
-        DiscordId discordId, ServerDbContext dbContext)
-        => await dbContext.Players
-                .Where(x => x.LinkedAccounts.DiscordId == discordId)
-                .Select(x => (PlayerId?)x.Id)
-                .FirstOrDefaultAsync() switch
-            {
-                null => TypedResults.NotFound(),
-                { } playerId => TypedResults.Ok(playerId)
-            };
+        DiscordId discordId, ServerDbContext dbContext, CancellationToken token)
+        => await dbContext.Players.FindByDiscordAsync(discordId, token) is { } playerId
+            ? TypedResults.Ok(playerId)
+            : TypedResults.NotFound();
 
-    private static async Task<Results<Ok<PlayerId>, NotFound>> LookupPlayerIdByBeatLeaderIdAsync(
-        BeatLeaderId beatleaderId, ServerDbContext dbContext)
-        => await dbContext.Players
-                .Where(ServerPlayer.BeatLeaderIdEquals(beatleaderId))
-                .Select(x => (PlayerId?)x.Id)
-                .FirstOrDefaultAsync() switch
-            {
-                null => TypedResults.NotFound(),
-                { } playerId => TypedResults.Ok(playerId)
-            };
+    private static async Task<Results<Ok<PlayerId>, NotFound>> LookupPlayerIdByPlatformAccountIdAsync(
+        PlatformAccountId id, ServerDbContext dbContext, CancellationToken token)
+        => await dbContext.FindByPlatformAsync(id, token) is { } playerId
+            ? TypedResults.Ok(playerId)
+            : TypedResults.NotFound();
 }
 
 public static class PlayerExtensions

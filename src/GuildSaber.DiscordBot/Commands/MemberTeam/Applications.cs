@@ -242,10 +242,8 @@ file static class ApplicationQueueView
             if (canBan)
                 row.WithButton("Ban applicant", $"members_ban:{application.Id},{page},{application.PlayerId}",
                     ButtonStyle.Danger);
-            if (profile?.PlayerLinkedAccounts is { } accounts
-                && accounts is { SteamId: not null } or { MetaPCId: not null } or { BLNativeId: not null })
-                row.WithButton("BeatLeader profile", style: ButtonStyle.Link,
-                    url: $"https://beatleader.com/u/{accounts.BeatLeaderId}");
+            if (profile?.LeaderboardProfile is { } leaderboard)
+                row.WithButton($"{leaderboard.Provider} profile", style: ButtonStyle.Link, url: leaderboard.Url);
         });
     }
 

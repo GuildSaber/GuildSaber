@@ -121,7 +121,7 @@ public sealed class PlayerCardManager(
                 break;
             case GuildSaberRuntimeState.AccountRequired:
                 view.Render(new PlayerCardState.Unavailable(
-                    "Create or link your GuildSaber account to use the player card."));
+                    "Link your game account on Cube Community, then sign in or refresh your links on GuildSaber."));
                 break;
             case GuildSaberRuntimeState.NoGuilds:
                 view.Render(new PlayerCardState.Unavailable(

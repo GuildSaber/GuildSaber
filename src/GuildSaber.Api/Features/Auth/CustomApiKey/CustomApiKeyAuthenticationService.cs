@@ -1,9 +1,9 @@
 ﻿using System.Security.Claims;
 using GuildSaber.Api.Features.Auth.CustomApiKey.Interfaces;
 using GuildSaber.Api.Features.Auth.CustomApiKey.ValidationTypes;
+using GuildSaber.Api.Features.Players;
 using GuildSaber.Database.Contexts.Server;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace GuildSaber.Api.Features.Auth.CustomApiKey;
@@ -20,15 +20,11 @@ public class CustomApiKeyAuthenticationService(
         if (!DiscordId.TryParse(credential.User).TryGetValue(out var discordId))
             return AuthenticateResult.Fail("Invalid Discord ID format.");
 
-        var playerId = await dbContext.Players
-            .Where(x => x.LinkedAccounts.DiscordId == discordId)
-            .Select(x => (PlayerId?)x.Id)
-            .FirstOrDefaultAsync(token);
-        if (playerId is null)
+        if (await dbContext.Players.FindByDiscordAsync(discordId, token) is not { } playerId)
             return AuthenticateResult.Fail("No player associated with the provided Discord ID.");
 
         var identity = new ClaimsIdentity(
-            [new Claim(AuthConstants.PlayerIdClaimType, playerId.Value.ToString())],
+            [new Claim(AuthConstants.PlayerIdClaimType, playerId.ToString())],
             BasicAuthenticationDefaults.AuthenticationScheme
         );
 

@@ -5,19 +5,20 @@ using GuildSaber.Common.Services.ScoreSaber;
 using GuildSaber.Common.Services.ScoreSaber.Models;
 using GuildSaber.Common.Services.ScoreSaber.Models.Responses;
 using GuildSaber.Common.Services.ScoreSaber.Models.StrongTypes;
+using GuildSaber.Common.StrongTypes;
 
 namespace GuildSaber.Common.UnitTests.Services.ScoreSaber;
 
 public class ScoreSaberApiTests
 {
     private readonly SSLeaderboardId _invalidLeaderboardId = SSLeaderboardId.TryCreate(int.MaxValue).Value;
-    private readonly ScoreSaberId _invalidScoreSaberId = ScoreSaberId.CreateUnsafe(99999999999).Value;
+    private readonly ScoreSaberId _invalidScoreSaberId = ScoreSaberId.TryCreate(SteamId.MaxValue).Value;
 
     private readonly string _invalidSongCharacteristic = "InvalidMode";
     private readonly SongHash _invalidSongHash = SongHash.TryCreate("abcdef1234567890abcdef1234567890abcdef12").Value;
     private readonly ScoreSaberApi _scoreSaberApi;
     private readonly SSLeaderboardId _validLeaderboardId = SSLeaderboardId.TryCreate(236516).Value;
-    private readonly ScoreSaberId _validScoreSaberId = ScoreSaberId.CreateUnsafe(76561198126131670).Value;
+    private readonly ScoreSaberId _validScoreSaberId = ScoreSaberId.TryCreate(76561198126131670).Value;
 
     private readonly string _validSongCharacteristic = "Standard";
     private readonly EDifficulty _validSongDifficulty = EDifficulty.ExpertPlus;

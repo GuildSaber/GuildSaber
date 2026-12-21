@@ -26,10 +26,11 @@ public class InteractionHandler(
     public class GuildMissingException() : Exception("This discord server hasn't been registered in guild yet.");
 
     public class PlayerNotFoundException() : Exception(
-        $"The specified player was not found, did they make an account and linked their discord on the {WebsiteIdentifier}?");
+        $"This player needs to link Discord on Cube Community and sign in on the GuildSaber {WebsiteIdentifier}.");
 
     public class CurrentPlayerNotRegisteredException() : Exception(
-        $"Your discord account isn't linked on GuildSaber, please login and link it first on the {WebsiteIdentifier}.");
+        "Link Discord on [Cube Community](https://cube.community/), " +
+        $"then sign in or refresh your links on the GuildSaber {WebsiteIdentifier}.");
 
     public class PlayerIsNotInGuildContextException() : Exception(
         $"The specified player hasn't joined this guild context yet, they need to join the guild context from " +
