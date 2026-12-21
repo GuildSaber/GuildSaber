@@ -3,6 +3,7 @@ import { test } from "node:test"
 import type { Score } from "@/client"
 import {
   getReplayUrl,
+  getReplayViewer,
   shouldOpenReplayInApp,
 } from "../src/features/maps/utils/replay.ts"
 
@@ -47,6 +48,9 @@ const score = {
 test("both replay viewers use the external BeatLeader score ID", () => {
   const play: Score = { ...score, type: "BeatLeader", beatLeaderScoreId: 456 }
 
+  assert.equal(getReplayViewer(play, null), null)
+  assert.equal(getReplayViewer(play, "BeatLeader"), "BeatLeader")
+  assert.equal(getReplayViewer(play, "ChroViewer"), "ChroViewer")
   assert.equal(
     getReplayUrl(play, "BeatLeader"),
     "https://replay.beatleader.com/?scoreId=456",
@@ -64,12 +68,28 @@ test("a missing BeatLeader score ID leaves both replay links unavailable", () =>
   assert.equal(getReplayUrl(play, "ChroViewer"), null)
 })
 
-test("only ChroViewer can open a ScoreSaber replay", () => {
-  const play: Score = { ...score, type: "ScoreSaber", scoreSaberScoreId: 789 }
+const scoreSaberPlay = {
+  ...score,
+  type: "ScoreSaber",
+  scoreSaberScoreId: 789,
+  hasReplay: true,
+} satisfies Score
 
-  assert.equal(getReplayUrl(play, "BeatLeader"), null)
+test("ScoreSaber opens in ChroViewer regardless of the BeatLeader preference", () => {
+  assert.equal(getReplayViewer(scoreSaberPlay, null), "ChroViewer")
+  assert.equal(getReplayViewer(scoreSaberPlay, "BeatLeader"), "ChroViewer")
+  assert.equal(getReplayViewer(scoreSaberPlay, "ChroViewer"), "ChroViewer")
+
+  assert.equal(getReplayUrl(scoreSaberPlay, "BeatLeader"), null)
   assert.equal(
-    getReplayUrl(play, "ChroViewer"),
+    getReplayUrl(scoreSaberPlay, "ChroViewer"),
     "https://chroviewer.com/?scoreId=789",
   )
+})
+
+test("ScoreSaber statistics alone do not enable a replay link", () => {
+  const play = { ...scoreSaberPlay, hasReplay: false, hasStatistics: true }
+
+  assert.equal(getReplayUrl(play, "ChroViewer"), null)
+  assert.equal(getReplayUrl(play, "BeatLeader"), null)
 })

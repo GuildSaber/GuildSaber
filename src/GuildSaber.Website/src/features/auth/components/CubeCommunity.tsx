@@ -58,8 +58,8 @@ const CubeCommunity = ({ accounts }: Props) => {
             <strong className="block font-semibold">
               We strongly recommend BeatLeader.
             </strong>
-            Its scores include replay links and extra stats (such as total pause
-            time, which some maps require).
+            BeatLeader provides detailed stats and replays for manual score
+            reviews.
           </span>
         </p>
       )}

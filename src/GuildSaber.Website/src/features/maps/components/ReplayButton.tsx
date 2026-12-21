@@ -11,9 +11,9 @@ import {
   useReplayStore,
   type ReplayViewer,
 } from "@/features/maps/stores/replayStore"
-import { LEADERBOARD } from "@/features/maps/utils/constants"
 import {
   getReplayUrl,
+  getReplayViewer,
   shouldOpenReplayInApp,
 } from "@/features/maps/utils/replay"
 import { createReplayPress } from "@/features/maps/utils/replayPress"
@@ -27,10 +27,10 @@ interface Props {
 const ReplayButton = ({ score, inline }: Props) => {
   const isDesktop = useMediaQuery("(min-width: 64rem), (pointer: fine)")
   const openReplay = useReplayStore((state) => state.openReplay)
-  const viewer = useReplayStore((state) => state.viewer)
+  const viewer = useReplayStore((state) => getReplayViewer(score, state.viewer))
   const url = getReplayUrl(score, viewer ?? "BeatLeader")
 
-  if (score.type !== LEADERBOARD.BeatLeader || !url) {
+  if (!url) {
     return null
   }
 
@@ -71,7 +71,7 @@ const ReplayButton = ({ score, inline }: Props) => {
   }
 
   return (
-    <ReplayLinks key={score.beatLeaderScoreId} score={score}>
+    <ReplayLinks key={score.id} score={score}>
       <Button {...buttonProps} type="button" onClick={() => openReplay(score)}>
         {icon}
       </Button>
@@ -91,10 +91,8 @@ const ReplayLinks = ({
   const [press] = useState(() => createReplayPress(() => setOpen(true)))
   useUnmount(press.onPointerCancel)
 
-  const copyLink = async (viewer: ReplayViewer) => {
-    const url = getReplayUrl(score, viewer)
-
-    if (url && (await copy(url))) {
+  const copyLink = async (viewer: ReplayViewer, url: string) => {
+    if (await copy(url)) {
       setOpen(false)
       toast.success(`${viewer} replay link copied`)
     } else {
@@ -121,20 +119,28 @@ const ReplayLinks = ({
         <p className="px-3 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
           Copy replay link
         </p>
-        {REPLAY_VIEWERS.map((viewer) => (
-          <Button
-            key={viewer}
-            type="button"
-            variant="ghost"
-            className="h-11 w-full justify-start gap-3"
-            aria-label={`Copy ${viewer} replay link`}
-            onClick={() => void copyLink(viewer)}
-          >
-            <ReplayViewerIcon viewer={viewer} className="size-5" />
-            {viewer}
-            <Copy aria-hidden className="ml-auto text-muted-foreground" />
-          </Button>
-        ))}
+        {REPLAY_VIEWERS.map((viewer) => {
+          const url = getReplayUrl(score, viewer)
+
+          if (!url) {
+            return null
+          }
+
+          return (
+            <Button
+              key={viewer}
+              type="button"
+              variant="ghost"
+              className="h-11 w-full justify-start gap-3"
+              aria-label={`Copy ${viewer} replay link`}
+              onClick={() => void copyLink(viewer, url)}
+            >
+              <ReplayViewerIcon viewer={viewer} className="size-5" />
+              {viewer}
+              <Copy aria-hidden className="ml-auto text-muted-foreground" />
+            </Button>
+          )
+        })}
       </PopoverContent>
     </Popover>
   )

@@ -19,6 +19,9 @@ export const shouldOpenReplayInApp = (
   !event.metaKey &&
   !event.shiftKey
 
+export const getReplayViewer = (score: Score, preferred: ReplayViewer | null) =>
+  score.type === "ScoreSaber" ? "ChroViewer" : preferred
+
 export const getReplayUrl = (score: Score, viewer: ReplayViewer) => {
   if (score.type === "BeatLeader" && score.beatLeaderScoreId) {
     return viewer === "ChroViewer"
@@ -28,6 +31,7 @@ export const getReplayUrl = (score: Score, viewer: ReplayViewer) => {
 
   if (
     score.type === "ScoreSaber" &&
+    score.hasReplay &&
     viewer === "ChroViewer" &&
     score.scoreSaberScoreId
   ) {

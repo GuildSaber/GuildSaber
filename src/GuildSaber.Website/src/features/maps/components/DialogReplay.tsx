@@ -1,6 +1,10 @@
 import { useRef } from "react"
 import { useEventListener } from "usehooks-ts"
-import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog"
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import {
   Select,
   SelectContent,
@@ -15,10 +19,17 @@ import {
   useReplayStore,
   type ReplayViewer,
 } from "@/features/maps/stores/replayStore"
-import { getReplayUrl } from "@/features/maps/utils/replay"
+import { getReplayUrl, getReplayViewer } from "@/features/maps/utils/replay"
 
 const DialogReplay = () => {
-  const { open, score, viewer, setViewer, closeReplay } = useReplayStore()
+  const {
+    open,
+    score,
+    viewer: preferred,
+    setViewer,
+    closeReplay,
+  } = useReplayStore()
+  const viewer = score ? getReplayViewer(score, preferred) : preferred
   const ref = useRef<HTMLDivElement>(null)
 
   useEventListener(
@@ -38,9 +49,10 @@ const DialogReplay = () => {
 
   if (!viewer) {
     return (
-      <AlertDialog open={open}>
+      <AlertDialog open={open} onOpenChange={closeReplay}>
         <AlertDialogContent
           ref={ref}
+          aria-describedby={undefined}
           className="overflow-hidden p-0 sm:max-w-2xl"
         >
           <ReplayViewerPicker />
@@ -52,10 +64,16 @@ const DialogReplay = () => {
   const replayUrl = score ? getReplayUrl(score, viewer) : null
 
   return (
-    <AlertDialog open={open}>
-      <AlertDialogContent ref={ref} className="aspect-video min-w-2/3 p-0">
+    <AlertDialog open={open} onOpenChange={closeReplay}>
+      <AlertDialogContent
+        ref={ref}
+        aria-describedby={undefined}
+        className="aspect-video min-w-2/3 p-0"
+      >
+        <AlertDialogTitle className="sr-only">{viewer} replay</AlertDialogTitle>
         {replayUrl ? (
           <iframe
+            title={`${viewer} replay`}
             allow="fullscreen"
             width="100%"
             height="100%"
@@ -68,25 +86,28 @@ const DialogReplay = () => {
           </p>
         )}
 
-        <Select
-          value={viewer}
-          onValueChange={(value) => setViewer(value as ReplayViewer)}
-        >
-          <SelectTrigger
-            size="sm"
-            className="absolute top-full left-0 mt-2 bg-background!"
+        {score?.type === "BeatLeader" && (
+          <Select
+            value={viewer}
+            onValueChange={(value) => setViewer(value as ReplayViewer)}
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {REPLAY_VIEWERS.map((option) => (
-              <SelectItem key={option} value={option}>
-                <ReplayViewerIcon viewer={option} />
-                {option}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <SelectTrigger
+              aria-label="Replay viewer"
+              size="sm"
+              className="absolute top-full left-0 mt-2 bg-background!"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {REPLAY_VIEWERS.map((option) => (
+                <SelectItem key={option} value={option}>
+                  <ReplayViewerIcon viewer={option} />
+                  {option}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </AlertDialogContent>
     </AlertDialog>
   )

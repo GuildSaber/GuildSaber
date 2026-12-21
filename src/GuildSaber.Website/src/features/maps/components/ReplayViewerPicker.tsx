@@ -1,3 +1,4 @@
+import { AlertDialogTitle } from "@/components/ui/alert-dialog"
 import ReplayViewerIcon from "@/features/maps/components/ReplayViewerIcon"
 import {
   REPLAY_VIEWERS,
@@ -18,7 +19,7 @@ const ReplayViewerPicker = () => {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 p-6">
       <div className="text-center">
-        <h2 className="text-lg font-semibold">Choose a replay viewer</h2>
+        <AlertDialogTitle>Choose a replay viewer</AlertDialogTitle>
         <p className="text-sm text-muted-foreground">
           You can change it later from the replay window.
         </p>

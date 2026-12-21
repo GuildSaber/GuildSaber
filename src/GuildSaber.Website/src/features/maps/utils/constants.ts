@@ -87,8 +87,3 @@ export const LEADERBOARD_SORT_BY = {
   Points: "Points",
   EffectiveScore: "Effective score",
 }
-
-export const LEADERBOARD = {
-  BeatLeader: "BeatLeader",
-  ScoreSaber: "ScoreSaber",
-} as const
