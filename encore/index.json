@@ -18,39 +18,7 @@
           "gameVersions": [
             "1.40.2",
             "1.40.6",
-            "1.40.8"
-          ],
-          "platforms": [
-            "universalpc"
-          ],
-          "downloadUrl": "https://github.com/GuildSaber/GuildSaber/releases/download/0.8.0-beta/GuildSaberMod-0.8.0-bs1.40.2-d1b700a.zip",
-          "fileSizeBytes": 1623622,
-          "hash": {
-            "algorithm": "sha256",
-            "value": "855bc91203288f092c35f98730114197f8ccf93a901516afed9b0c03ed5a9157"
-          },
-          "dependencies": [
-            "beatmods:1",
-            "beatmods:22",
-            "beatmods:58",
-            "beatmods:257",
-            "chatplexsdk-bs",
-            "beatmods:268",
-            "playlistmanager"
-          ],
-          "files": [
-            {
-              "path": "Plugins/GuildSaberMod.dll",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "6c5c547578c305a2cd7faf7b1c78093b5dd7489d358c48984d4c863d0456e211"
-              }
-            }
-          ]
-        },
-        {
-          "version": "0.8.0",
-          "gameVersions": [
+            "1.40.8",
             "1.42.3"
           ],
           "platforms": [
@@ -68,7 +36,6 @@
             "beatmods:58",
             "beatmods:257",
             "chatplexsdk-bs",
-            "beatleader",
             "playlistmanager"
           ],
           "files": [
@@ -102,7 +69,6 @@
             "beatmods:58",
             "beatmods:257",
             "chatplexsdk-bs",
-            "beatleader",
             "playlistmanager"
           ],
           "files": [
@@ -316,134 +282,6 @@
         }
       ],
       "summary": "ChatPlex SDK from the BeatSaberPlus release."
-    },
-    {
-      "id": "beatleader",
-      "name": "BeatLeader",
-      "summary": "BeatLeader and the runtime files from its upstream release.",
-      "sourceUrl": "https://github.com/BeatLeader/beatleader-mod",
-      "versions": [
-        {
-          "version": "0.10.666",
-          "gameVersions": [
-            "1.42.3",
-            "1.44.0",
-            "1.44.1"
-          ],
-          "platforms": [
-            "universalpc"
-          ],
-          "downloadUrl": "https://github.com/BeatLeader/beatleader-mod/releases/download/v0.10.666/BeatLeader-0.10.666-1.42.0-1.44.1.zip",
-          "fileSizeBytes": 15717302,
-          "hash": {
-            "algorithm": "sha256",
-            "value": "918ee8d89ddfa89e73f9ec59872a63a95dd80c0af61c69b7dec6a6ed54c4d981"
-          },
-          "dependencies": [
-            "beatmods:1",
-            "beatmods:22",
-            "beatmods:58",
-            "beatmods:96",
-            "beatmods:130",
-            "beatmods:243",
-            "beatmods:303",
-            "beatmods:304"
-          ],
-          "files": [
-            {
-              "path": "Plugins/BeatLeader.dll",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "0192324d8e88848e73a3cfc0ed4cc21a89a7c42e7271fd9778d661c5bb5e3081"
-              }
-            },
-            {
-              "path": "Plugins/BeatLeader.pdb",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "8bf5162db28c9e1852b0eee6f77a848ba45ea010aed7c242a1df039aa636c3bf"
-              }
-            },
-            {
-              "path": "Plugins/ModifiersCore.dll",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "268568a5bd1e5cfac8511a5e00e1b34ad319b5c2d927434a062c752cb7c31518"
-              }
-            },
-            {
-              "path": "Plugins/ModifiersCore.pdb",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "e0d246b3c348448fd52c9018095b978bf558875eb86ad2cf9152e7193f4964f8"
-              }
-            },
-            {
-              "path": "Plugins/Reactive.BeatSaber.dll",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "1dc92fd481ec2e1459cd95bad39575c902549becee99e57e8180ee57d6cc2924"
-              }
-            },
-            {
-              "path": "Plugins/Reactive.BeatSaber.pdb",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "af12ac1618df425bb56749220142313500f32a127d1628963844c39f8fd5ae30"
-              }
-            },
-            {
-              "path": "Libs/Reactive.dll",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "e6626bb1e5cf010a62bd0841932a8e33251f67f277049e7e1d0476fda99981bc"
-              }
-            },
-            {
-              "path": "Libs/Reactive.pdb",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "af6593b17127136a99f8da67873d30c4a83e5d5001328da4c7685c8f1bed716d"
-              }
-            },
-            {
-              "path": "Libs/Reactive.Components.dll",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "a3f5744b0e8453924cc2d3ce253e9a1892c6d17c8cdc2516790371457891c7d5"
-              }
-            },
-            {
-              "path": "Libs/Reactive.Components.pdb",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "0b871a616bc3c17196d5c6f8e9d26c947a9592a27b2c2f2bf8f4c3fabd7b453a"
-              }
-            },
-            {
-              "path": "Plugins/Yoga.manifest",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "89ebf5a62509142f2e22e1ebc0a74475fbfe9e3d81450590bae1753783a2d72b"
-              }
-            },
-            {
-              "path": "Libs/Native/yoga.dll",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "41684ee62da765c046f56922e7cb9f2e3bbb87e09df01badc679559f36f03232"
-              }
-            },
-            {
-              "path": "Libs/Native/arm64/yoga.dll",
-              "hash": {
-                "algorithm": "sha256",
-                "value": "daab6b5f99f2d361ce4e2884e19b88c6ff2e82029ca3289ac88917331b46439b"
-              }
-            }
-          ]
-        }
-      ]
     },
     {
       "id": "playlistmanager",

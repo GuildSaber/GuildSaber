@@ -8,7 +8,9 @@ You can also paste the listing URL into **Settings → Mods**.
 https://raw.githubusercontent.com/GuildSaber/GuildSaber/dev/encore/index.json
 ```
 
-Encore installs BeatLeader from [BeatMods](https://beatmods.com/mods/268) for 1.40.2, 1.40.6, and 1.40.8. For 1.42.3, 1.44.0, and 1.44.1 it uses [BeatLeader's GitHub release](https://github.com/BeatLeader/beatleader-mod/releases/tag/v0.10.666). Shared libraries, including BeatSaberPlaylistsLib, come from BeatMods. ChatPlex SDK and the [PlaylistManager 1.8.0 fork](https://github.com/Kuurama/PlaylistManager/releases/tag/1.8.0) come from their upstream release ZIPs.
+**GuildSaber 0.8.0 only** — Install BeatLeader separately before launching the game. The published 0.8.0 DLLs still require it. GuildSaber 0.9.0 drops this requirement.
+
+Shared libraries, including BeatSaberPlaylistsLib, come from BeatMods. ChatPlex SDK and the [PlaylistManager 1.8.0 fork](https://github.com/Kuurama/PlaylistManager/releases/tag/1.8.0) come from their upstream release ZIPs.
 
 ## Adding a GuildSaber release
 
@@ -23,4 +25,4 @@ sha256sum "$zip_path"
 unzip -p "$zip_path" Plugins/GuildSaberMod.dll | sha256sum
 ```
 
-Keep the package ID and older compatible entries so Encore can recognize installed versions. When extending support to another game version, list compatible ChatPlex SDK and PlaylistManager entries. Use BeatLeader from BeatMods when available, and select a compatible GitHub release otherwise. See the [Encore repository format](https://encore.scoresaber.com/docs/modding/mod-repositories/).
+Check the new entry's dependencies against the DLL's manifest. Keep the package ID and older compatible entries so Encore can recognize installed versions. When extending support to another game version, list compatible ChatPlex SDK and PlaylistManager entries. See the [Encore repository format](https://encore.scoresaber.com/docs/modding/mod-repositories/).
