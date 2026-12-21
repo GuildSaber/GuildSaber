@@ -1,5 +1,5 @@
 import { ChevronDown, Loader2, Pause } from "lucide-react"
-import { lazy, Suspense, useState } from "react"
+import { lazy, Suspense, useDeferredValue, useState } from "react"
 import { useMediaQuery } from "usehooks-ts"
 import type { RankedScoreWithPlayer } from "@/client"
 import Flag from "@/components/Flag"
@@ -49,6 +49,11 @@ export const MapLeaderboardRow = ({
     scoreId: score.id,
     enabled: showStatistics,
   })
+
+  // Keep the spinner in the button while the lazy statistics panel loads.
+  const deferredShowStatistics = useDeferredValue(showStatistics)
+  const isLoadingStatistics =
+    showStatistics && (!deferredShowStatistics || statistics.isPending)
 
   const toggleDetails = () => setIsDetailsOpen((prev) => !prev)
 
@@ -113,6 +118,7 @@ export const MapLeaderboardRow = ({
               size="xs"
               variant="ghost"
               onClick={toggleDetails}
+              aria-busy={isLoadingStatistics}
               aria-expanded={isDetailsOpen}
               aria-label={
                 isDetailsOpen
@@ -120,7 +126,7 @@ export const MapLeaderboardRow = ({
                   : "Show score statistics"
               }
             >
-              {isDetailsOpen && statistics.isLoading ? (
+              {isLoadingStatistics ? (
                 <Loader2 className="animate-spin" />
               ) : (
                 <ChevronDown
@@ -143,24 +149,15 @@ export const MapLeaderboardRow = ({
         pointName={pointName}
       />
 
-      {showStatistics && (
-        <Suspense
-          fallback={
-            <div
-              className="col-span-full text-center text-xs text-muted-foreground"
-              role="status"
-            >
-              Loading score statistics…
-            </div>
-          }
-        >
+      <Suspense fallback={null}>
+        {showStatistics && deferredShowStatistics && (
           <MapScoreStats
             statistics={statistics}
             maxCombo={score.maxCombo}
             accuracy={accuracy}
           />
-        </Suspense>
-      )}
+        )}
+      </Suspense>
     </div>
   )
 }

@@ -12,15 +12,15 @@ interface Props {
 }
 
 const MapScoreStats = ({ statistics, maxCombo, accuracy }: Props) => {
-  const { data, isLoading, isError } = statistics
+  const { data, isPending, isError } = statistics
 
-  if (isLoading) {
+  if (isPending) {
     return null
   }
 
   if (isError || !data) {
     return (
-      <div className="col-span-full flex items-center justify-center gap-1.5 rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+      <div className="col-span-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs text-muted-foreground">
         <AlertCircle className="size-3.5" />
         Failed to load statistics.
       </div>
@@ -28,20 +28,18 @@ const MapScoreStats = ({ statistics, maxCombo, accuracy }: Props) => {
   }
 
   return (
-    <div className="col-span-full flex flex-col gap-3 rounded-md bg-muted/40 p-3">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="flex flex-col items-center gap-3">
-          <MapScoreStatsHandStats accuracyTracker={data.accuracyTracker} />
-          <MapScoreStatsBadgeStats
-            winTracker={data.winTracker}
-            hitTracker={data.hitTracker}
-            maxCombo={maxCombo}
-            accuracy={accuracy}
-          />
-        </div>
-
-        <MapScoreStatsGraphScore data={data} />
+    <div className="col-span-full grid grid-cols-1 gap-4 p-3 lg:grid-cols-2">
+      <div className="flex flex-col items-center gap-3">
+        <MapScoreStatsHandStats accuracyTracker={data.accuracyTracker} />
+        <MapScoreStatsBadgeStats
+          winTracker={data.winTracker}
+          hitTracker={data.hitTracker}
+          maxCombo={maxCombo}
+          accuracy={accuracy}
+        />
       </div>
+
+      <MapScoreStatsGraphScore data={data} />
     </div>
   )
 }
