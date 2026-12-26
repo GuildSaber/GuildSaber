@@ -40,6 +40,38 @@ public class RateLimitingTests
     }
 
     [Test]
+    public async Task ClientBurst_ShouldSeparateCloudflareVisitorsAndIgnoreForgedAddresses()
+    {
+        var secret = new string('a', 64);
+        var forged = new string('b', 64);
+        await using var app = CreateHost("RequestBurst", originSecret: secret);
+
+        await app.StartAsync();
+
+        using var first = Visitor("2001:db8:1::1", secret);
+        using var same = Visitor("2001:db8:1::2", secret);
+        using var other = Visitor("2001:db8:2::1", secret);
+        using var spoofed = Visitor("203.0.113.1", forged);
+        using var rotated = Visitor("203.0.113.2", forged);
+
+        await ExpectStatusAsync(first.GetAsync("/maps/1"), HttpStatusCode.OK);
+        await ExpectStatusAsync(same.GetAsync("/maps/2"), HttpStatusCode.TooManyRequests);
+        await ExpectStatusAsync(other.GetAsync("/maps/3"), HttpStatusCode.OK);
+        await ExpectStatusAsync(spoofed.GetAsync("/maps/4"), HttpStatusCode.OK);
+        await ExpectStatusAsync(rotated.GetAsync("/maps/5"), HttpStatusCode.TooManyRequests);
+
+        HttpClient Visitor(string address, string origin)
+        {
+            var client = Client(app);
+
+            client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
+            client.DefaultRequestHeaders.Add("X-GuildSaber-Origin", origin);
+            client.DefaultRequestHeaders.Add("CF-Connecting-IP", address);
+            return client;
+        }
+    }
+
+    [Test]
     public async Task ClientBurst_ShouldAllowPreflightAndReportWhenTheClientCanRetry()
     {
         await using var app = CreateHost("RequestBurst");
@@ -202,13 +234,15 @@ public class RateLimitingTests
     }
 
     private static WebApplication CreateHost(
-        string? limit = null, string value = "1", bool trusted = true, Action? authenticate = null)
+        string? limit = null, string value = "1", bool trusted = true, Action? authenticate = null,
+        string? originSecret = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
 
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Configuration["ReverseProxy:TrustedProxies"] = trusted ? "127.0.0.1" : null;
+        builder.Configuration["ReverseProxy:CloudflareOriginSecret"] = originSecret;
         if (limit is not null) builder.Configuration[$"RateLimits:{limit}"] = value;
         builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
             policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
@@ -216,7 +250,7 @@ public class RateLimitingTests
 
         var app = builder.Build();
 
-        app.UseForwardedHeaders().UseCors().UseClientRateLimits();
+        app.UseTrustedProxies().UseCors().UseClientRateLimits();
         app.Use((context, next) =>
         {
             authenticate?.Invoke();

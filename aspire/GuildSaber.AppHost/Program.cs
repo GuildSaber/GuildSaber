@@ -71,6 +71,7 @@ var apiService = builder.AddDotnetProject("api", "../../src/GuildSaber.Api",
 
         service.Environment.Remove("ASPNETCORE_FORWARDEDHEADERS_ENABLED");
         service.Environment["ReverseProxy:TrustedProxies"] = "${REVERSEPROXY_TRUSTEDPROXIES:-}";
+        service.Environment["ReverseProxy:CloudflareOriginSecret"] = "${REVERSEPROXY_CLOUDFLAREORIGINSECRET:-}";
 
         // Traefik connects over the Docker network. Publishing a host port would bypass the proxy.
         service.Ports = [];

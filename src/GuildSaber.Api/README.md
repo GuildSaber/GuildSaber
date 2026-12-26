@@ -71,6 +71,35 @@ Leave the setting blank for direct connections. With a blank setting behind a pr
 and HTTPS redirects can use the wrong scheme. The old `ASPNETCORE_FORWARDEDHEADERS_ENABLED` flag is ignored.
 Outside Compose, use `ReverseProxy__TrustedProxies` in the API environment.
 
+### Cloudflare in front of Traefik
+
+Keep Traefik as the only trusted hop. Check its address on the API's Docker network when recreating the
+proxy or network. [Cloudflare shares its edge addresses across customers](https://developers.cloudflare.com/fundamentals/reference/http-headers/).
+GuildSaber uses a [private request header](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/)
+to authenticate the visitor address for rate limiting.
+
+1. Set `REVERSEPROXY_CLOUDFLAREORIGINSECRET` in the service's Dokploy environment to 32 random bytes encoded
+   as 64 hex characters. Use a different secret per environment. Outside Compose, use
+   `ReverseProxy__CloudflareOriginSecret`. Leave it blank to disable Cloudflare support.
+2. Deploy the API with both settings before sending the secret. Every instance must strip
+   `X-GuildSaber-Origin`. Keep that header out of proxy logs and disable the rule before rolling back.
+3. Use [Full (strict)](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/)
+   with a valid origin certificate and redirect HTTP to HTTPS at Cloudflare. Create a
+   [request header transform rule](https://developers.cloudflare.com/rules/transform/request-header-modification/create-dashboard/)
+   using **Set static** to overwrite `X-GuildSaber-Origin` with the secret. Restrict it to HTTPS and the exact
+   hosts served by this API. For example, when both development hosts route exclusively to this service, use
+
+   ```text
+   ssl and cf.edge.server_port eq 443 and http.host in {"api-dev.guildsaber.com" "dev.guildsaber.com"}
+   ```
+
+For HTTPS requests through a trusted proxy with a matching secret and a single valid `CF-Connecting-IP`,
+the API uses the visitor address. Other requests keep the normal one-hop behavior. If the rule is missing
+or the secret differs, visitors can share a Cloudflare edge's limits. Direct requests still work, so use
+separate origin access controls to require Cloudflare.
+
+### Request budgets
+
 The API groups addresses by IPv4 or IPv6 /64. Before authentication it allows at most 48 concurrent requests
 per address and 128 per API instance. Requests above either limit are rejected immediately. Each of the
 following buckets starts full and replenishes once per second up to its burst size.

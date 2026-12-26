@@ -49,6 +49,7 @@ services:
     environment:
       OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
       ReverseProxy:TrustedProxies: "${REVERSEPROXY_TRUSTEDPROXIES:-}"
+      ReverseProxy:CloudflareOriginSecret: "${REVERSEPROXY_CLOUDFLAREORIGINSECRET:-}"
       HTTP_PORTS: "${API_PORT}"
       ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT}"
       AuthSettings:ApiKey:Key: "${API_KEY}"

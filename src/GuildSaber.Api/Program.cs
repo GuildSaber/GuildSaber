@@ -55,7 +55,7 @@ var app = builder.Build();
 app.UseExceptionHandler()
     .UseStatusCodePages();
 
-app.UseForwardedHeaders()
+app.UseTrustedProxies()
     .UseCors()
     .UseClientRateLimits()
     .UseAuthentication()
