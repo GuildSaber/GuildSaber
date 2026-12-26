@@ -8,6 +8,8 @@ namespace GuildSaber.Api.Features.RankedScores.Pipelines;
 
 public static class RankedScoreUpdateRankPipeline
 {
+    private const int RankUpdateBatchSize = 16;
+
     // The other two-integer advisory key namespaces are Discord linking (1) and ScoreSaber imports (2).
     private const int PlayerLockNamespace = 0;
     private const int ContextLockNamespace = 3;
@@ -66,7 +68,7 @@ public static class RankedScoreUpdateRankPipeline
         var batches = rankedMapIds
             .Distinct()
             .OrderBy(x => x.Value)
-            .Chunk(16);
+            .Chunk(RankUpdateBatchSize);
 
         foreach (var batch in batches)
             await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(

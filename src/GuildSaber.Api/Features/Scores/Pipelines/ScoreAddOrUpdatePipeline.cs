@@ -24,6 +24,7 @@ public sealed partial class ScoreAddOrUpdatePipeline(
     PointCurveService pointCurves,
     MemberStatsPipeline members)
 {
+    private const int CurveRefreshBatchSize = 16;
     internal const string PlayerContextsCacheTag = "ScoringPlayerContexts";
 
     private static readonly HybridCacheEntryOptions _cacheEntryOptions = new()
@@ -90,7 +91,7 @@ public sealed partial class ScoreAddOrUpdatePipeline(
         List<Exception>? failures = null;
 
         foreach (var point in refreshes.GroupBy(x => x.PointId, x => x.MapId))
-        foreach (var maps in point.Chunk(16))
+        foreach (var maps in point.Chunk(CurveRefreshBatchSize))
             try
             {
                 await pointCurves.QueueRefreshAsync(maps, point.Key, token);

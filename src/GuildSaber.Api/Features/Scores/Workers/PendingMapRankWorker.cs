@@ -9,6 +9,9 @@ internal sealed class PendingMapRankWorker(
     IOptions<ScoreImportSettings> settings,
     ILogger<PendingMapRankWorker> logger) : BackgroundService
 {
+    private static readonly TimeSpan _deferredPollInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _inlinePollInterval = TimeSpan.FromMinutes(1);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -26,7 +29,7 @@ internal sealed class PendingMapRankWorker(
             }
 
             // An older instance may still enqueue a final import during a rolling switch back to inline ranks.
-            var delay = settings.Value.DeferHistoryRanks ? TimeSpan.FromSeconds(2) : TimeSpan.FromMinutes(1);
+            var delay = settings.Value.DeferHistoryRanks ? _deferredPollInterval : _inlinePollInterval;
 
             await Task.Delay(delay, stoppingToken);
         }
