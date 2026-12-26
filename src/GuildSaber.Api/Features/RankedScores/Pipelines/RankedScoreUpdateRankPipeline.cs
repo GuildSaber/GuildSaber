@@ -8,6 +8,25 @@ namespace GuildSaber.Api.Features.RankedScores.Pipelines;
 
 public static class RankedScoreUpdateRankPipeline
 {
+    // The other two-integer advisory key namespaces are Discord linking (1) and ScoreSaber imports (2).
+    private const int PlayerLockNamespace = 0;
+    private const int ContextLockNamespace = 3;
+
+    private const string LockMapContextsSql =
+        $$"""
+          SELECT pg_advisory_xact_lock_shared({1}, context_id)
+          FROM (
+              SELECT DISTINCT "{{nameof(RankedMap.ContextId)}}" AS context_id
+              FROM "{{nameof(ServerDbContext.RankedMaps)}}"
+              WHERE "{{nameof(RankedMap.Id)}}" = ANY({0})
+          ) contexts
+          ORDER BY context_id;
+          """;
+
+    // Map IDs are positive bigint values. Reserve negative advisory keys for their score writes.
+    private const string LockMapsSql =
+        "SELECT pg_advisory_xact_lock(-id) FROM unnest({0}) AS maps(id) ORDER BY id";
+
     private static readonly string _updateAllowedRankedScoresRankFormattableString =
         $$"""
           UPDATE "{{nameof(ServerDbContext.RankedScores)}}" rs
@@ -72,41 +91,39 @@ public static class RankedScoreUpdateRankPipeline
             throw new InvalidOperationException("Player score locks require an active transaction.");
 
         return exclusive
-            ? dbContext.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(0, {playerId.Value})", token)
-            : dbContext.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock_shared(0, {playerId.Value})", token);
+            ? dbContext.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock({PlayerLockNamespace}, {playerId.Value})", token)
+            : dbContext.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock_shared({PlayerLockNamespace}, {playerId.Value})", token);
     }
 
-    /// <summary>Serializes score reads and writes per map across workers and API instances.</summary>
-    /// <remarks>Acquire every affected map in the same order, before reading candidate scores.</remarks>
-    internal static async Task LockMapsAsync(
+    /// <summary>Share each affected context, then serialize score writes per map in ascending ID order.</summary>
+    internal static Task LockMapsAsync(
         IEnumerable<RankedMapId> rankedMapIds, ServerDbContext dbContext, CancellationToken token)
     {
         if (dbContext.Database.CurrentTransaction is null)
             throw new InvalidOperationException("Map score locks require an active transaction.");
 
-        foreach (var rankedMapId in rankedMapIds.Distinct().OrderBy(x => x.Value))
-            // Map IDs are positive bigint values; reserve negative advisory keys for their score writes.
-            await dbContext.Database.ExecuteSqlAsync(
-                $"SELECT pg_advisory_xact_lock({-rankedMapId.Value})", token);
+        var ids = rankedMapIds
+            .Select(id => id.Value)
+            .Distinct()
+            .ToArray();
+
+        return ids.Length == 0
+            ? Task.CompletedTask
+            : dbContext.Database.ExecuteSqlAsync(
+                FormattableStringFactory.Create(LockMapContextsSql + "\n" + LockMapsSql, ids, ContextLockNamespace),
+                token);
     }
 
-    /// <summary>Acquire the same ordered map locks in one round trip when removing an entire ranking.</summary>
+    /// <summary>Wait for all map writers with one exclusive lock, regardless of the context's map count.</summary>
     internal static Task LockContextMapsAsync(ContextId contextId, ServerDbContext dbContext, CancellationToken token)
     {
-        const string sql = $$"""
-                             SELECT pg_advisory_xact_lock(-maps."{{nameof(RankedMap.Id)}}")
-                             FROM (
-                                 SELECT "{{nameof(RankedMap.Id)}}"
-                                 FROM "{{nameof(ServerDbContext.RankedMaps)}}"
-                                 WHERE "{{nameof(RankedMap.ContextId)}}" = {0}
-                                 ORDER BY "{{nameof(RankedMap.Id)}}"
-                             ) maps
-                             """;
-
         if (dbContext.Database.CurrentTransaction is null)
             throw new InvalidOperationException("Map score locks require an active transaction.");
 
-        return dbContext.Database.ExecuteSqlAsync(FormattableStringFactory.Create(sql, contextId.Value), token);
+        return dbContext.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock({ContextLockNamespace}, {contextId.Value})", token);
     }
 
     internal static async Task UpdateLockedMapRanksAsync(

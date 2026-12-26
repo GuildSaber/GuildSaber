@@ -208,20 +208,29 @@ public sealed class ScoreAddOrUpdatePipeline(
                 token);
             await RankedScoreUpdateRankPipeline.LockMapsAsync(rankedMapIds, dbContext, token);
 
-            // A revision or removal can invalidate the initial targets while the scorer waits for locks.
-            var rankedMaps = await targets
+            // Another worker can finish a point backfill while we wait for the map locks. Check the
+            // attachments and row versions in the same statement that rechecks the map requirements.
+            var versions = contextsWithPoints
+                .SelectMany(context => context.Points)
+                .Select(point => point.Version)
+                .Distinct()
+                .ToArray();
+            var locked = await targets
                 .Where(x => ((IEnumerable<RankedMapId>)rankedMapIds).Contains(x.Id))
                 .Include(x => x.MapVersions)
                 .ThenInclude(x => x.SongDifficulty)
+                .Select(map => new
+                {
+                    Map = map,
+                    PointCount = map.Context.Points.Count,
+                    Changed = map.Context.Points.Any(point => !((IEnumerable<uint>)versions).Contains(point.Version))
+                })
                 .ToArrayAsync(token);
-
-            // A settings update may have invalidated the snapshot while we waited for the locks.
             var currentSettingsVersion = pointCurves.SettingsVersion;
-            if (settingsVersion != currentSettingsVersion)
-                contextsWithPoints = await GetContextWithPointsForPlayerAsync(
-                    update.Score.PlayerId, currentSettingsVersion, cache, scopeFactory, token);
 
-            if (rankedMaps.Any(map => !contextsWithPoints.Any(context => context.Id == map.ContextId)))
+            if (settingsVersion != currentSettingsVersion || locked.Any(item =>
+                    item.Changed || !contextsWithPoints.Any(context =>
+                        context.Id == item.Map.ContextId && context.Points.Count == item.PointCount)))
             {
                 contextsWithPoints = await _getContextWithPointsForPlayerQuery(dbContext, update.Score.PlayerId)
                     .ToArrayAsync(token);
@@ -233,7 +242,8 @@ public sealed class ScoreAddOrUpdatePipeline(
                 contextsWithPoints = contextsWithPoints.Where(x => x.GuildId == guildId).ToArray();
 
             var rankingContext = await PrepareScoreRankingContextAsync(
-                update.Score.PlayerId, rankedMaps, contextsWithPoints, dbContext, update.PreviousScore, token);
+                update.Score.PlayerId, locked.Select(item => item.Map).ToArray(), contextsWithPoints, dbContext,
+                update.PreviousScore, token);
 
             var rankedScores = await RankAndSaveScoresAsync(rankingContext, dbContext, token);
             await RankedScoreUpdateRankPipeline.UpdateLockedMapRanksAsync(

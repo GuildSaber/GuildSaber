@@ -774,7 +774,9 @@ public partial class MemberStatsPipelineTests
     }
 
     [Test]
-    public async Task ScoreSaberImport_ShouldRefreshAPointBackfilledBetweenScores()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ScoreSaberImport_ShouldRefreshAPointBackfilledBetweenScores(bool separateWorker)
     {
         await using var database = await PointCurveTestDatabase.CreateAsync();
         var db = database.Context;
@@ -811,6 +813,7 @@ public partial class MemberStatsPipelineTests
         })) { BaseAddress = new Uri("https://scoresaber.test/") };
         var queue = new HeavyBackgroundTaskQueue(1);
         await using var provider = Services(database, new StatsQueries(), http, queue);
+        await using var worker = separateWorker ? Services(database, new StatsQueries(), queue: queue) : null;
         await using var scope = provider.CreateAsyncScope();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var token = timeout.Token;
@@ -831,7 +834,7 @@ public partial class MemberStatsPipelineTests
 
             context.Points.Add(point);
             await db.SaveChangesAsync(token);
-            await using var writer = provider.CreateAsyncScope();
+            await using var writer = (worker ?? provider).CreateAsyncScope();
             await writer.ServiceProvider.GetRequiredService<PointCurveService>()
                 .QueuePointRecalculationAsync(point.Id);
             await (await queue.DequeueAsync(token))(token);
