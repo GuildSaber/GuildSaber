@@ -1,4 +1,5 @@
 using System.Data;
+using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Lines.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Profiles;
@@ -17,11 +18,18 @@ namespace GuildSaber.Api.Features.Guilds.Members.AchievementStats;
 internal sealed class MemberAchievementProgressService(
     ServerDbContext dbContext,
     AchievementProfileService profileService,
-    AchievementQueries queries)
+    AchievementQueries queries,
+    AchievementPoolCounts poolCounts)
 {
     private sealed record CategoryBalance(CategoryId CategoryId, Xp Xp);
-    private sealed record MemberProgress(AchievementLineId? MainLineId, Xp? Xp, CategoryBalance[] CategoryXp);
-    private sealed record AchievementStat(AchievementId Id, bool IsEarned, int? PassCount);
+
+    private sealed record MemberProgress(
+        AchievementLineId? MainLineId,
+        Xp? Xp,
+        CategoryBalance[] CategoryXp,
+        string Snapshot);
+
+    private sealed record AchievementStat(AchievementId Id, bool IsEarned, int? PassCount, bool CanShowTrophy = false);
 
     public Task<MemberAchievementProgress?> ReadAsync(
         ContextId contextId, PlayerId playerId, PlayerId? viewer, CancellationToken token)
@@ -52,34 +60,49 @@ internal sealed class MemberAchievementProgressService(
         await using var snapshot =
             await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var member = await ReadMemberAsync(contextId, playerId, token);
-        if (member is null)
+
+        if (member is null
+            || await profileService.ReadEffectiveAsync(contextId, playerId, viewer, token) is not { } profile)
             return null;
 
-        var profile = await profileService.ReadEffectiveAsync(contextId, playerId, viewer, token);
-        var lineIds = profile.Items.OfType<AchievementProfileRequests.Item.Line>()
-            .Select(x => x.LineId).ToHashSet();
+        var lineIds = profile.Items
+            .OfType<AchievementProfileRequests.Item.Line>()
+            .Select(x => x.LineId)
+            .ToHashSet();
+
         if (member.MainLineId is { } mainLineId)
             lineIds.Add(mainLineId);
 
-        var lines = await dbContext.AchievementLines
-            .Where(x => x.ContextId == contextId && ((IEnumerable<AchievementLineId>)lineIds).Contains(x.Id))
-            .Select(x => x.Map())
-            .ToArrayAsync(token);
+        var lines = lineIds.Count == 0
+            ? []
+            : await dbContext.AchievementLines
+                .Where(x => x.ContextId == contextId && ((IEnumerable<AchievementLineId>)lineIds).Contains(x.Id))
+                .Select(x => x.Map())
+                .ToArrayAsync(token);
         var pins = profile.Items.OfType<AchievementProfileRequests.Item.Achievement>()
             .Select(x => x.AchievementId).ToArray();
-        var stats = await ReadStatsAsync(contextId, playerId,
-            lines.SelectMany(x => x.AchievementIds).Concat(pins).Distinct().ToArray(), token);
+
+        // Trophies include earned pools outside the profile. Hidden achievements can still determine
+        // the subject's current checkpoint, so apply viewer visibility only to the trophy selection.
+        var visible = AchievementMappers.VisibleTo(dbContext, viewer);
+        var stats = await dbContext.MemberAchievementStats
+            .Where(x => x.ContextId == contextId && x.PlayerId == playerId)
+            .Select(x => new AchievementStat(x.AchievementId, x.IsEarned, x.PassCount,
+                x.IsEarned && x.PassCount > 0 && x.Achievement is PassAchievement && visible.Invoke(x.Achievement)))
+            .ToDictionaryAsync(x => x.Id, token);
         var currentIndices = lines.ToDictionary(line => line.Id,
             line => Array.FindLastIndex(line.AchievementIds, id => stats.GetValueOrDefault(id)?.IsEarned == true));
         var selectedIds = pins.Concat(lines.SelectMany(line =>
         {
             var current = currentIndices[line.Id];
+
             return line.AchievementIds.Skip(Math.Max(0, current)).Take(current < 0 ? 1 : 2);
         })).Distinct().ToArray();
 
         var definitions = await ReadDefinitionsAsync(contextId, viewer, selectedIds, token);
-        var progress = await MapProgressAsync(definitions, stats, member, viewer, token);
+        var (progress, trophies) = await MapProgressAsync(contextId, definitions, stats, member, viewer, token);
         var lineProgress = new Dictionary<AchievementLineId, LineProgress>(lines.Length);
+
         foreach (var line in lines)
         {
             var current = currentIndices[line.Id];
@@ -90,11 +113,13 @@ internal sealed class MemberAchievementProgressService(
                           next is CheckpointProgress.Visible { Requirement: RequirementProgress.XpThreshold xp }
                 ? await ReadXpStartAsync(contextId, line.AchievementIds, current, stats, xp, viewer, token)
                 : null;
+
             lineProgress.Add(line.Id, new LineProgress(line.Id, line.Name,
                 current < 0 ? null : GetCheckpoint(line.AchievementIds[current], progress), next, startXp));
         }
 
         var items = new List<ProfileItemProgress>(profile.Items.Length);
+
         foreach (var item in profile.Items)
             switch (item)
             {
@@ -108,8 +133,7 @@ internal sealed class MemberAchievementProgressService(
             }
 
         return new MemberAchievementProgress(
-            member.MainLineId is { } main ? lineProgress.GetValueOrDefault(main) : null, items.ToArray(),
-            await ReadTrophiesAsync(contextId, playerId, viewer, token));
+            member.MainLineId is { } main ? lineProgress.GetValueOrDefault(main) : null, items.ToArray(), trophies);
     }
 
     private async Task<LineProgressDetail?> ReadLineSnapshotAsync(
@@ -118,6 +142,7 @@ internal sealed class MemberAchievementProgressService(
         await using var snapshot =
             await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var member = await ReadMemberAsync(contextId, playerId, token);
+
         if (member is null)
             return null;
 
@@ -125,12 +150,14 @@ internal sealed class MemberAchievementProgressService(
             .Where(x => x.ContextId == contextId && x.Id == lineId)
             .Select(x => x.Map())
             .SingleOrDefaultAsync(token);
+
         if (line is null)
             return null;
 
         var definitions = await ReadDefinitionsAsync(contextId, viewer, line.AchievementIds, token);
         var stats = await ReadStatsAsync(contextId, playerId, definitions.Select(x => x.Id).ToArray(), token);
-        var progress = await MapProgressAsync(definitions, stats, member, viewer, token);
+        var (progress, _) = await MapProgressAsync(contextId, definitions, stats, member, viewer, token);
+
         return new LineProgressDetail(line.Id, line.Name,
             line.AchievementIds.Select(id => GetCheckpoint(id, progress)).ToArray());
     }
@@ -142,23 +169,30 @@ internal sealed class MemberAchievementProgressService(
         await using var snapshot =
             await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var member = await ReadMemberAsync(contextId, playerId, token);
+
         if (member is null)
             return null;
 
         var definitions = await ReadDefinitionsAsync(contextId, viewer,
             achievementId is { } id ? [id] : null, token);
         var stats = await ReadStatsAsync(contextId, playerId, definitions.Select(x => x.Id).ToArray(), token);
-        var progress = await MapProgressAsync(definitions, stats, member, viewer, token);
+        var (progress, _) = await MapProgressAsync(contextId, definitions, stats, member, viewer, token);
+
         return definitions.Select(definition => progress[definition.Id]).ToArray();
     }
 
     private Task<MemberProgress?> ReadMemberAsync(ContextId contextId, PlayerId playerId, CancellationToken token)
-        => dbContext.ContextMembers
+    {
+        var snapshot = dbContext.CurrentSnapshot();
+
+        return dbContext.ContextMembers
             .Where(x => x.ContextId == contextId && x.PlayerId == playerId)
             .Select(x => new MemberProgress(
                 x.Context.MainAchievementLine == null ? null : x.Context.MainAchievementLine.LineId,
-                x.Xp, x.CategoryXp.Select(balance => new CategoryBalance(balance.CategoryId, balance.Xp)).ToArray()))
+                x.Xp, x.CategoryXp.Select(balance => new CategoryBalance(balance.CategoryId, balance.Xp)).ToArray(),
+                snapshot.Single()))
             .SingleOrDefaultAsync(token);
+    }
 
     private IQueryable<Achievement> VisibleAchievements(ContextId contextId, PlayerId? viewer)
         => dbContext.Achievements.Where(x => x.ContextId == contextId)
@@ -167,12 +201,15 @@ internal sealed class MemberAchievementProgressService(
     private Task<AchievementStatMappers.CheckpointDefinition[]> ReadDefinitionsAsync(
         ContextId contextId, PlayerId? viewer, AchievementId[]? ids, CancellationToken token)
     {
+        if (ids is { Length: 0 }) return Task.FromResult<AchievementStatMappers.CheckpointDefinition[]>([]);
+
         var achievements = VisibleAchievements(contextId, viewer);
+
         if (ids is not null)
             achievements = achievements.Where(x => ((IEnumerable<AchievementId>)ids).Contains(x.Id));
 
         return achievements.OrderBy(x => x.Id).AsSingleQuery()
-            .Select(AchievementStatMappers.MapCheckpointExpression(dbContext)).ToArrayAsync(token);
+            .Select(AchievementStatMappers.MapCheckpointExpression).ToArrayAsync(token);
     }
 
     private Task<Dictionary<AchievementId, AchievementStat>> ReadStatsAsync(
@@ -190,16 +227,20 @@ internal sealed class MemberAchievementProgressService(
             .ToDictionaryAsync(x => x.Id, token);
     }
 
-    private async Task<Dictionary<AchievementId, CheckpointProgress.Visible>> MapProgressAsync(
-        AchievementStatMappers.CheckpointDefinition[] definitions,
-        Dictionary<AchievementId, AchievementStat> stats, MemberProgress member, PlayerId? viewer,
-        CancellationToken token)
+    private async Task<(Dictionary<AchievementId, CheckpointProgress.Visible> Progress, TrophiesData Trophies)>
+        MapProgressAsync(
+            ContextId contextId, AchievementStatMappers.CheckpointDefinition[] definitions,
+            Dictionary<AchievementId, AchievementStat> stats, MemberProgress member, PlayerId? viewer,
+            CancellationToken token)
     {
+        var pools = definitions.Where(x => x.RequiredPassCount is not null).Select(x => x.Id)
+            .Concat(stats.Values.Where(x => x.CanShowTrophy).Select(x => x.Id));
+        var totals = await poolCounts.ReadAsync(dbContext, contextId, member.Snapshot, pools, token);
         var referenceNames = await queries.ReadVisibleNamesAsync(definitions
             .SelectMany(x => x.PrerequisiteGroups).SelectMany(x => x.AchievementIds), viewer, token);
         var categoryXp = member.CategoryXp.ToDictionary(x => x.CategoryId, x => x.Xp);
 
-        return definitions.ToDictionary(x => x.Id, achievement =>
+        var progress = definitions.ToDictionary(x => x.Id, achievement =>
         {
             var stat = stats.GetValueOrDefault(achievement.Id);
             var missing = achievement.PrerequisiteGroups.Select(group => new PrerequisiteProgress(
@@ -212,9 +253,11 @@ internal sealed class MemberAchievementProgressService(
             return new CheckpointProgress.Visible(
                 new CheckpointAchievement(achievement.Id, new AchievementRequests.AchievementInfo(
                     achievement.Name, achievement.Color)),
-                stat?.IsEarned == true, achievement.MapRequirement(stat?.PassCount ?? 0, member.Xp, categoryXp),
-                missing);
+                stat?.IsEarned == true, achievement.MapRequirement(stat?.PassCount ?? 0,
+                    totals.GetValueOrDefault(achievement.Id), member.Xp, categoryXp), missing);
         });
+
+        return (progress, MapTrophies(stats.Values, totals));
     }
 
     private async Task<Xp?> ReadXpStartAsync(
@@ -234,21 +277,15 @@ internal sealed class MemberAchievementProgressService(
         return preceding.Where(thresholds.ContainsKey).Select(id => (Xp?)thresholds[id]).FirstOrDefault();
     }
 
-    private async Task<TrophiesData> ReadTrophiesAsync(
-        ContextId contextId, PlayerId playerId, PlayerId? viewer, CancellationToken token)
+    private static TrophiesData MapTrophies(
+        IEnumerable<AchievementStat> stats, IReadOnlyDictionary<AchievementId, int> totals)
     {
-        var mapCount = AchievementStatMappers.MapCountExpression(dbContext);
-        var pools = await (from achievement in VisibleAchievements(contextId, viewer).OfType<PassAchievement>()
-                           join stat in dbContext.MemberAchievementStats.Where(x =>
-                                   x.ContextId == contextId && x.PlayerId == playerId && x.IsEarned && x.PassCount > 0)
-                               on achievement.Id equals stat.AchievementId
-                           select new { stat.PassCount, Total = mapCount.Invoke(achievement) }).ToArrayAsync(token);
-
         Span<int> counts = stackalloc int[5];
         counts.Clear();
-        foreach (var pool in pools)
-            if (pool.Total > 0 && Trophy.GetFromPercentage(pool.PassCount.GetValueOrDefault() / (double)pool.Total) is
-                    { } trophy)
+
+        foreach (var stat in stats)
+            if (stat.CanShowTrophy && totals[stat.Id] is > 0 and var total &&
+                Trophy.GetFromPercentage(stat.PassCount.GetValueOrDefault() / (double)total) is { } trophy)
                 counts[(int)trophy]++;
 
         return new TrophiesData(counts[0], counts[1], counts[2], counts[3], counts[4]);

@@ -913,6 +913,11 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("GuildId")
                     .HasColumnType("integer");
 
+                b.Property<uint>("Version")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
                 b.ComplexProperty(typeof(Dictionary<string, object>), "CurveSettings", "GuildSaber.Database.Models.Server.Guilds.Points.Point.CurveSettings#CurveSettings", b1 =>
                     {
                         b1.IsRequired();

@@ -7,7 +7,6 @@ using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Database.Models.Server.Guilds;
-using GuildSaber.Database.Models.Server.Guilds.Points;
 using JetBrains.Annotations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -27,10 +26,11 @@ public class PointCurveCacheRegressionTests
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
+            // The locked map query checks versions, but only loading the full settings should count here.
             if (command.CommandText.Contains("\"Points\"")
+                && command.CommandText.Contains("\"CurveSettings_Difficulty\"")
                 && (command.CommandText.Contains("FROM \"Contexts\"")
-                    || command.CommandText.Contains("FROM \"ContextMembers\"")
-                    && command.CommandText.Contains("\"Contexts\"")))
+                    || command.CommandText.Contains("FROM \"ContextMembers\"")))
                 Count++;
 
             return ValueTask.FromResult(result);
@@ -116,8 +116,11 @@ public class PointCurveCacheRegressionTests
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     [UsedImplicitly(Reason = "TUnit invokes this method on a test instance.")]
-    public async Task SharedSettingsEdit_ShouldInvalidateCachedPointsBeforeScoresAreProcessedAgain()
+    public async Task SharedSettingsEdit_ShouldInvalidateCachedPointsBeforeScoresAreProcessedAgain(
+        bool separateWorker)
     {
         await using var database = await PointCurveTestDatabase.CreateAsync();
         var score = await database.AddScoreAsync(1, 600);
@@ -125,13 +128,15 @@ public class PointCurveCacheRegressionTests
         await using var provider = Services(database, counter);
         await using var scope = provider.CreateAsyncScope();
         var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
-        var curves = scope.ServiceProvider.GetRequiredService<PointCurveService>();
+        await using var worker = separateWorker ? Services(database, new ContextQueryCounter()) : null;
+        await using var editor = (worker ?? provider).CreateAsyncScope();
+        var curves = editor.ServiceProvider.GetRequiredService<PointCurveService>();
 
         await scores.ExecuteAsync(score, token: CancellationToken.None);
 
         counter.Count.Should().Be(1);
 
-        (await curves.UpdateSettingsAsync(new GuildId(2), new Point.PointId(3),
+        (await curves.UpdateSettingsAsync(new GuildId(2), new PointId(3),
                 new PointCurveRequests.UpdateSettings(
                     [new PointCurveRequests.Sample(0, 100), new PointCurveRequests.Sample(32, 100)],
                     [new PointCurveRequests.Sample(0, 0), new PointCurveRequests.Sample(1, 1)], 0.5,
@@ -157,7 +162,7 @@ public class PointCurveCacheRegressionTests
         var curves = scope.ServiceProvider.GetRequiredService<PointCurveService>();
 
         await scores.ExecuteAsync(score, token: CancellationToken.None);
-        await curves.PutAsync(new ContextId(2), new RankedMapId(1), new Point.PointId(3),
+        await curves.PutAsync(new ContextId(2), new RankedMapId(1), new PointId(3),
             new PointCurveRequests.PutCurve(
             [
                 new PointCurveRequests.Sample(0, 0), new PointCurveRequests.Sample(0.6, 0.4),

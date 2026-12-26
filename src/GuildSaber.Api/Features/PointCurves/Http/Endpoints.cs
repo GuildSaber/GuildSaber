@@ -1,8 +1,13 @@
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
-using GuildSaber.Database.Models.Server.Guilds.Points;
-using IResult = Microsoft.AspNetCore.Http.IResult;
+using GuildSaber.Api.Setup;
+using GuildSaber.Api.Transformers;
+using Microsoft.AspNetCore.Http.HttpResults;
+using static GuildSaber.Api.Features.PointCurves.Http.PointCurveRequests;
+using static GuildSaber.Api.Features.PointCurves.Http.PointCurveResponses;
+using PreviewRequest = GuildSaber.Api.Features.PointCurves.Http.PointCurveRequests.Preview;
+using PreviewResponse = GuildSaber.Api.Features.PointCurves.Http.PointCurveResponses.Preview;
 
 namespace GuildSaber.Api.Features.PointCurves.Http;
 
@@ -10,75 +15,113 @@ public sealed class PointCurveEndpoints : IEndpoints
 {
     public static void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
+        const string description = "Guild point settings and accuracy bonus curves for ranked maps.";
+        const EPermission editor = EPermission.RankingTeam | EPermission.GuildLeader;
         var settings = endpoints.MapGroup("guilds/{guildId}/points/{pointId}/curve-settings")
-            .WithTags("PointCurves");
+            .WithTag("PointCurves", description);
 
         settings.MapGet("", GetSettingsAsync)
             .WithName("GetPointCurveSettings")
-            .Produces<PointCurveResponses.Settings>();
+            .WithSummary("Get a point's shared curves, bonus ratio and map curve policy.");
 
         settings.MapPut("", UpdateSettingsAsync)
             .WithName("UpdatePointCurveSettings")
-            .Produces<PointCurveResponses.Settings>()
-            .RequireAnyGuildPermission(EPermission.RankingTeam | EPermission.GuildLeader);
+            .WithSummary("Replace a guild point's curve settings.")
+            .WithDescription("Applies to all contexts using this point and queues a score refresh. Changing the "
+                             + "policy or runner-up rewards clears existing map overrides.")
+            .WithExpensiveRequestLimit()
+            .ProducesValidationProblem()
+            .RequireAnyGuildPermission(editor);
 
         var curves = endpoints.MapGroup("contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve")
-            .WithTags("PointCurves");
+            .WithTag("PointCurves", description);
 
         curves.MapGet("", GetAsync)
             .WithName("GetMapPointCurve")
-            .Produces<PointCurveResponses.Curve>();
+            .WithSummary("Get the effective accuracy bonus curve for a ranked map.")
+            .WithDescription("Returns the shared curve when the map has no override.");
 
         curves.MapPut("", PutAsync)
             .WithName("PutMapPointCurve")
-            .Produces<PointCurveResponses.Curve>()
-            .RequireAnyGuildPermission(EPermission.RankingTeam | EPermission.GuildLeader);
+            .WithSummary("Publish an accuracy bonus curve for a ranked map.")
+            .WithDescription("A changed override queues a score refresh. A read-only policy returns 409 with "
+                             + "code curve_read_only.")
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireAnyGuildPermission(editor);
 
         curves.MapDelete("", DeleteAsync)
             .WithName("DeleteMapPointCurve")
-            .Produces<PointCurveResponses.Curve>()
-            .RequireAnyGuildPermission(EPermission.RankingTeam | EPermission.GuildLeader);
+            .WithSummary("Remove a map override and return the shared curve.")
+            .WithDescription("Removing an override queues a score refresh. A read-only policy returns 409 with "
+                             + "code curve_read_only.")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireAnyGuildPermission(editor);
 
         curves.MapPost("/preview", PreviewAsync)
             .WithName("PreviewMapPointCurve")
-            .Produces<PointCurveResponses.Preview>();
+            .WithSummary("Preview accuracy bonuses and raw points without publishing a curve.")
+            .WithOptionalAuthentication()
+            .WithExpensiveRequestLimit()
+            .ProducesValidationProblem();
     }
 
-    private static async Task<IResult> GetSettingsAsync(
-        GuildId guildId, int pointId, PointCurveService service, CancellationToken token)
-        => Map(await service.GetSettingsAsync(guildId, new Point.PointId(pointId), token));
+    private static async Task<Results<Ok<Settings>, NotFound>> GetSettingsAsync(
+        GuildId guildId, PointId pointId, PointCurveService service, CancellationToken token)
+        => (await service.GetSettingsAsync(guildId, pointId, token)).TryGetValue(out var settings)
+            ? TypedResults.Ok(settings)
+            : TypedResults.NotFound();
 
-    private static async Task<IResult> UpdateSettingsAsync(
-        GuildId guildId, int pointId, PointCurveRequests.UpdateSettings request,
+    private static async Task<Results<Ok<Settings>, NotFound, ValidationProblem>> UpdateSettingsAsync(
+        GuildId guildId, PointId pointId, UpdateSettings request, PointCurveService service, CancellationToken token)
+        => MapValidated(await service.UpdateSettingsAsync(guildId, pointId, request, token));
+
+    private static async Task<Results<Ok<Curve>, NotFound>> GetAsync(
+        ContextId contextId, RankedMapId rankedMapId, PointId pointId, PointCurveService service,
+        CancellationToken token)
+        => (await service.GetAsync(contextId, rankedMapId, pointId, token)).TryGetValue(out var curve)
+            ? TypedResults.Ok(curve)
+            : TypedResults.NotFound();
+
+    private static async Task<Results<Ok<Curve>, NotFound, ValidationProblem, ProblemHttpResult>> PutAsync(
+        ContextId contextId, RankedMapId rankedMapId, PointId pointId, PutCurve request,
         PointCurveService service, CancellationToken token)
-        => Map(await service.UpdateSettingsAsync(guildId, new Point.PointId(pointId), request, token));
+        => (await service.PutAsync(contextId, rankedMapId, pointId, request, token))
+            .TryGetValue(out var curve, out var error)
+                ? TypedResults.Ok(curve)
+                : error switch
+                {
+                    PointCurveError.NotFound => TypedResults.NotFound(),
+                    PointCurveError.ReadOnly(var message) => ReadOnlyConflict(message),
+                    PointCurveError.Validation(var field, var message) => Invalid(field, message)
+                };
 
-    private static async Task<IResult> GetAsync(
-        ContextId contextId, RankedMapId rankedMapId, int pointId, PointCurveService service, CancellationToken token)
-        => Map(await service.GetAsync(contextId, rankedMapId, new Point.PointId(pointId), token));
+    private static async Task<Results<Ok<Curve>, NotFound, ProblemHttpResult>> DeleteAsync(
+        ContextId contextId, RankedMapId rankedMapId, PointId pointId, PointCurveService service,
+        CancellationToken token)
+        => (await service.DeleteAsync(contextId, rankedMapId, pointId, token))
+            .TryGetValue(out var curve, out var error)
+                ? TypedResults.Ok(curve)
+                : error is PointCurveError.ReadOnly(var message)
+                    ? ReadOnlyConflict(message)
+                    : TypedResults.NotFound();
 
-    private static async Task<IResult> PutAsync(
-        ContextId contextId, RankedMapId rankedMapId, int pointId, PointCurveRequests.PutCurve request,
+    private static async Task<Results<Ok<PreviewResponse>, NotFound, ValidationProblem>> PreviewAsync(
+        ContextId contextId, RankedMapId rankedMapId, PointId pointId, PreviewRequest request,
         PointCurveService service, CancellationToken token)
-        => Map(await service.PutAsync(contextId, rankedMapId, new Point.PointId(pointId), request, token));
+        => MapValidated(await service.PreviewAsync(contextId, rankedMapId, pointId, request, token));
 
-    private static async Task<IResult> DeleteAsync(
-        ContextId contextId, RankedMapId rankedMapId, int pointId, PointCurveService service, CancellationToken token)
-        => Map(await service.DeleteAsync(contextId, rankedMapId, new Point.PointId(pointId), token));
+    private static Results<Ok<T>, NotFound, ValidationProblem> MapValidated<T>(Result<T, PointCurveError> result)
+        => result.TryGetValue(out var value, out var error)
+            ? TypedResults.Ok(value)
+            : error is PointCurveError.Validation(var field, var message)
+                ? Invalid(field, message)
+                : TypedResults.NotFound();
 
-    private static async Task<IResult> PreviewAsync(
-        ContextId contextId, RankedMapId rankedMapId, int pointId, PointCurveRequests.Preview request,
-        PointCurveService service, CancellationToken token)
-        => Map(await service.PreviewAsync(contextId, rankedMapId, new Point.PointId(pointId), request, token));
+    private static ValidationProblem Invalid(string field, string message)
+        => TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
 
-    private static IResult Map<T>(Result<T, PointCurveError> result) => result.IsSuccess
-        ? TypedResults.Ok(result.Value)
-        : result.Error switch
-        {
-            PointCurveError.NotFound => TypedResults.NotFound(),
-            PointCurveError.ReadOnly(var message) => TypedResults.Problem(message, statusCode: 409,
-                extensions: new Dictionary<string, object?> { ["code"] = "curve_read_only" }),
-            PointCurveError.Validation(var field, var message) => TypedResults.ValidationProblem(
-                new Dictionary<string, string[]> { [field] = [message] })
-        };
+    private static ProblemHttpResult ReadOnlyConflict(string message)
+        => TypedResults.Problem(message, statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "curve_read_only" });
 }

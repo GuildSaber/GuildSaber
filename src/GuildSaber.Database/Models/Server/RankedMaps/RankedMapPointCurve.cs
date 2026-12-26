@@ -8,7 +8,7 @@ namespace GuildSaber.Database.Models.Server.RankedMaps;
 public class RankedMapPointCurve
 {
     public RankedMapId RankedMapId { get; init; }
-    public Point.PointId PointId { get; init; }
+    public PointId PointId { get; init; }
 
     public required CustomCurve Curve { get; set; }
     public double[] BenchmarkAccuracies { get; set; } = [];
@@ -23,7 +23,7 @@ public sealed class RankedMapPointCurveConfiguration : IEntityTypeConfiguration<
         builder.HasIndex(nameof(RankedMapPointCurve.PointId), nameof(RankedMapPointCurve.RankedMapId));
 
         builder.Property(x => x.PointId)
-            .HasConversion(x => x.Value, x => new Point.PointId(x));
+            .HasConversion(x => x.Value, x => new PointId(x));
 
         builder.Property(x => x.RankedMapId)
             .HasConversion(x => x.Value, x => new RankedMapId(x));

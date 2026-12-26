@@ -10,19 +10,19 @@ public sealed partial class ScoreAddOrUpdatePipeline
 {
     /// <summary>Returns whether the player gained or lost an achievement pass for this point.</summary>
     public async Task<bool> RecalculatePlayerScoresForMapAsync(
-        RankedMapId mapId, Point.PointId pointId, PlayerId playerId, bool updateRanks = true,
+        RankedMapId mapId, PointId pointId, PlayerId playerId, bool updateRanks = true,
         CancellationToken token = default)
         => (await RecalculatePlayersForMapAsync(mapId, pointId, [playerId], updateRanks, token)).Length != 0;
 
     /// <summary>Recalculates one page of players and returns those whose achievement pass changed.</summary>
     internal async Task<PlayerId[]> RecalculatePlayersForMapAsync(
-        RankedMapId mapId, Point.PointId pointId, PlayerId[] playerIds, bool updateRanks, CancellationToken token)
+        RankedMapId mapId, PointId pointId, PlayerId[] playerIds, bool updateRanks, CancellationToken token)
         => (await RecalculatePlayersForMapsAsync(null, [mapId], pointId, playerIds, updateRanks, token))
             .PlayersWithChangedPasses
             .ToArray();
 
     internal async Task<MapScoreChanges> RecalculatePlayersForMapsAsync(
-        ContextId? contextId, RankedMapId[] mapIds, Point.PointId pointId, PlayerId[] playerIds, bool updateRanks,
+        ContextId? contextId, RankedMapId[] mapIds, PointId pointId, PlayerId[] playerIds, bool updateRanks,
         CancellationToken token)
     {
         var batch = new MapScoreBatch(contextId, mapIds, pointId, playerIds, updateRanks);
@@ -152,7 +152,7 @@ public sealed partial class ScoreAddOrUpdatePipeline
     private sealed record MapScoreBatch(
         ContextId? ContextId,
         RankedMapId[] MapIds,
-        Point.PointId PointId,
+        PointId PointId,
         PlayerId[] PlayerIds,
         bool UpdateRanks);
 }

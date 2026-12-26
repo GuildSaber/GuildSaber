@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Common.Helpers;
-using GuildSaber.Common.Result;
 using GuildSaber.CSharpClient;
 using IPA.Utilities;
 using OculusStudios.Platform.Core;
@@ -74,14 +73,13 @@ public sealed class GuildSaberManager(
                 .TryGetValue(out var player, out var playerError) || player is null)
             return new Failed(playerError ?? "GuildSaber returned no player data.");
 
-        var guildResults = (await Task.WhenAll(player.Members
-            .Select(member => new GuildId(member.GuildId)).Distinct()
-            .Select(id => client.Guilds.GetExtendedByIdAsync(id, token)))).Reduce();
-        if (!guildResults.TryGetValue(out var guilds, out var error))
+        if (!(await client.Guilds.GetExtendedByIdsAsync(player.Members.Select(member => member.GuildId), token))
+            .TryGetValue(out var guilds, out var error))
             return new Failed(error);
 
         var available = guilds.OfType<GuildResponses.GuildExtended>()
             .Where(guild => guild.Contexts.Length > 0).ToImmutableArray();
+
         if (available.IsEmpty)
             return player.Members.Length == 0
                 ? new NoGuilds()
@@ -89,8 +87,8 @@ public sealed class GuildSaberManager(
 
         var savedGuild = config.GetSavedGuild();
         var selected = available.FirstOrDefault(guild => guild.Guild.Id == savedGuild) ?? available[0];
-        return await LoadSelectionAsync(client, player, available, selected.Guild.Id, GetPreferredContext(selected),
-            token);
+
+        return await LoadSelectionAsync(client, player, available, selected, GetPreferredContext(selected), token);
     }
 
     public Task SelectGuildAsync(GuildId guildId) => SelectContextAsync(guildId, null);
@@ -125,17 +123,53 @@ public sealed class GuildSaberManager(
         // Remember a valid choice even when its first request fails, so Retry loads the requested context.
         config.RememberContext(guildId, contextId);
         await RunTransitionAsync(token => LoadSelectionAsync(
-            getClient(), previous.PlayerExtended, previous.AvailableGuilds, guildId, contextId, token), previous);
+            getClient(), previous.PlayerExtended, previous.AvailableGuilds, guild, contextId, token), previous);
     }
 
     private static async Task<GuildSaberRuntimeState> LoadSelectionAsync(
         GuildSaberClient client, PlayerExtended player, ImmutableArray<GuildResponses.GuildExtended> guilds,
-        GuildId guildId, ContextId contextId, CancellationToken token)
+        GuildResponses.GuildExtended guild, ContextId contextId, CancellationToken token)
+        => (await FetchSnapshotAsync(client, player, guilds, guild, contextId, token))
+            .TryGetValue(out var snapshot, out var error)
+                ? new Ready(snapshot)
+                : new Failed(error);
+
+    private static async Task<Result<GuildSaberSnapshot>> FetchSnapshotAsync(
+        GuildSaberClient client, PlayerExtended player, ImmutableArray<GuildResponses.GuildExtended> guilds,
+        GuildResponses.GuildExtended guild, ContextId contextId, CancellationToken token)
     {
+        const string missing = "This context is no longer available for this member.";
+        var guildId = guild.Guild.Id;
         var result = await FetchMemberStatsAsync(client, player.Player.Id, contextId, token);
-        return result.TryGetValue(out var stats, out var error)
-            ? new Ready(new GuildSaberSnapshot(player, guilds, guildId, contextId, stats.Progress, stats.Context))
-            : new Failed(error);
+
+        if (!result.TryGetValue(out var stats, out var error)) return Result.Failure<GuildSaberSnapshot>(error);
+
+        if (stats is null)
+        {
+            // A deleted context leaves the guild membership intact. Only the default is guaranteed to survive.
+            if (guild.Contexts.Any(x => x.Id == contextId && x.Type == GuildResponses.EContextType.Default))
+                return Result.Failure<GuildSaberSnapshot>(missing);
+
+            var lookup = await client.Guilds.GetExtendedByIdAsync(guildId, token);
+
+            if (!lookup.TryGetValue(out var updated, out error) || updated is null)
+                return Result.Failure<GuildSaberSnapshot>(error ?? missing);
+
+            // The public guild response can briefly still list the deleted context.
+            var contexts = updated.Contexts.Where(x => x.Id != contextId).ToArray();
+            var fallback = Array.FindIndex(contexts, x => x.Type == GuildResponses.EContextType.Default);
+
+            if (fallback < 0) return Result.Failure<GuildSaberSnapshot>(missing);
+
+            guilds = guilds.Replace(guild, updated with { Contexts = contexts });
+            contextId = contexts[fallback].Id;
+            result = await FetchMemberStatsAsync(client, player.Player.Id, contextId, token);
+
+            if (!result.TryGetValue(out stats, out error) || stats is null)
+                return Result.Failure<GuildSaberSnapshot>(error ?? missing);
+        }
+
+        return new GuildSaberSnapshot(player, guilds, guildId, contextId, stats.Progress, stats.Context);
     }
 
     public async Task<bool> RefreshCurrentMemberStatsAsync()
@@ -149,8 +183,9 @@ public sealed class GuildSaberManager(
         try
         {
             var client = getClient();
-            var (statsResult, playerResult) = await (
-                FetchMemberStatsAsync(client, snapshot.PlayerId, snapshot.CurrentContextId, token),
+            var (selection, playerResult) = await (
+                FetchSnapshotAsync(client, snapshot.PlayerExtended, snapshot.AvailableGuilds,
+                    snapshot.CurrentGuildExtended, snapshot.CurrentContextId, token),
                 FetchPlayerForRefreshAsync(client, snapshot.PlayerId, token)
             ).WhenAll();
 
@@ -170,18 +205,16 @@ public sealed class GuildSaberManager(
                 return State is Ready;
             }
 
-            if (!statsResult.TryGetValue(out var stats, out var statsError))
+            if (!selection.TryGetValue(out var refreshed, out var statsError))
             {
                 logger.Warn(statsError);
                 return false;
             }
 
-            Publish(new Ready(snapshot with
-            {
-                PlayerExtended = player,
-                AchievementProgress = stats.Progress,
-                ContextStats = stats.Context
-            }));
+            if (refreshed.CurrentContextId != snapshot.CurrentContextId)
+                config.RememberContext(refreshed.CurrentGuildExtended.Guild.Id, refreshed.CurrentContextId);
+
+            Publish(new Ready(refreshed with { PlayerExtended = player }));
             return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -212,19 +245,22 @@ public sealed class GuildSaberManager(
         }
     }
 
-    private static async Task<Result<MemberStats>> FetchMemberStatsAsync(
+    private static async Task<Result<MemberStats?>> FetchMemberStatsAsync(
         GuildSaberClient client, PlayerId playerId, ContextId contextId, CancellationToken token)
     {
         var (progressResult, contextStatsResult) = await (
             client.AchievementStats.GetByPlayerIdAsync(playerId, contextId, token),
             client.ContextStats.GetByPlayerIdAsync(playerId, contextId, token)
         ).WhenAll();
-        if (!progressResult.TryGetValue(out var progress, out var progressError) || progress is null)
-            return Result.Failure<MemberStats>(progressError ??
-                                               "No achievement progress was returned for this member.");
-        if (!contextStatsResult.TryGetValue(out var context, out var contextError) || context is null)
-            return Result.Failure<MemberStats>(contextError ?? "No context stats were returned for this member.");
-        return new MemberStats(progress, context.Value);
+
+        if (!progressResult.TryGetValue(out var progress, out var progressError))
+            return Result.Failure<MemberStats?>(progressError);
+        if (!contextStatsResult.TryGetValue(out var context, out var contextError))
+            return Result.Failure<MemberStats?>(contextError);
+
+        return progress is null || context is null
+            ? Result.Success<MemberStats?>(null)
+            : new MemberStats(progress, context.Value);
     }
 
     private async Task RunTransitionAsync(Func<CancellationToken, Task<GuildSaberRuntimeState>> load,

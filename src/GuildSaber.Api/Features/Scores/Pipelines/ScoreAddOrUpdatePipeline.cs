@@ -79,7 +79,7 @@ public sealed partial class ScoreAddOrUpdatePipeline(
         GuildId? guildId, ERankingMode mode, CancellationToken token)
     {
         // A connection failure can hide a successful commit. A retry may see no further changes.
-        var refreshes = new HashSet<(RankedMapId MapId, Point.PointId PointId)>();
+        var refreshes = new HashSet<(RankedMapId MapId, PointId PointId)>();
         var result = await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
             (pipeline: this, playerId, difficultyIds, previous, guildId, mode, refreshes),
             static (state, token) => state.pipeline.RecalculateRankedScoresAsync(
@@ -114,7 +114,7 @@ public sealed partial class ScoreAddOrUpdatePipeline(
 
     private async Task<PipelineResult> RecalculateRankedScoresAsync(
         PlayerId playerId, SongDifficultyId[] difficultyIds, IReadOnlyDictionary<ScoreId, StoredScore>? previous,
-        GuildId? guildId, ERankingMode mode, HashSet<(RankedMapId, Point.PointId)> refreshes,
+        GuildId? guildId, ERankingMode mode, HashSet<(RankedMapId, PointId)> refreshes,
         CancellationToken token)
     {
         var settingsVersion = pointCurves.SettingsVersion;
@@ -144,20 +144,27 @@ public sealed partial class ScoreAddOrUpdatePipeline(
             await RankedScoreUpdateRankPipeline.LockPlayerAndMapsAsync(playerId, rankedMapIds, dbContext, deferRanks,
                 token);
 
-            // A revision or removal can invalidate the initial targets while the scorer waits for locks.
-            var rankedMaps = await targets
+            // Another worker can finish a point backfill while we wait for the map locks. Check the
+            // attachments and row versions in the same statement that rechecks the map requirements.
+            var versions = contextsWithPoints
+                .SelectMany(context => context.Points)
+                .Select(point => point.Version)
+                .Distinct()
+                .ToArray();
+            var locked = await targets
                 .Where(x => ((IEnumerable<RankedMapId>)rankedMapIds).Contains(x.Id))
-                .Select(_mapForRanking)
+                .Select(map => new
+                {
+                    Map = _mapForRanking.Invoke(map),
+                    PointCount = map.Context.Points.Count,
+                    Changed = map.Context.Points.Any(point => !((IEnumerable<uint>)versions).Contains(point.Version))
+                })
                 .ToArrayAsync(token);
-
-            // A settings update may have invalidated the snapshot while we waited for the locks.
             var currentSettingsVersion = pointCurves.SettingsVersion;
 
-            if (settingsVersion != currentSettingsVersion)
-                contextsWithPoints = await GetContextWithPointsForPlayerAsync(
-                    playerId, currentSettingsVersion, cache, scopeFactory, token);
-
-            if (rankedMaps.Any(map => contextsWithPoints.All(context => context.Id != map.ContextId)))
+            if (settingsVersion != currentSettingsVersion || locked.Any(item =>
+                    item.Changed || !contextsWithPoints.Any(context =>
+                        context.Id == item.Map.ContextId && context.Points.Count == item.PointCount)))
             {
                 contextsWithPoints = await _getContextWithPointsForPlayerQuery(dbContext, playerId)
                     .ToArrayAsync(token);
@@ -168,6 +175,7 @@ public sealed partial class ScoreAddOrUpdatePipeline(
             if (guildId.HasValue)
                 contextsWithPoints = contextsWithPoints.Where(x => x.GuildId == guildId).ToArray();
 
+            var rankedMaps = locked.Select(item => item.Map).ToArray();
             var rankingContext = await PrepareScoreRankingContextAsync(
                 playerId, rankedMaps, contextsWithPoints, dbContext, previous, token);
 
@@ -278,7 +286,7 @@ public sealed partial class ScoreAddOrUpdatePipeline(
             : await dbContext.RankedMapPointCurves
                 .Where(x =>
                     ((IEnumerable<RankedMapId>)rankedMapsIds).Contains(x.RankedMapId)
-                    && ((IEnumerable<Point.PointId>)pointIds).Contains(x.PointId))
+                    && ((IEnumerable<PointId>)pointIds).Contains(x.PointId))
                 .Select(x => new { x.RankedMapId, x.PointId, x.Curve, x.BenchmarkAccuracies })
                 .ToDictionaryAsync(x => (x.RankedMapId, x.PointId),
                     x => new CurveForRanking(x.Curve, x.BenchmarkAccuracies), token);
@@ -314,7 +322,7 @@ public sealed partial class ScoreAddOrUpdatePipeline(
 
     private static bool ShouldRefreshCurve(
         ScoreRankingContext context,
-        (RankedMapId MapId, Point.PointId PointId) key,
+        (RankedMapId MapId, PointId PointId) key,
         IEnumerable<RankedScore> candidates,
         bool refreshCurveBenchmarks)
     {
@@ -350,7 +358,7 @@ public sealed partial class ScoreAddOrUpdatePipeline(
     }
 
     private static double? BestAccuracy(
-        ScoreRankingContext context, IEnumerable<RankedScore> entries, MapForRanking map, Point.PointId pointId,
+        ScoreRankingContext context, IEnumerable<RankedScore> entries, MapForRanking map, PointId pointId,
         bool beforeUpdate, double[]? formerBenchmarks = null)
     {
         double? best = null;
@@ -681,7 +689,7 @@ public sealed partial class ScoreAddOrUpdatePipeline(
         DifficultyForRanking[] Difficulties);
 
     private sealed record PointForRanking(
-        Point.PointId Id,
+        PointId Id,
         CurveSettings CurveSettings,
         ModifierValues ModifierValues);
 
@@ -692,7 +700,7 @@ public sealed partial class ScoreAddOrUpdatePipeline(
         RankedScore[] ExistingRankedScores,
         Dictionary<ContextId, PointForRanking[]> Points,
         Dictionary<ScoreId, ScoreForRanking> Scores,
-        Dictionary<(RankedMapId, Point.PointId), CurveForRanking> Curves,
+        Dictionary<(RankedMapId, PointId), CurveForRanking> Curves,
         IReadOnlyDictionary<ScoreId, StoredScore>? PreviousScores = null
     );
 

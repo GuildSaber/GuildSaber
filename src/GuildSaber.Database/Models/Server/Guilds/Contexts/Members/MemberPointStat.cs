@@ -12,7 +12,7 @@ public class MemberPointStat
     public GuildId GuildId { get; init; }
     public ContextId ContextId { get; init; }
     public PlayerId PlayerId { get; init; }
-    public Point.PointId PointId { get; init; }
+    public PointId PointId { get; init; }
     public CategoryId? CategoryId { get; init; }
 
     public float Points { get; set; }

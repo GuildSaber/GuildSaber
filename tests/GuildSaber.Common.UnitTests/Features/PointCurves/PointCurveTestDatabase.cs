@@ -176,7 +176,7 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
             },
             new Point
             {
-                Id = new Point.PointId(3),
+                Id = new PointId(3),
                 GuildId = new GuildId(2),
                 Info = PointInfo.TryCreate("CAP", "Experimental local-context percentage accuracy bonus").Value,
                 CurveSettings = new CurveSettings

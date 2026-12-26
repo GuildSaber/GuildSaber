@@ -6,6 +6,7 @@ using System.Text.Json;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Api.Features.Guilds.Members.Http;
+using GuildSaber.Api.Features.Guilds.Points.Http;
 using GuildSaber.Api.Shared;
 using GuildSaber.CSharpClient.Models;
 using static GuildSaber.Api.Features.Guilds.Http.GuildResponses;
@@ -21,6 +22,8 @@ public sealed class GuildClient(
     AuthenticationHeaderValue? authenticationHeader,
     JsonSerializerOptions jsonOptions)
 {
+    public sealed record ContextDeletionError(int Status, string Detail, ContextDeletionConflict? Conflict = null);
+
     private static Uri GetGuildsUrl(string? search, PaginatedRequestOptions<GuildRequests.EGuildSorter> options)
     {
         var url =
@@ -70,6 +73,11 @@ public sealed class GuildClient(
                     .ReadFromJsonAsync<GuildExtended>(jsonOptions, cancellationToken: token), token)
                 .ConfigureAwait(false)
         };
+
+    /// <summary>Gets each distinct guild in first-seen order, with a null entry for a missing guild.</summary>
+    public Task<Result<IEnumerable<GuildExtended?>>> GetExtendedByIdsAsync(
+        IEnumerable<GuildId> guildIds, CancellationToken token = default)
+        => RequestBatch.GetAsync(guildIds.Distinct(), GetExtendedByIdAsync, token);
 
     /// <summary>
     /// Gets a guild by its Discord guild ID.
@@ -218,6 +226,29 @@ public sealed class GuildClient(
         };
     }
 
+    /// <summary>Gets a point and its attached contexts, or null if it does not belong to this guild.</summary>
+    public async Task<Result<PointResponses.Point?>> GetPointAsync(
+        GuildId guildId, PointId pointId, CancellationToken token = default)
+    {
+        using var response = await httpClient.GetAsync($"guilds/{guildId}/points/{pointId}", token)
+            .ConfigureAwait(false);
+
+        return response.StatusCode == HttpStatusCode.NotFound
+            ? Success<PointResponses.Point?>(null)
+            : await ReadGuildAsync<PointResponses.Point?>(response, token).ConfigureAwait(false);
+    }
+
+    /// <summary>Creates a guild point and queues scoring for the selected contexts.</summary>
+    public Task<Result<PointResponses.Point>> CreatePointAsync(
+        GuildId guildId, PointRequests.CreatePoint request, CancellationToken token = default)
+        => SendGuildAsync<PointResponses.Point>(HttpMethod.Post, $"guilds/{guildId}/points",
+            JsonContent.Create(request, options: jsonOptions), token);
+
+    /// <summary>Attaches a guild point to a context. An existing attachment succeeds without another refresh.</summary>
+    public Task<Result> AttachPointAsync(
+        GuildId guildId, PointId pointId, ContextId contextId, CancellationToken token = default)
+        => SendGuildChangeAsync(HttpMethod.Put, $"guilds/{guildId}/points/{pointId}/contexts/{contextId}", null, token);
+
     /// <summary>Gets a context in a guild, or null if the context was not found there.</summary>
     public async Task<Result<GuildContext?>> GetContextAsync(
         GuildId guildId, ContextId contextId, CancellationToken token = default)
@@ -230,23 +261,50 @@ public sealed class GuildClient(
     }
 
     /// <summary>Gets the guild's current context count and maximum, including boosts.</summary>
-    public async Task<Result<ContextLimit>> GetContextLimitAsync(GuildId guildId, CancellationToken token = default)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"guilds/{guildId}/context-limit");
-        request.Headers.Authorization = authenticationHeader;
-        using var response = await httpClient.SendAsync(request, token).ConfigureAwait(false);
-        return await ReadGuildAsync<ContextLimit>(response, token).ConfigureAwait(false);
-    }
+    public Task<Result<ContextLimit>> GetContextLimitAsync(GuildId guildId, CancellationToken token = default)
+        => SendGuildAsync<ContextLimit>(HttpMethod.Get, $"guilds/{guildId}/context-limit", null, token);
 
     /// <summary>Creates a context with the default context's members and points, ready for independent rankings.</summary>
-    public async Task<Result<GuildContext>> CreateContextAsync(
+    public Task<Result<GuildContext>> CreateContextAsync(
         GuildId guildId, GuildRequests.CreateContext request, CancellationToken token = default)
+        => SendGuildAsync<GuildContext>(HttpMethod.Post, $"guilds/{guildId}/contexts",
+            JsonContent.Create(request, options: jsonOptions), token);
+
+    /// <summary>Replaces the context's name and description without changing its rankings or sync settings.</summary>
+    public Task<Result> UpdateContextAsync(
+        GuildId guildId, ContextId contextId, GuildRequests.UpdateContext request, CancellationToken token = default)
+        => SendGuildChangeAsync(HttpMethod.Put, $"guilds/{guildId}/contexts/{contextId}",
+            JsonContent.Create(request, options: jsonOptions), token);
+
+    /// <summary>Gets the current name, blockers and data affected by deleting a context.</summary>
+    public Task<Result<ContextDeletionPreview>> GetContextDeletionPreviewAsync(
+        GuildId guildId, ContextId contextId, CancellationToken token = default)
+        => SendGuildAsync<ContextDeletionPreview>(HttpMethod.Get,
+            $"guilds/{guildId}/contexts/{contextId}/deletion-preview", null, token);
+
+    /// <summary>Permanently deletes a non-default context after the leader confirms its exact name.</summary>
+    public async Task<UnitResult<ContextDeletionError>> DeleteContextAsync(
+        GuildId guildId, ContextId contextId, string confirmName, CancellationToken token = default)
     {
-        using var message = new HttpRequestMessage(HttpMethod.Post, $"guilds/{guildId}/contexts");
-        message.Headers.Authorization = authenticationHeader;
-        message.Content = JsonContent.Create(request, options: jsonOptions);
-        using var response = await httpClient.SendAsync(message, token).ConfigureAwait(false);
-        return await ReadGuildAsync<GuildContext>(response, token).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(HttpMethod.Delete,
+            $"guilds/{guildId}/contexts/{contextId}?confirmName={Uri.EscapeDataString(confirmName)}");
+
+        request.Headers.Authorization = authenticationHeader;
+        using var response = await httpClient.SendAsync(request, token).ConfigureAwait(false);
+
+        if (response.IsSuccessStatusCode) return UnitResult.Success<ContextDeletionError>();
+
+        if (response.StatusCode == HttpStatusCode.Conflict)
+        {
+            var conflict = await TryAsync(() => response.Content.ReadFromJsonAsync<ContextDeletionConflict>(
+                jsonOptions, token), token).ConfigureAwait(false);
+
+            if (conflict.GetValueOrDefault() is { } problem)
+                return Failure(new ContextDeletionError(problem.Status, problem.Detail, problem));
+        }
+
+        return Failure(new ContextDeletionError((int)response.StatusCode,
+            await ReadGuildErrorAsync(response, token).ConfigureAwait(false)));
     }
 
     /// <summary>Gets the guild's source and target contexts, or null when sync is disabled.</summary>
@@ -363,6 +421,19 @@ public sealed class GuildClient(
             return Failure<T>(error);
 
         return value is null ? Failure<T>("The API returned no guild data.") : Success(value);
+    }
+
+    private async Task<Result<T>> SendGuildAsync<T>(
+        HttpMethod method, string path, HttpContent? content, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(method, path)
+        {
+            Headers = { Authorization = authenticationHeader },
+            Content = content
+        };
+        using var response = await httpClient.SendAsync(request, token).ConfigureAwait(false);
+
+        return await ReadGuildAsync<T>(response, token).ConfigureAwait(false);
     }
 
     private async Task<Result> SendGuildChangeAsync(

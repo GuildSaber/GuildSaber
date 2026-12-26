@@ -9,6 +9,26 @@ public static class GuildResponses
 
     public sealed record ContextSync(ContextId SourceContextId, ContextId TargetContextId);
 
+    public sealed record ContextDeletionPreview(
+        ContextId ContextId,
+        GuildId GuildId,
+        string Name,
+        bool IsDefault,
+        bool SyncActive,
+        int MemberCount,
+        int CategoryCount,
+        int RankedMapCount,
+        int RequestThreadCount,
+        int AchievementCount,
+        int AchievementLineCount
+    );
+
+    /// <param name="Status">HTTP 409.</param>
+    /// <param name="Code">One of default_context, context_name_mismatch or context_sync_active.</param>
+    /// <param name="Detail">How to resolve the conflict.</param>
+    /// <param name="Sync">The linked contexts when sync blocks deletion, otherwise absent.</param>
+    public sealed record ContextDeletionConflict(int Status, string Code, string Detail, ContextSync? Sync = null);
+
     public sealed record RankingsDeletionConflict(int Status, string Detail, AchievementId[] AchievementIds);
 
     public record GuildInfo(
@@ -95,9 +115,15 @@ public static class GuildResponses
         CategoryResponses.Category[] Categories
     );
 
+    /// <param name="Id">Point identifier.</param>
+    /// <param name="GuildContextId">
+    /// The sole attached context, or zero for shared or unattached points. Use each
+    /// context's pointIds to resolve all attachments.
+    /// </param>
+    /// <param name="Name">Point display name.</param>
     public readonly record struct PointLite(
-        int Id,
-        int GuildContextId,
+        PointId Id,
+        ContextId GuildContextId,
         string Name
     );
 
@@ -105,8 +131,8 @@ public static class GuildResponses
         ContextId Id,
         EContextType Type,
         GuildContextInfo Info,
-        //TODO: int[] CategoryIds (But it seems like it will be a tough one to implement).
-        int[] PointIds
+        PointId[] PointIds,
+        CategoryId[] CategoryIds
     );
 
     public readonly record struct GuildContextInfo(

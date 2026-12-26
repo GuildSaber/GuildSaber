@@ -26,9 +26,12 @@ public sealed class PointCurveService(
     TimeProvider clock,
     IHeavyBackgroundTaskQueue queue,
     IServiceScopeFactory scopes,
-    HybridCache cache)
+    HybridCache cache,
+    IHostApplicationLifetime? lifetime = null)
 {
     private const int RankedMapBatchSize = 128;
+    private const int MaxPreviewAccuracies = 256;
+    private static readonly double[] _defaultPreviewAccuracies = [0, 0.5, 0.9, 1];
     public const double SamplingTolerance = 0.001;
     private static readonly ConditionalWeakTable<HybridCache, StrongBox<long>> _settingsVersions = new();
 
@@ -108,19 +111,22 @@ public sealed class PointCurveService(
     private readonly StrongBox<long> _settingsVersion =
         _settingsVersions.GetValue(cache, static _ => new StrongBox<long>());
 
+    // A client disconnect after commit must not cancel the cache invalidation or queued recalculation.
+    private readonly CancellationToken _stoppingToken = lifetime?.ApplicationStopping ?? CancellationToken.None;
+
     internal long SettingsVersion => Volatile.Read(ref _settingsVersion.Value);
 
     public async Task<Result<PointCurveResponses.Settings, PointCurveError>> GetSettingsAsync(
-        GuildId guildId, Point.PointId pointId, CancellationToken token)
+        GuildId guildId, PointId pointId, CancellationToken token)
         => await db.Points
             .Where(x => x.Id == pointId && x.GuildId == guildId)
-            .Select(x => x.CurveSettings)
+            .Select(x => x.CurveSettings.Map())
             .SingleOrDefaultAsync(token) is { } settings
-            ? PointCurveMappers.Settings(settings)
+            ? settings
             : Failure<PointCurveResponses.Settings, PointCurveError>(new PointCurveError.NotFound());
 
     public async Task<Result<PointCurveResponses.Settings, PointCurveError>> UpdateSettingsAsync(
-        GuildId guildId, Point.PointId pointId, PointCurveRequests.UpdateSettings request, CancellationToken token)
+        GuildId guildId, PointId pointId, PointCurveRequests.UpdateSettings request, CancellationToken token)
     {
         if (!ValidateSettings(request).TryGetValue(out var settings, out var error))
             return Failure<PointCurveResponses.Settings, PointCurveError>(
@@ -133,11 +139,17 @@ public sealed class PointCurveService(
                     state.guildId, state.pointId, state.settings, cancellationToken),
                 token);
 
-        if (!updated.TryGetValue(out var regenerate, out var updateError))
+        if (updated.TryGetError(out var updateError))
             return Failure<PointCurveResponses.Settings, PointCurveError>(updateError);
 
-        // Shared settings are cached with player contexts; individual map curves are loaded separately.
-        await cache.RemoveByTagAsync(ScoreAddOrUpdatePipeline.PlayerContextsCacheTag, token);
+        await QueuePointRecalculationAsync(pointId);
+
+        return settings.Map();
+    }
+
+    internal async Task QueuePointRecalculationAsync(PointId pointId, ContextId? contextId = null)
+    {
+        await cache.RemoveByTagAsync(ScoreAddOrUpdatePipeline.PlayerContextsCacheTag, _stoppingToken);
         Interlocked.Increment(ref _settingsVersion.Value);
 
         await QueueAsync(async cancellationToken =>
@@ -154,6 +166,7 @@ public sealed class PointCurveService(
                 var maps = await database.RankedMaps
                     .Where(x =>
                         x.Id > afterMapId
+                        && (contextId == null || x.ContextId == contextId)
                         && x.Context.Points.Any(p => p.Id == pointId)
                         && (x.RankedScores.Any(s => s.PointId == pointId)
                             || database.RankedMapPointCurves.Any(c =>
@@ -170,21 +183,20 @@ public sealed class PointCurveService(
                 if (maps.Length == 0)
                     break;
 
+                // Re-saving a point resumes interrupted backfills. The worker checks the latest policy per map.
                 foreach (var mapId in maps)
                     await pipeline.ExecuteAsync(
-                        mapId, pointId, regenerate, refreshMemberStats: false, token: cancellationToken);
+                        mapId, pointId, regenerate: true, refreshMemberStats: false, token: cancellationToken);
 
                 cursor = maps[^1].Value;
             }
 
-            await memberStatsPipeline.RecalculateForPointAsync(pointId, cancellationToken);
-        }, token);
-
-        return PointCurveMappers.Settings(settings);
+            await memberStatsPipeline.RecalculateForPointAsync(pointId, contextId, cancellationToken);
+        }, _stoppingToken);
     }
 
-    private async Task<Result<bool, PointCurveError>> SaveSettingsAsync(
-        GuildId guildId, Point.PointId pointId, CurveSettings settings, CancellationToken token)
+    private async Task<UnitResult<PointCurveError>> SaveSettingsAsync(
+        GuildId guildId, PointId pointId, CurveSettings settings, CancellationToken token)
     {
         db.ChangeTracker.Clear();
 
@@ -194,13 +206,11 @@ public sealed class PointCurveService(
             .SingleOrDefaultAsync(x => x.Id == pointId && x.GuildId == guildId, token);
 
         if (point is null)
-            return Failure<bool, PointCurveError>(new PointCurveError.NotFound());
+            return Failure<PointCurveError>(new PointCurveError.NotFound());
 
         var clearOverrides = point.CurveSettings.MapCurvePolicy != settings.MapCurvePolicy
                              || !point.CurveSettings.RunnerUpRewardFractions.AsSpan()
                                  .SequenceEqual(settings.RunnerUpRewardFractions);
-        var regenerate = clearOverrides
-                         || (point.CurveSettings.AccuracyBonusRatio == 0 && settings.AccuracyBonusRatio > 0);
 
         point.CurveSettings = settings;
         await db.SaveChangesAsync(token);
@@ -213,17 +223,17 @@ public sealed class PointCurveService(
 
         await transaction.CommitAsync(token);
 
-        return regenerate;
+        return UnitResult.Success<PointCurveError>();
     }
 
     public async Task<Result<PointCurveResponses.Curve, PointCurveError>> GetAsync(
-        ContextId contextId, RankedMapId mapId, Point.PointId pointId, CancellationToken token)
+        ContextId contextId, RankedMapId mapId, PointId pointId, CancellationToken token)
         => await LoadAsync(contextId, mapId, pointId, token) is { } scope
             ? PointCurveMappers.Response(scope.Settings, scope.Override)
             : Failure<PointCurveResponses.Curve, PointCurveError>(new PointCurveError.NotFound());
 
     public async Task<Result<PointCurveResponses.Curve, PointCurveError>> PutAsync(
-        ContextId contextId, RankedMapId mapId, Point.PointId pointId,
+        ContextId contextId, RankedMapId mapId, PointId pointId,
         PointCurveRequests.PutCurve request, CancellationToken token)
     {
         if (request.Points is not { Length: >= 2 and <= AccuracyCurveMath.MaximumPoints })
@@ -245,7 +255,7 @@ public sealed class PointCurveService(
                 new PointCurveError.ReadOnly("This point's map curves are not editable."));
 
         if (await SaveAsync(scope, curve, [], token))
-            await QueueRecalculationAsync(mapId, pointId, false, token: token);
+            await QueueRecalculationAsync(mapId, pointId, false, token: _stoppingToken);
 
         var updated = await LoadAsync(contextId, mapId, pointId, token) ?? scope;
 
@@ -253,7 +263,7 @@ public sealed class PointCurveService(
     }
 
     public async Task<Result<PointCurveResponses.Curve, PointCurveError>> DeleteAsync(
-        ContextId contextId, RankedMapId mapId, Point.PointId pointId, CancellationToken token)
+        ContextId contextId, RankedMapId mapId, PointId pointId, CancellationToken token)
     {
         var scope = await LoadAsync(contextId, mapId, pointId, token);
 
@@ -264,14 +274,14 @@ public sealed class PointCurveService(
             return Failure<PointCurveResponses.Curve, PointCurveError>(
                 new PointCurveError.ReadOnly("This point's map curves are not editable."));
 
-        if (await SaveAsync(scope, null, [], token))
-            await QueueRecalculationAsync(mapId, pointId, false, token: token);
+        if (await SaveAsync(scope, curve: null, [], token))
+            await QueueRecalculationAsync(mapId, pointId, false, token: _stoppingToken);
 
         return PointCurveMappers.Response(scope.Settings, null);
     }
 
     public async Task<Result<PointCurveResponses.Preview, PointCurveError>> PreviewAsync(
-        ContextId contextId, RankedMapId mapId, Point.PointId pointId,
+        ContextId contextId, RankedMapId mapId, PointId pointId,
         PointCurveRequests.Preview request, CancellationToken token)
     {
         var scope = await LoadAsync(contextId, mapId, pointId, token);
@@ -279,9 +289,10 @@ public sealed class PointCurveService(
         if (scope is null)
             return Failure<PointCurveResponses.Preview, PointCurveError>(new PointCurveError.NotFound());
 
-        if (request.Accuracies is { Length: > 256 })
+        if (request.Accuracies is { Length: > MaxPreviewAccuracies })
             return Failure<PointCurveResponses.Preview, PointCurveError>(
-                new PointCurveError.Validation("accuracies", "At most 256 accuracies are allowed."));
+                new PointCurveError.Validation("accuracies",
+                    $"At most {MaxPreviewAccuracies} accuracies are allowed."));
 
         if (request.Points is { Length: < 2 or > AccuracyCurveMath.MaximumPoints })
             return Failure<PointCurveResponses.Preview, PointCurveError>(
@@ -299,7 +310,7 @@ public sealed class PointCurveService(
         var ratio = scope.Settings.AccuracyBonusRatio;
         var values = new List<PointCurveResponses.PreviewValue>();
 
-        foreach (var fraction in request.Accuracies ?? [0, 0.5, 0.9, 1])
+        foreach (var fraction in request.Accuracies ?? _defaultPreviewAccuracies)
         {
             if (!Accuracy.TryCreate(fraction * 100d).TryGetValue(out var accuracy, out var accuracyError))
                 return Failure<PointCurveResponses.Preview, PointCurveError>(
@@ -325,10 +336,10 @@ public sealed class PointCurveService(
             [.. values]);
     }
 
-    public ValueTask QueueRefreshAsync(RankedMapId mapId, Point.PointId pointId, CancellationToken token)
+    public ValueTask QueueRefreshAsync(RankedMapId mapId, PointId pointId, CancellationToken token)
         => QueueRefreshAsync([mapId], pointId, token);
 
-    internal ValueTask QueueRefreshAsync(RankedMapId[] mapIds, Point.PointId pointId, CancellationToken token)
+    internal ValueTask QueueRefreshAsync(RankedMapId[] mapIds, PointId pointId, CancellationToken token)
     {
         return QueueAsync(async cancellationToken =>
         {
@@ -378,7 +389,7 @@ public sealed class PointCurveService(
     }
 
     public ValueTask QueueRecalculationAsync(
-        RankedMapId mapId, Point.PointId pointId, bool regenerate, PlayerId? affectedPlayer = null,
+        RankedMapId mapId, PointId pointId, bool regenerate, PlayerId? affectedPlayer = null,
         CancellationToken token = default)
         => QueueAsync(async cancellationToken =>
         {
@@ -394,11 +405,11 @@ public sealed class PointCurveService(
             ? work(token)
             : queue.QueueBackgroundWorkItemAsync(work, token);
 
-    internal async Task<bool> RefreshAsync(RankedMapId mapId, Point.PointId pointId, CancellationToken token)
+    internal async Task<bool> RefreshAsync(RankedMapId mapId, PointId pointId, CancellationToken token)
         => (await RefreshBatchAsync([mapId], pointId, token)).Count != 0;
 
     internal async Task<HashSet<(ContextId ContextId, RankedMapId MapId)>> RefreshBatchAsync(
-        RankedMapId[] mapIds, Point.PointId pointId, CancellationToken token)
+        RankedMapId[] mapIds, PointId pointId, CancellationToken token)
     {
         // Keep changes across retries in case a connection was lost during commit.
         var changed = new HashSet<(ContextId, RankedMapId)>();
@@ -480,10 +491,10 @@ public sealed class PointCurveService(
     }
 
     private Task<Scope?> LoadAsync(
-        ContextId? contextId, RankedMapId mapId, Point.PointId pointId, CancellationToken token)
+        ContextId? contextId, RankedMapId mapId, PointId pointId, CancellationToken token)
         => Scopes(contextId, [mapId], pointId).SingleOrDefaultAsync(token);
 
-    private IQueryable<Scope> Scopes(ContextId? contextId, RankedMapId[] mapIds, Point.PointId pointId)
+    private IQueryable<Scope> Scopes(ContextId? contextId, RankedMapId[] mapIds, PointId pointId)
         => from map in db.RankedMaps
             where ((IEnumerable<RankedMapId>)mapIds).Contains(map.Id)
                   && (contextId == null || map.ContextId == contextId)
@@ -497,10 +508,9 @@ public sealed class PointCurveService(
                 .DefaultIfEmpty()
             select new Scope(point.Id, point.CurveSettings, map.ContextId, map.Id, map.Rating.DiffStar, curve);
 
-    private static Result<CurveSettings> ValidateSettings(PointCurveRequests.UpdateSettings request)
+    internal static Result<CurveSettings> ValidateSettings(PointCurveRequests.UpdateSettings request)
     {
-        if (request.Policy is not (PointCurveRequests.Policy.Shared or PointCurveRequests.Policy.EditableMapCurve
-                or PointCurveRequests.Policy.ScoreDerivedMapCurve)
+        if (request.Policy is null
             || request.DifficultyCurve is not { Length: >= 2 and <= AccuracyCurveMath.MaximumPoints })
             return Failure<CurveSettings>("A policy and 2..256 difficulty samples are required.");
 
@@ -510,15 +520,20 @@ public sealed class PointCurveService(
 
         if (difficulty[0].X < difficulty[^1].X) Array.Reverse(difficulty);
 
+        // All guild points use exponential weighting. A reward R can contribute up to R / (1 - multiplier)
+        // across a member's passes. Leave one float step for rounding when storing the total as real.
+        var maximumPerPass = float.BitDecrement(float.MaxValue) * (1 - WeightingSettings.Default.Multiplier);
+
         if (difficulty
             .Where((sample, index) =>
                 !double.IsFinite(sample.X)
                 || sample.X < 0
-                || (index > 0 && difficulty[index - 1].X <= sample.X)
-                || AccuracyCurveMath.MaximumReward(sample.Y, request.AccuracyBonusRatio).IsFailure)
+                || index > 0 && difficulty[index - 1].X <= sample.X
+                || !AccuracyCurveMath.MaximumReward(sample.Y, request.AccuracyBonusRatio).TryGetValue(out var reward)
+                || reward > maximumPerPass)
             .Any())
             return Failure<CurveSettings>(
-                "Difficulty samples must be ordered, finite and yield representable nonnegative rewards.");
+                "Difficulty samples must be ordered, finite and yield representable nonnegative rewards and totals.");
 
         if (request.DefaultAccuracyCurve is not { Length: <= AccuracyCurveMath.MaximumPoints })
             return Failure<CurveSettings>("An accuracy curve requires 2..256 samples.");
@@ -528,7 +543,7 @@ public sealed class PointCurveService(
             ? Success(new CustomCurve([]))
             : AccuracyCurveMath.Validate(
                 Array.ConvertAll(request.DefaultAccuracyCurve, x => new CurvePoint(x.X, x.Y)),
-                native is not null);
+                requireMonotone: native is not null);
 
         if (accuracy.IsFailure)
             return Failure<CurveSettings>(accuracy.Error);
@@ -549,14 +564,14 @@ public sealed class PointCurveService(
             {
                 PointCurveRequests.Policy.Shared => PointCurvePolicy.Shared,
                 PointCurveRequests.Policy.EditableMapCurve => PointCurvePolicy.EditableMapCurve,
-                _ => PointCurvePolicy.ScoreDerivedMapCurve
+                PointCurveRequests.Policy.ScoreDerivedMapCurve => PointCurvePolicy.ScoreDerivedMapCurve
             },
             RunnerUpRewardFractions = (double[])fractions.Clone()
         };
     }
 
     private sealed record Scope(
-        Point.PointId PointId,
+        PointId PointId,
         CurveSettings Settings,
         ContextId ContextId,
         RankedMapId MapId,

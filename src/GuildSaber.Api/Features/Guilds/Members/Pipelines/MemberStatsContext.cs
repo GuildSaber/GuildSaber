@@ -9,7 +9,7 @@ internal sealed record MemberStatsContext(GuildId GuildId, ContextId Id, IReadOn
 {
     internal static readonly Func<Context, MemberStatsContext> From = Project().Compile();
 
-    internal static Expression<Func<Context, MemberStatsContext>> Project(Point.PointId? pointId = null)
+    internal static Expression<Func<Context, MemberStatsContext>> Project(PointId? pointId = null)
         => context => new MemberStatsContext(
             context.GuildId,
             context.Id,
@@ -19,4 +19,4 @@ internal sealed record MemberStatsContext(GuildId GuildId, ContextId Id, IReadOn
                 .ToArray());
 }
 
-internal readonly record struct PointWeight(Point.PointId Id, WeightingSettings WeightingSettings);
+internal readonly record struct PointWeight(PointId Id, WeightingSettings WeightingSettings);

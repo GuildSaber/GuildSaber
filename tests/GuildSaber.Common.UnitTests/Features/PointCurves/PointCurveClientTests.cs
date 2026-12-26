@@ -10,6 +10,8 @@ namespace GuildSaber.Common.UnitTests.Features.PointCurves;
 
 public class PointCurveClientTests
 {
+    private static readonly PointId _pointId = new(3);
+
     private sealed class Handler(
         Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> response) : HttpMessageHandler
     {
@@ -29,8 +31,8 @@ public class PointCurveClientTests
         http.BaseAddress = new Uri("https://guildsaber.test/");
         using var client = new Client::GuildSaber.CSharpClient.GuildSaberClient(http, http.BaseAddress, null);
 
-        var read = await client.PointCurves.GetCurveAsync(new ContextId(2), new RankedMapId(1), 3);
-        var write = await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), 3,
+        var read = await client.PointCurves.GetCurveAsync(new ContextId(2), new RankedMapId(1), _pointId);
+        var write = await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), _pointId,
             new ClientRequests.PutCurve([new Sample(0, 0), new Sample(1, 1)]));
 
         read.Error.Should().Contain("500").And.Contain("map 1, point 3, context 2");
@@ -47,8 +49,8 @@ public class PointCurveClientTests
         http.BaseAddress = new Uri("https://guildsaber.test/");
         using var client = new Client::GuildSaber.CSharpClient.GuildSaberClient(http, http.BaseAddress, null);
 
-        (await client.PointCurves.GetSettingsAsync(new GuildId(2), 3)).Error.Should().NotBeNullOrWhiteSpace();
-        (await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), 3,
+        (await client.PointCurves.GetSettingsAsync(new GuildId(2), _pointId)).Error.Should().NotBeNullOrWhiteSpace();
+        (await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), _pointId,
                 new ClientRequests.PutCurve([new Sample(0, 0), new Sample(1, 1)])))
             .Error.Should().NotBeNullOrWhiteSpace();
     }
@@ -67,7 +69,7 @@ public class PointCurveClientTests
         http.BaseAddress = new Uri("https://guildsaber.test/");
         using var client = new Client::GuildSaber.CSharpClient.GuildSaberClient(http, http.BaseAddress, null);
 
-        var transportRequest = client.PointCurves.GetSettingsAsync(new GuildId(2), 3);
+        var transportRequest = client.PointCurves.GetSettingsAsync(new GuildId(2), _pointId);
         Func<Task> transport = () => transportRequest;
 
         await transport.Should().ThrowAsync<HttpRequestException>().WithMessage("Connection unavailable.");
@@ -75,7 +77,7 @@ public class PointCurveClientTests
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 
-        var request = client.PointCurves.GetSettingsAsync(new GuildId(2), 3, cancellation.Token);
+        var request = client.PointCurves.GetSettingsAsync(new GuildId(2), _pointId, cancellation.Token);
         Func<Task> cancelled = () => request;
 
         await cancelled.Should().ThrowAsync<OperationCanceledException>();

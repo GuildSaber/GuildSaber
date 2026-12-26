@@ -39,6 +39,7 @@ public static class OpenApiGlobalProblemDetails
 
             document.Components.Schemas["ProblemDetails"] = problemDetailsSchema;
             document.Components.Schemas["HttpValidationProblemDetails"] = httpValidationProblemDetailsSchema;
+            AddRateLimitResponse(document);
         }
 
         public Task TransformAsync(
@@ -135,6 +136,70 @@ public static class OpenApiGlobalProblemDetails
             }
 
             return Task.CompletedTask;
+        }
+
+        private static void AddRateLimitResponse(OpenApiDocument document)
+        {
+            const string responseName = "RateLimit";
+            const string schemaName = "RateLimitProblemDetails";
+            const string mediaType = "application/problem+json";
+            var seconds = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32", Minimum = "1" };
+            var retryAfter = new OpenApiHeader
+            {
+                Description = "Seconds to wait before retrying a request limited by GuildSaber.",
+                Schema = seconds
+            };
+
+            document.Components!.Schemas![schemaName] = new OpenApiSchema
+            {
+                Type = JsonSchemaType.Object,
+                AllOf = [new OpenApiSchemaReference("ProblemDetails", document)],
+                Required = new HashSet<string> { "code", "retryAfterSeconds" },
+                Properties = new Dictionary<string, IOpenApiSchema>
+                {
+                    ["code"] = new OpenApiSchema { Type = JsonSchemaType.String, Enum = ["rate_limit"] },
+                    ["retryAfterSeconds"] = seconds
+                }
+            };
+
+            var rateLimit = new OpenApiSchemaReference(schemaName, document);
+
+            document.Components.Responses ??= new Dictionary<string, IOpenApiResponse>();
+            document.Components.Responses[responseName] = new OpenApiResponse
+            {
+                Description = "Too many requests. Wait for Retry-After before retrying.",
+                Headers = new Dictionary<string, IOpenApiHeader> { ["Retry-After"] = retryAfter },
+                Content = new Dictionary<string, IOpenApiMediaType>
+                {
+                    [mediaType] = new OpenApiMediaType { Schema = rateLimit }
+                }
+            };
+
+            foreach (var path in document.Paths.Values)
+            {
+                if (path.Operations is null) continue;
+
+                foreach (var operation in path.Operations.Values)
+                {
+                    if (operation.Responses?.GetValueOrDefault("429") is not OpenApiResponse existing)
+                    {
+                        operation.Responses?.TryAdd("429", new OpenApiResponseReference(responseName, document));
+                        continue;
+                    }
+
+                    // Some routes also report provider limits or application-specific quotas.
+                    existing.Headers ??= new Dictionary<string, IOpenApiHeader>();
+                    existing.Headers.TryAdd("Retry-After", retryAfter);
+                    existing.Content ??= new Dictionary<string, IOpenApiMediaType>();
+
+                    if (existing.Content.TryGetValue(mediaType, out var content) && content is OpenApiMediaType problem)
+                        problem.Schema = problem.Schema is { } schema
+                            ? new OpenApiSchema { AnyOf = [schema, rateLimit] }
+                            : rateLimit;
+                    else
+                        existing.Content.TryAdd(mediaType, new OpenApiMediaType { Schema = rateLimit });
+                }
+            }
         }
     }
 

@@ -15,7 +15,7 @@ public sealed class MemberRemovalPipeline(
     IHeavyBackgroundTaskQueue queue,
     IServiceScopeFactory scopeFactory)
 {
-    internal readonly record struct AffectedMap(RankedMapId RankedMapId, Point.PointId PointId);
+    internal readonly record struct AffectedMap(RankedMapId RankedMapId, PointId PointId);
 
     /// <remarks>The caller owns the guild transaction. Raw scores and guild verdicts survive rejoining.</remarks>
     internal async Task<AffectedMap[]> RemoveRankingsAsync(

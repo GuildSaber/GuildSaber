@@ -4,6 +4,7 @@ using CSharpFunctionalExtensions;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Auth.Sessions;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.AspNetCore.Authentication;
@@ -25,6 +26,7 @@ public class CubeCommunityEndpoints : IEndpoints
     public static void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/auth")
+            .WithSignInLimit()
             .WithTag("Auth", description: "Authentication endpoints");
 
         group.MapGet("/login/cc", HandleLogin)

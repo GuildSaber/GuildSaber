@@ -31,7 +31,7 @@ var postgres = builder.AddPostgres("postgres")
     .PublishAsDockerComposeService((_, service) =>
     {
         service.Restart = "unless-stopped";
-        service.Ports = ["${DB_HOST_PORT}:5432"];
+        service.Ports = ["${DB_HOST_IP:-127.0.0.1}:${DB_HOST_PORT}:5432"];
         service.Expose = [];
     });
 
@@ -69,7 +69,13 @@ var apiService = builder.AddDotnetProject("api", "../../src/GuildSaber.Api",
         service.PullPolicy = "always";
         service.Restart = "unless-stopped";
 
-        // Add to dokploy-network for traefik routing
+        service.Environment.Remove("ASPNETCORE_FORWARDEDHEADERS_ENABLED");
+        service.Environment["ReverseProxy:TrustedProxies"] = "${REVERSEPROXY_TRUSTEDPROXIES:-}";
+        service.Environment["ReverseProxy:CloudflareOriginSecret"] = "${REVERSEPROXY_CLOUDFLAREORIGINSECRET:-}";
+
+        // Traefik connects over the Docker network. Publishing a host port would bypass the proxy.
+        service.Ports = [];
+        service.Expose = ["${API_PORT}"];
         service.Networks.Add("dokploy-network");
     });
 

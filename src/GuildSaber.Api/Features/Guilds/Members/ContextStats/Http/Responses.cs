@@ -18,7 +18,7 @@ public static class ContextStatResponses
     );
 
     public readonly record struct SimplePointWithRank(
-        int PointId,
+        PointId PointId,
         CategoryId? CategoryId,
         float Points,
         string Name,

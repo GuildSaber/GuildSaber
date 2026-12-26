@@ -215,12 +215,12 @@ public sealed class ScoreVerdictTests
         var point = await db.Points.SingleAsync();
         db.Points.Add(new Point
         {
-            Id = new Point.PointId(4),
+            Id = new PointId(4),
             GuildId = guild,
             Info = PointInfo.TryCreate("CPP", "Pass points").Value,
             CurveSettings = point.CurveSettings
         });
-        foreach (var pointId in new[] { point.Id, new Point.PointId(4) })
+        foreach (var pointId in new[] { point.Id, new PointId(4) })
             db.RankedScores.Add(new PendingRankedScore
             {
                 GuildId = guild,

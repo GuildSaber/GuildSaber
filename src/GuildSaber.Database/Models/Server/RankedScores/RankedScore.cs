@@ -9,7 +9,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SongDifficultyId = GuildSaber.Database.Models.Server.Songs.SongDifficulties.SongDifficulty.SongDifficultyId;
-using PointId = GuildSaber.Database.Models.Server.Guilds.Points.Point.PointId;
 
 namespace GuildSaber.Database.Models.Server.RankedScores;
 

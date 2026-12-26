@@ -15,6 +15,9 @@ public class GuildPermissionHandler(
     private const string ContextIdRouteKey = "contextId";
     protected const string ContextIdToGuildIdCacheKeyPrefix = "ContextIdToGuildId_";
 
+    internal static ValueTask ClearContextAsync(ContextId contextId, HybridCache cache, CancellationToken token)
+        => cache.RemoveAsync($"{ContextIdToGuildIdCacheKeyPrefix}{contextId}", token);
+
     internal static ValueTask<string?> GetGuildIdFromContextAsync(
         ContextId contextId, IServiceScopeFactory serviceScopeFactory, HybridCache cache)
         => cache.GetOrCreateAsync($"{ContextIdToGuildIdCacheKeyPrefix}{contextId}", (serviceScopeFactory, contextId),

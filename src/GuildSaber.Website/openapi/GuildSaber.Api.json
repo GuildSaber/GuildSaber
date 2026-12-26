@@ -40,6 +40,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -125,6 +128,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -182,6 +188,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -347,6 +356,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -529,6 +541,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -694,6 +709,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -875,6 +893,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -1049,6 +1070,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -1106,6 +1130,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -1172,6 +1199,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -1230,6 +1260,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -1479,6 +1512,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -1728,6 +1764,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -1978,6 +2017,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -1995,6 +2037,7 @@
         "tags": [
           "PointCurves"
         ],
+        "summary": "Get a point's shared curves, bonus ratio and map curve policy.",
         "operationId": "GetPointCurveSettings",
         "parameters": [
           {
@@ -2010,12 +2053,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
+              "type": "string"
             }
           }
         ],
@@ -2029,6 +2067,26 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET guilds/{guildId}/points/{pointId}/curve-settings/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       },
@@ -2036,6 +2094,8 @@
         "tags": [
           "PointCurves"
         ],
+        "summary": "Replace a guild point's curve settings.",
+        "description": "Applies to all contexts using this point and queues a score refresh. Changing the policy or runner-up rewards clears existing map overrides.",
         "operationId": "UpdatePointCurveSettings",
         "parameters": [
           {
@@ -2051,12 +2111,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
+              "type": "string"
             }
           }
         ],
@@ -2080,6 +2135,49 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT guilds/{guildId}/points/{pointId}/curve-settings/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT guilds/{guildId}/points/{pointId}/curve-settings/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -2098,6 +2196,8 @@
         "tags": [
           "PointCurves"
         ],
+        "summary": "Get the effective accuracy bonus curve for a ranked map.",
+        "description": "Returns the shared curve when the map has no override.",
         "operationId": "GetMapPointCurve",
         "parameters": [
           {
@@ -2121,12 +2221,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
+              "type": "string"
             }
           }
         ],
@@ -2140,6 +2235,26 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       },
@@ -2147,6 +2262,8 @@
         "tags": [
           "PointCurves"
         ],
+        "summary": "Publish an accuracy bonus curve for a ranked map.",
+        "description": "A changed override queues a score refresh. A read-only policy returns 409 with code curve_read_only.",
         "operationId": "PutMapPointCurve",
         "parameters": [
           {
@@ -2170,12 +2287,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
+              "type": "string"
             }
           }
         ],
@@ -2199,6 +2311,67 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "PUT contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -2215,6 +2388,8 @@
         "tags": [
           "PointCurves"
         ],
+        "summary": "Remove a map override and return the shared curve.",
+        "description": "Removing an override queues a score refresh. A read-only policy returns 409 with code curve_read_only.",
         "operationId": "DeleteMapPointCurve",
         "parameters": [
           {
@@ -2238,12 +2413,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
+              "type": "string"
             }
           }
         ],
@@ -2257,6 +2427,44 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "DELETE contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "DELETE contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -2275,6 +2483,7 @@
         "tags": [
           "PointCurves"
         ],
+        "summary": "Preview accuracy bonuses and raw points without publishing a curve.",
         "operationId": "PreviewMapPointCurve",
         "parameters": [
           {
@@ -2298,12 +2507,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
+              "type": "string"
             }
           }
         ],
@@ -2327,8 +2531,61 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "POST contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/preview",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "POST contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/preview",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
-        }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       }
     },
     "/players/@me/notifications": {
@@ -2391,6 +2648,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -2420,6 +2680,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -2479,6 +2742,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -2530,6 +2796,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -2616,6 +2885,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -2665,6 +2937,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       },
@@ -2705,6 +2980,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -2753,6 +3031,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -2810,6 +3091,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -2858,6 +3142,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -2915,6 +3202,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -2982,6 +3272,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -3097,6 +3390,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -3226,10 +3522,27 @@
           },
           "429": {
             "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying a request limited by GuildSaber.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitProblemDetails"
+                    }
+                  ]
                 },
                 "example": {
                   "title": "Too Many Requests",
@@ -3324,6 +3637,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -3396,10 +3712,27 @@
           },
           "429": {
             "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying a request limited by GuildSaber.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitProblemDetails"
+                    }
+                  ]
                 },
                 "example": {
                   "title": "Too Many Requests",
@@ -3542,6 +3875,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -3666,6 +4002,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -3706,6 +4045,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -3844,10 +4186,27 @@
           },
           "429": {
             "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying a request limited by GuildSaber.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitProblemDetails"
+                    }
+                  ]
                 },
                 "example": {
                   "title": "Too Many Requests",
@@ -3949,6 +4308,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -4007,6 +4369,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -4080,6 +4445,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -4160,10 +4528,27 @@
           },
           "429": {
             "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying a request limited by GuildSaber.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitProblemDetails"
+                    }
+                  ]
                 },
                 "example": {
                   "title": "Too Many Requests",
@@ -4214,6 +4599,9 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -4305,10 +4693,27 @@
           },
           "429": {
             "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying a request limited by GuildSaber.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitProblemDetails"
+                    }
+                  ]
                 },
                 "example": {
                   "title": "Too Many Requests",
@@ -4466,10 +4871,27 @@
           },
           "429": {
             "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying a request limited by GuildSaber.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitProblemDetails"
+                    }
+                  ]
                 },
                 "example": {
                   "title": "Too Many Requests",
@@ -4644,10 +5066,27 @@
           },
           "429": {
             "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying a request limited by GuildSaber.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitProblemDetails"
+                    }
+                  ]
                 },
                 "example": {
                   "title": "Too Many Requests",
@@ -4797,6 +5236,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -4931,6 +5373,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -5052,6 +5497,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -5140,6 +5588,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -5216,6 +5667,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -5322,6 +5776,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -5416,6 +5873,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -5527,6 +5987,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -5621,6 +6084,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -5723,6 +6189,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -5779,6 +6248,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -5896,6 +6368,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -5953,6 +6428,250 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/guilds/{guildId}/points/{pointId}": {
+      "get": {
+        "tags": [
+          "Guilds.Points"
+        ],
+        "summary": "Get a guild point, its curves and the contexts that use it.",
+        "operationId": "GetGuildPoint",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pointId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Point"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET guilds/{guildId}/points/{pointId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
+          }
+        }
+      }
+    },
+    "/guilds/{guildId}/points": {
+      "post": {
+        "tags": [
+          "Guilds.Points"
+        ],
+        "summary": "Create a guild point and attach it to the selected contexts.",
+        "description": "Only guild leaders and managers can create points. Each point starts with no modifier adjustments. All selected passes contribute to the total, weighted by 0.95 for each place below the player's best pass. Existing scores and member progress refresh in the background. A duplicate name returns 409.",
+        "operationId": "CreateGuildPoint",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePoint"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Point"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "POST guilds/{guildId}/points/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "POST guilds/{guildId}/points/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "POST guilds/{guildId}/points/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/guilds/{guildId}/points/{pointId}/contexts/{contextId}": {
+      "put": {
+        "tags": [
+          "Guilds.Points"
+        ],
+        "summary": "Attach an existing guild point to a context.",
+        "description": "Guild leaders and managers can add a point without changing its other contexts. Existing scores and member progress refresh in the new context only. Repeating the request returns 204 without queuing another refresh.",
+        "operationId": "AttachGuildPoint",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pointId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT guilds/{guildId}/points/{pointId}/contexts/{contextId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -6050,6 +6769,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -6147,6 +6869,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -6253,6 +6978,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       },
@@ -6378,6 +7106,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -6457,6 +7188,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -6523,6 +7257,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -6665,6 +7402,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -6775,6 +7515,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -6885,6 +7628,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -6955,6 +7701,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -7064,6 +7813,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -7130,6 +7882,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -7179,6 +7934,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -7244,6 +8002,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -7317,6 +8078,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -7390,6 +8154,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -7458,6 +8225,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -7515,6 +8285,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -7572,6 +8345,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -7655,6 +8431,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       },
@@ -7726,6 +8505,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -7784,6 +8566,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       },
@@ -7792,7 +8577,7 @@
           "Guilds"
         ],
         "summary": "Patch a guild",
-        "description": "Edit fields of a guild only by the given properties (json patch rfc6902).",
+        "description": "Apply JSON Patch (RFC 6902). The guild ID and creation time are read-only. Only managers can change guild status or transfer a Discord server from another guild. A concurrent edit can return 409.",
         "operationId": "PatchGuild",
         "parameters": [
           {
@@ -7831,14 +8616,60 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/HttpValidationProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "type": "string"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PATCH guilds/{guildId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PATCH guilds/{guildId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "PATCH guilds/{guildId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -7888,6 +8719,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -7990,6 +8824,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -8048,6 +8885,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -8097,6 +8937,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -8153,8 +8996,208 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
+      },
+      "put": {
+        "tags": [
+          "Guilds"
+        ],
+        "summary": "Replace a context's name and description.",
+        "description": "Only the display information changes. Synced contexts keep their own names and descriptions.",
+        "operationId": "UpdateGuildContext",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT guilds/{guildId}/contexts/{contextId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT guilds/{guildId}/contexts/{contextId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Guilds"
+        ],
+        "summary": "Permanently delete a non-default context.",
+        "description": "Disable sync first and confirm the exact current name. Deletes local memberships, rankings, categories, proposal history, achievements and progress. Guild memberships, point definitions and raw plays are preserved.",
+        "operationId": "DeleteGuildContext",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirmName",
+            "in": "query",
+            "description": "The exact, case-sensitive context name entered to confirm permanent deletion.",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "DELETE guilds/{guildId}/contexts/{contextId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "DELETE guilds/{guildId}/contexts/{contextId}",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextDeletionConflict"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       }
     },
     "/guilds/{guildId}/context-limit": {
@@ -8201,6 +9244,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -8309,12 +9355,83 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
           {
             "SessionCookie": [ ],
             "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
+      }
+    },
+    "/guilds/{guildId}/contexts/{contextId}/deletion-preview": {
+      "get": {
+        "tags": [
+          "Guilds"
+        ],
+        "summary": "Check what deleting a context would remove.",
+        "description": "Show the current name, deletion blockers and counts before asking for confirmation.",
+        "operationId": "GetContextDeletionPreview",
+        "parameters": [
+          {
+            "name": "guildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contextId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextDeletionPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET guilds/{guildId}/contexts/{contextId}/deletion-preview",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [ ]
           },
           {
             "Basic": [ ]
@@ -8353,6 +9470,9 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -8452,6 +9572,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -8518,6 +9641,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -8587,6 +9713,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -8692,6 +9821,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -8797,6 +9929,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -8855,6 +9990,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -8904,6 +10042,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -8958,6 +10099,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -9007,6 +10151,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -9042,6 +10189,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -9076,6 +10226,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       },
@@ -9173,6 +10326,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -9289,6 +10445,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -9356,6 +10515,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -9487,6 +10649,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -9544,6 +10709,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -9600,6 +10768,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -9687,6 +10858,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -9791,6 +10965,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -9881,6 +11058,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -9900,6 +11080,7 @@
           "Context.AchievementProfiles"
         ],
         "summary": "Get your effective achievement profile and whether it inherits the defaults.",
+        "description": "Items follow display order. Standalone achievements you cannot see are omitted.",
         "operationId": "GetCurrentMemberAchievementProfile",
         "parameters": [
           {
@@ -9938,6 +11119,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -9954,7 +11138,7 @@
           "Context.AchievementProfiles"
         ],
         "summary": "Replace your ordered achievement profile.",
-        "description": "An empty list hides all optional items.",
+        "description": "Choose distinct items from the context's achievement lines and visible achievements. An empty list hides all optional items. The main line is unchanged.",
         "operationId": "UpdateCurrentMemberAchievementProfile",
         "parameters": [
           {
@@ -10019,6 +11203,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -10067,6 +11254,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -10140,6 +11330,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -10207,6 +11400,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       },
@@ -10286,6 +11482,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -10352,6 +11551,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -10448,6 +11650,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -10515,6 +11720,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -10580,6 +11788,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -10692,6 +11903,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -10750,6 +11964,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -10810,6 +12027,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -10899,6 +12119,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11012,6 +12235,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11077,6 +12303,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11175,6 +12404,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11242,6 +12474,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11298,6 +12533,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11400,6 +12638,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11470,6 +12711,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11540,6 +12784,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11563,6 +12810,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11586,6 +12836,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11609,6 +12862,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11642,6 +12898,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11675,6 +12934,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11708,6 +12970,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11731,6 +12996,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11763,6 +13031,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11802,6 +13073,9 @@
         "responses": {
           "202": {
             "description": "Accepted"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11835,6 +13109,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11868,6 +13145,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11927,6 +13207,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -11983,6 +13266,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -12032,6 +13318,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         }
       }
@@ -12093,6 +13382,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -12209,10 +13501,27 @@
           },
           "429": {
             "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying a request limited by GuildSaber.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RateLimitProblemDetails"
+                    }
+                  ]
                 },
                 "example": {
                   "title": "Too Many Requests",
@@ -12313,6 +13622,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
           }
         },
         "security": [
@@ -13662,6 +14974,125 @@
           }
         }
       },
+      "ContextDeletionConflict": {
+        "required": [
+          "status",
+          "code",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "HTTP 409.",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string",
+            "description": "One of default_context, context_name_mismatch or context_sync_active."
+          },
+          "detail": {
+            "type": "string",
+            "description": "How to resolve the conflict."
+          },
+          "sync": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The linked contexts when sync blocks deletion, otherwise absent.",
+                "$ref": "#/components/schemas/ContextSync"
+              }
+            ]
+          }
+        }
+      },
+      "ContextDeletionPreview": {
+        "required": [
+          "contextId",
+          "guildId",
+          "name",
+          "isDefault",
+          "syncActive",
+          "memberCount",
+          "categoryCount",
+          "rankedMapCount",
+          "requestThreadCount",
+          "achievementCount",
+          "achievementLineCount"
+        ],
+        "type": "object",
+        "properties": {
+          "contextId": {
+            "$ref": "#/components/schemas/ContextId"
+          },
+          "guildId": {
+            "$ref": "#/components/schemas/GuildId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "syncActive": {
+            "type": "boolean"
+          },
+          "memberCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "categoryCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "rankedMapCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "requestThreadCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "achievementCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "achievementLineCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "ContextId": {
         "type": "integer",
         "format": "int32"
@@ -13922,6 +15353,33 @@
           },
           "requirements": {
             "$ref": "#/components/schemas/GuildRequirements"
+          }
+        }
+      },
+      "CreatePoint": {
+        "required": [
+          "info",
+          "curveSettings",
+          "contextIds"
+        ],
+        "type": "object",
+        "properties": {
+          "info": {
+            "description": "Name and description of the new guild point.",
+            "$ref": "#/components/schemas/PointInfo"
+          },
+          "curveSettings": {
+            "description": "Difficulty rewards, accuracy bonus and map curve policy for this point.",
+            "$ref": "#/components/schemas/UpdateSettings"
+          },
+          "contextIds": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Distinct contexts in this guild to score. Select at least one."
           }
         }
       },
@@ -14660,11 +16118,14 @@
           "pointIds": {
             "type": "array",
             "items": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
               "format": "int32"
             }
           }
@@ -17103,27 +18564,74 @@
           }
         }
       },
+      "Point": {
+        "required": [
+          "id",
+          "guildId",
+          "info",
+          "curveSettings",
+          "contextIds"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PointId"
+          },
+          "guildId": {
+            "$ref": "#/components/schemas/GuildId"
+          },
+          "info": {
+            "$ref": "#/components/schemas/PointInfo"
+          },
+          "curveSettings": {
+            "$ref": "#/components/schemas/Settings"
+          },
+          "contextIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "PointId": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "PointInfo": {
+        "required": [
+          "name",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "pattern": "[^\\x00]*",
+            "type": "string",
+            "description": "Display name, 2 to 6 characters after trimming. Unique within the guild ignoring case."
+          },
+          "description": {
+            "pattern": "[^\\x00]*",
+            "type": "string",
+            "description": "Description, 1 to 256 characters after trimming."
+          }
+        }
+      },
       "PointLite": {
         "type": "object",
         "properties": {
           "id": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "description": "Point identifier.",
+            "$ref": "#/components/schemas/PointId"
           },
           "guildContextId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "description": "The sole attached context, or zero for shared or unattached points. Use each\ncontext's pointIds to resolve all attachments.",
+            "$ref": "#/components/schemas/ContextId"
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Point display name."
           }
         }
       },
@@ -17184,7 +18692,8 @@
                 "string"
               ],
               "format": "double"
-            }
+            },
+            "description": "Up to ten fractions from zero to one in non-increasing order, starting with the second-best benchmark."
           }
         }
       },
@@ -18007,7 +19516,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Sample"
-            }
+            },
+            "description": "Bonus fractions ordered by accuracy, including both zero and one."
           }
         }
       },
@@ -18377,12 +19887,7 @@
             "$ref": "#/components/schemas/PlayerId"
           },
           "pointId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "$ref": "#/components/schemas/PointId"
           },
           "rankedMapId": {
             "$ref": "#/components/schemas/RankedMapId"
@@ -18454,12 +19959,7 @@
             "$ref": "#/components/schemas/PlayerId"
           },
           "pointId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "$ref": "#/components/schemas/PointId"
           },
           "rankedMapId": {
             "$ref": "#/components/schemas/RankedMapId"
@@ -18530,12 +20030,7 @@
             "$ref": "#/components/schemas/PlayerId"
           },
           "pointId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "$ref": "#/components/schemas/PointId"
           },
           "rankedMapId": {
             "$ref": "#/components/schemas/RankedMapId"
@@ -18606,12 +20101,7 @@
             "$ref": "#/components/schemas/PlayerId"
           },
           "pointId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "$ref": "#/components/schemas/PointId"
           },
           "rankedMapId": {
             "$ref": "#/components/schemas/RankedMapId"
@@ -18692,12 +20182,7 @@
             "$ref": "#/components/schemas/PlayerId"
           },
           "pointId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "$ref": "#/components/schemas/PointId"
           },
           "rankedMapId": {
             "$ref": "#/components/schemas/RankedMapId"
@@ -18811,6 +20296,31 @@
         },
         "additionalProperties": false,
         "description": "A ranking-team vote on a submitted proposal. Meeting the vote requirements does not auto-accept it."
+      },
+      "RateLimitProblemDetails": {
+        "required": [
+          "code",
+          "retryAfterSeconds"
+        ],
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProblemDetails"
+          }
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "rate_limit"
+            ],
+            "type": "string"
+          },
+          "retryAfterSeconds": {
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "Rating": {
         "required": [
@@ -19243,6 +20753,7 @@
               "number",
               "string"
             ],
+            "description": "Difficulty stars or an accuracy fraction from zero to one, depending on the curve.",
             "format": "double"
           },
           "y": {
@@ -19251,6 +20762,7 @@
               "number",
               "string"
             ],
+            "description": "Base points for difficulty or the fraction of the accuracy bonus awarded.",
             "format": "double"
           }
         }
@@ -19777,12 +21289,7 @@
         "type": "object",
         "properties": {
           "pointId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "$ref": "#/components/schemas/PointId"
           },
           "categoryId": {
             "type": [
@@ -20522,6 +22029,30 @@
         },
         "description": "Update a category's name and description."
       },
+      "UpdateContext": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "[^\\x00]*",
+            "type": "string",
+            "description": "Replacement display name, up to 64 characters."
+          },
+          "description": {
+            "maxLength": 128,
+            "pattern": "[^\\x00]*",
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Replacement description, up to 128 characters. Omit or send null to clear it."
+          }
+        }
+      },
       "UpdateSettings": {
         "required": [
           "difficultyCurve",
@@ -20535,13 +22066,15 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Sample"
-            }
+            },
+            "description": "Base points by difficulty, with samples strictly ordered by stars."
           },
           "defaultAccuracyCurve": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Sample"
-            }
+            },
+            "description": "Shared accuracy bonus fractions, ordered by accuracy from zero to one or in reverse.\nAn empty array is allowed when the bonus ratio is zero."
           },
           "accuracyBonusRatio": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
@@ -20549,9 +22082,11 @@
               "number",
               "string"
             ],
+            "description": "Maximum accuracy bonus as a nonnegative fraction of base points.",
             "format": "double"
           },
           "policy": {
+            "description": "Use the shared curve, allow editable map overrides or derive overrides from scores.",
             "$ref": "#/components/schemas/Policy"
           }
         }
@@ -20803,6 +22338,28 @@
         "format": "float"
       }
     },
+    "responses": {
+      "RateLimit": {
+        "description": "Too many requests. Wait for Retry-After before retrying.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait before retrying a request limited by GuildSaber.",
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/RateLimitProblemDetails"
+            }
+          }
+        }
+      }
+    },
     "securitySchemes": {
       "Basic": {
         "type": "http",
@@ -20901,6 +22458,10 @@
       "description": "Endpoints for managing guild members by guild id."
     },
     {
+      "name": "Guilds.Points",
+      "description": "Scoring units shared by contexts in a guild."
+    },
+    {
       "name": "Guilds.Stats",
       "description": "Endpoints for exploring guild statistics by guild id."
     },
@@ -20924,7 +22485,8 @@
       "description": "Endpoints for managing players' ranked scores."
     },
     {
-      "name": "PointCurves"
+      "name": "PointCurves",
+      "description": "Guild point settings and accuracy bonus curves for ranked maps."
     },
     {
       "name": "RankedMaps",

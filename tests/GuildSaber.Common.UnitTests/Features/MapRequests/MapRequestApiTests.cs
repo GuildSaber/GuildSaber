@@ -19,12 +19,15 @@ using GuildSaber.Api.Features.Guilds;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Lines.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Playlists.Http;
+using GuildSaber.Api.Features.Guilds.Achievements.Profiles.Http;
 using GuildSaber.Api.Features.Guilds.Contexts;
 using GuildSaber.Api.Features.Guilds.Contexts.Categories.Http;
 using GuildSaber.Api.Features.Guilds.GuildStats.Http;
 using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Api.Features.Guilds.Members;
+using GuildSaber.Api.Features.Guilds.Members.AchievementStats.Http;
 using GuildSaber.Api.Features.Guilds.Members.Http;
+using GuildSaber.Api.Features.Guilds.Points.Http;
 using GuildSaber.Api.Features.MapRequests;
 using GuildSaber.Api.Features.MapRequests.Http;
 using GuildSaber.Api.Features.Players;
@@ -32,6 +35,7 @@ using GuildSaber.Api.Features.Players.Http;
 using GuildSaber.Api.Features.Players.Notifications.Http;
 using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.PointCurves;
+using GuildSaber.Api.Features.PointCurves.Http;
 using GuildSaber.Api.Features.RankedMaps;
 using GuildSaber.Api.Features.RankedMaps.Http;
 using GuildSaber.Api.Features.Scores.Pipelines;
@@ -101,7 +105,8 @@ public partial class MapProposalServiceTests
 
     private async Task RunApiAsync(
         TestDatabase database, Func<GuildSaberClient, RecordingQueue, Task> run, bool manager = false,
-        int mapLimit = 2, AmazonS3Client? storage = null, BeatLeaderApi? beatLeader = null)
+        int mapLimit = 2, AmazonS3Client? storage = null, BeatLeaderApi? beatLeader = null,
+        IHeavyBackgroundTaskQueue? heavyQueue = null, HttpMessageHandler? coverCdn = null)
     {
         await database.Context.Players.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsManager, manager));
         if (!manager)
@@ -147,7 +152,7 @@ public partial class MapProposalServiceTests
         builder.Services.AddTransient<IClaimsTransformation, GuildPermissionClaimTransformer>();
         builder.Services.AddScoped<ServerDbContext>(_ => database.CreateContext());
         builder.Services.AddSingleton<IBackgroundTaskQueue>(queue);
-        builder.Services.AddSingleton<IHeavyBackgroundTaskQueue>(new HeavyBackgroundTaskQueue(16));
+        builder.Services.AddSingleton(heavyQueue ?? new HeavyBackgroundTaskQueue(16));
         builder.Services.AddGuildsFeature();
         builder.Services.AddGuildMembersFeature();
         builder.Services.AddPointCurvesFeature();
@@ -160,6 +165,9 @@ public partial class MapProposalServiceTests
         }));
         builder.Services.AddSingleton(Options.Create(new GuildContextSettings { RequiredBoostPoints = 3 }));
         builder.Services.AddHttpClient();
+        if (coverCdn is not null)
+            builder.Services.AddHttpClient(Options.DefaultName).ConfigurePrimaryHttpMessageHandler(() => coverCdn);
+
         var unusedUri = new Uri("http://127.0.0.1:1/");
         builder.Services.AddSingleton(_ => storage ?? new AmazonS3Client(new AnonymousAWSCredentials(),
             new AmazonS3Config { ServiceURL = unusedUri.AbsoluteUri }));
@@ -177,7 +185,7 @@ public partial class MapProposalServiceTests
         builder.Services.AddSingleton(new ScoreSaberApi(_unusedHttpClient));
         builder.Services.AddScoped<SongService>();
         builder.Services.AddMapRequestsFeature();
-        builder.Services.AddScoped<RankedMapLimitService>();
+        builder.Services.AddRankedMapsFeature();
         builder.Services.AddSingleton(Options.Create(new RankedMapSettings
         {
             DefaultSettings = new RankedMapDefaultSettings { MaxRankedMapCount = mapLimit },
@@ -189,6 +197,8 @@ public partial class MapProposalServiceTests
         app.UseAuthorization();
         GuildEndpoints.MapEndpoints(app);
         GuildStatsEndpoints.MapEndpoints(app);
+        PointEndpoints.MapEndpoints(app);
+        PointCurveEndpoints.MapEndpoints(app);
         MemberEndpoints.MapEndpoints(app);
         PlayerEndpoints.MapEndpoints(app);
         NotificationEndpoints.MapEndpoints(app);
@@ -197,6 +207,8 @@ public partial class MapProposalServiceTests
         CategoryEndpoints.MapEndpoints(app);
         AchievementEndpoints.MapEndpoints(app);
         AchievementLineEndpoints.MapEndpoints(app);
+        AchievementProfileEndpoints.MapEndpoints(app);
+        AchievementStatEndpoints.MapEndpoints(app);
         PlaylistEndpoints.MapEndpoints(app);
         await app.StartAsync();
         try

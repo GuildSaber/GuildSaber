@@ -289,9 +289,10 @@ public sealed class PlayerScoresPipeline(
             if (result is null) return batchOwner != account;
 
             count += pending.Count;
+
+            // A point can be attached and backfilled between batches of the same import.
             foreach (var context in result.Value.ImpactedContextsWithPoints)
-                if (!contexts.ContainsKey(context.Id))
-                    contexts.Add(context.Id, MemberStatsContext.From(context));
+                contexts[context.Id] = MemberStatsContext.From(context);
 
             return true;
         }

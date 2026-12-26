@@ -77,6 +77,7 @@ public class GuildSaberClient : IDisposable
     /// Initializes a new instance of the <see cref="GuildSaberClient" /> class with a base URI.
     /// Creates an internal cookie-enabled HTTP client.
     /// </summary>
+    /// <remarks>API GETs retry once on HTTP 429 when Retry-After specifies a delay of one to five seconds.</remarks>
     /// <param name="baseUri">The base URI for the GuildSaber API.</param>
     /// <param name="cdnBaseUri">The base URI for the CDN. This is used for constructing URLs to access media assets.</param>
     /// <param name="authentication">Optional authentication credentials.</param>
@@ -87,6 +88,7 @@ public class GuildSaberClient : IDisposable
     /// Initializes a client with a caller-owned cookie container.
     /// Reuse the container to retain a session established by an authentication request made with this client.
     /// </summary>
+    /// <remarks>API GETs retry once on HTTP 429 when Retry-After specifies a delay of one to five seconds.</remarks>
     /// <param name="baseUri">The base URI for the GuildSaber API.</param>
     /// <param name="cdnBaseUri">The base URI for the CDN.</param>
     /// <param name="cookieContainer">The cookie container used for authentication and subsequent requests.</param>
@@ -171,6 +173,29 @@ public class GuildSaberClient : IDisposable
     public AchievementClient Achievements
         => field ??= new AchievementClient(HttpClient, _cdnBaseUri, _authenticationHeader, _jsonOptions);
 
+    private sealed class RateLimitHandler(Uri api, HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        private const int MaxRetryDelaySeconds = 5;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+                                                                     CancellationToken token)
+        {
+            var uri = request.RequestUri;
+            var canRetry = request.Method == HttpMethod.Get
+                           && request.Content is null
+                           && uri is not null && api.IsBaseOf(uri);
+            var response = await base.SendAsync(request, token).ConfigureAwait(false);
+
+            if (!canRetry || request.RequestUri != uri || response.StatusCode != HttpStatusCode.TooManyRequests
+                || response.Headers.RetryAfter?.Delta is not { TotalSeconds: >= 1 and <= MaxRetryDelaySeconds } delay)
+                return response;
+
+            response.Dispose();
+            await Task.Delay(delay, token).ConfigureAwait(false);
+            return await base.SendAsync(request, token).ConfigureAwait(false);
+        }
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -212,7 +237,8 @@ public class GuildSaberClient : IDisposable
         };
 #endif
 
-        return new HttpClient(handler)
+        // Callers supplying their own HttpClient (including the Discord bot) own their retry policy.
+        return new HttpClient(new RateLimitHandler(baseUri, handler))
         {
             BaseAddress = baseUri,
             Timeout = TimeSpan.FromSeconds(30)

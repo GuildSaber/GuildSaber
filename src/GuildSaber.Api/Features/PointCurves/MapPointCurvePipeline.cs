@@ -2,7 +2,6 @@ using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.RankedScores.Pipelines;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Database.Contexts.Server;
-using GuildSaber.Database.Models.Server.Guilds.Points;
 using Microsoft.EntityFrameworkCore;
 
 namespace GuildSaber.Api.Features.PointCurves;
@@ -18,24 +17,24 @@ public sealed class MapPointCurvePipeline(
     private const int PlayerBatchSize = 128;
 
     public Task ExecuteAsync(
-        RankedMapId mapId, Point.PointId pointId, bool regenerate,
+        RankedMapId mapId, PointId pointId, bool regenerate,
         PlayerId? affectedPlayer = null, bool refreshMemberStats = true, CancellationToken token = default)
         => ExecuteCoreAsync(null, [mapId], pointId, regenerate, affectedPlayer,
             refreshMemberStats ? EMemberRefresh.Incremental : EMemberRefresh.None, token);
 
     /// <summary>Applies an already published batch of curves for one context and point.</summary>
     internal Task ExecuteBatchAsync(
-        ContextId contextId, RankedMapId[] mapIds, Point.PointId pointId, CancellationToken token)
+        ContextId contextId, RankedMapId[] mapIds, PointId pointId, CancellationToken token)
         => ExecuteCoreAsync(contextId, mapIds, pointId, false, null, EMemberRefresh.Incremental, token);
 
-    internal Task RetryAsync(RankedMapId mapId, Point.PointId pointId, CancellationToken token)
+    internal Task RetryAsync(RankedMapId mapId, PointId pointId, CancellationToken token)
     {
         // The first attempt may have committed passes before saving progress. A retry sees no pass change.
         return ExecuteCoreAsync(null, [mapId], pointId, true, null, EMemberRefresh.Full, token);
     }
 
     private async Task ExecuteCoreAsync(
-        ContextId? contextId, RankedMapId[] requestedMaps, Point.PointId pointId, bool regenerate,
+        ContextId? contextId, RankedMapId[] requestedMaps, PointId pointId, bool regenerate,
         PlayerId? affectedPlayer, EMemberRefresh refresh, CancellationToken token)
     {
         var project = MemberStatsContext.Project(pointId);

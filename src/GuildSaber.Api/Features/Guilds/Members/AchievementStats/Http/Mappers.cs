@@ -11,12 +11,23 @@ namespace GuildSaber.Api.Features.Guilds.Members.AchievementStats.Http;
 
 internal static class AchievementStatMappers
 {
+    internal static Expression<Func<Achievement, CheckpointDefinition>> MapCheckpointExpression
+        => achievement => new CheckpointDefinition(
+            Id: achievement.Id,
+            Name: achievement.Info.Name,
+            Color: achievement.Info.Color.ToArgb(),
+            RequiredPassCount: achievement is PassAchievement ? ((PassAchievement)achievement).RequiredPassCount : null,
+            RequiredXp: achievement is XpThresholdAchievement ? ((XpThresholdAchievement)achievement).RequiredXp : null,
+            RequiredXpCategoryId: achievement is XpThresholdAchievement
+                ? ((XpThresholdAchievement)achievement).RequiredXpCategoryId
+                : null,
+            PrerequisiteGroups: AchievementMappers.MapPrerequisiteGroupsExpression.Invoke(achievement));
+
     internal sealed record CheckpointDefinition(
         AchievementId Id,
         string Name,
         int Color,
         uint? RequiredPassCount,
-        int TotalMapCount,
         Xp? RequiredXp,
         CategoryId? RequiredXpCategoryId,
         AchievementResponses.AchievementEditPrerequisiteGroup[] PrerequisiteGroups);
@@ -44,29 +55,12 @@ internal static class AchievementStatMappers
                 .ToArray());
     }
 
-    internal static Expression<Func<Achievement, CheckpointDefinition>> MapCheckpointExpression(
-        ServerDbContext dbContext)
-        => achievement => new CheckpointDefinition(
-            Id: achievement.Id,
-            Name: achievement.Info.Name,
-            Color: achievement.Info.Color.ToArgb(),
-            RequiredPassCount: achievement is PassAchievement ? ((PassAchievement)achievement).RequiredPassCount : null,
-            TotalMapCount: achievement is PassAchievement
-                ? MapCountExpression(dbContext).Invoke((PassAchievement)achievement)
-                : 0,
-            RequiredXp: achievement is XpThresholdAchievement ? ((XpThresholdAchievement)achievement).RequiredXp : null,
-            RequiredXpCategoryId: achievement is XpThresholdAchievement
-                ? ((XpThresholdAchievement)achievement).RequiredXpCategoryId
-                : null,
-            PrerequisiteGroups: AchievementMappers.MapPrerequisiteGroupsExpression.Invoke(achievement));
-
     internal static RequirementProgress MapRequirement(
-        this CheckpointDefinition checkpoint, int passCount, Xp? contextXp,
+        this CheckpointDefinition checkpoint, int passCount, int totalMapCount, Xp? contextXp,
         IReadOnlyDictionary<CategoryId, Xp> categoryXp)
         => checkpoint switch
         {
-            { RequiredPassCount: { } required } => new RequirementProgress.Pass(passCount, required,
-                checkpoint.TotalMapCount),
+            { RequiredPassCount: { } required } => new RequirementProgress.Pass(passCount, required, totalMapCount),
             { RequiredXp: { } required } => new RequirementProgress.XpThreshold(
                 checkpoint.RequiredXpCategoryId is { } category
                     ? categoryXp.GetValueOrDefault(category)

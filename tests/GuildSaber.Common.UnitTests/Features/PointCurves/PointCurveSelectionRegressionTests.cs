@@ -28,7 +28,7 @@ public class PointCurveSelectionRegressionTests
     private static readonly GuildId _guild = new(2);
     private static readonly ContextId _context = new(2);
     private static readonly RankedMapId _map = new(1);
-    private static readonly Point.PointId _point = new(3);
+    private static readonly PointId _point = new(3);
 
     private static readonly CurvePoint[] _acceptedWins = [(1, 0), (0.9, 0), (0.6, 1), (0, 0)];
     private static readonly CurvePoint[] _pendingWins = [(1, 1), (0.9, 1), (0.6, 0), (0, 0)];
@@ -71,7 +71,8 @@ public class PointCurveSelectionRegressionTests
             InterceptionResult<int> result,
             CancellationToken cancellationToken = default)
         {
-            if (Capture && command.CommandText.Contains("pg_advisory_xact_lock_shared", StringComparison.Ordinal))
+            if (Capture && command.CommandText.Contains("pg_advisory_xact_lock_shared", StringComparison.Ordinal)
+                        && command.CommandText.Contains("AS players(id)", StringComparison.Ordinal))
                 PlayerLockCommands++;
 
             if (!Capture || !command.CommandText.Contains("DENSE_RANK()", StringComparison.Ordinal))
@@ -364,7 +365,7 @@ public class PointCurveSelectionRegressionTests
 
         var other = new Point
         {
-            Id = new Point.PointId(4),
+            Id = new PointId(4),
             GuildId = _guild,
             Info = PointInfo.TryCreate("Other", "Unrelated ranks").Value,
             CurveSettings = new CurveSettings

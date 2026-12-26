@@ -36,7 +36,7 @@ GuildSaber ranks Beat Saber maps and tracks player scores and achievements for g
 
 ### Scoring
 
-**Point.** A guild-defined scoring unit, such as CPP or CAP, with its own scoring and weighting rules. A context can have multiple points attached to it.
+**Point.** A guild-defined scoring unit, such as CPP or CAP, with its own scoring and weighting rules. A guild can share a point across contexts. Each context scores plays using its attached points and keeps its own rankings. A point still belongs to the guild when no context uses it.
 
 **Score verdict.** A guild's moderation decision to accept or refuse a player's score. It applies across every **context** and **point** in that guild.
 

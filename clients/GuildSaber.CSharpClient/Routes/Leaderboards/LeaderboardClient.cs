@@ -16,9 +16,9 @@ public sealed class LeaderboardClient(
     JsonSerializerOptions jsonOptions)
 {
     private Uri GetRankedMapLeaderboardUrl(
-        int contextId,
-        int pointId,
-        long rankedMapId,
+        ContextId contextId,
+        PointId pointId,
+        RankedMapId rankedMapId,
         LeaderboardRequests.Filters requestFilters,
         PaginatedRequestOptions<LeaderboardRequests.ERankedMapLeaderboardSorter> requestOptions)
         => new(
@@ -30,8 +30,8 @@ public sealed class LeaderboardClient(
         );
 
     private Uri GetMemberPointStatLeaderboardUrl(
-        int contextId,
-        int pointId,
+        ContextId contextId,
+        PointId pointId,
         LeaderboardRequests.Filters requestFilters,
         PaginatedRequestOptions<LeaderboardRequests.EMemberStatLeaderboardSorter> requestOptions)
         => new(
@@ -44,7 +44,7 @@ public sealed class LeaderboardClient(
 
     private Uri GetMemberCategoryPointStatLeaderboardUrl(
         ContextId contextId,
-        int pointId,
+        PointId pointId,
         CategoryId categoryId,
         LeaderboardRequests.Filters requestFilters,
         PaginatedRequestOptions<LeaderboardRequests.EMemberStatLeaderboardSorter> requestOptions)
@@ -67,9 +67,9 @@ public sealed class LeaderboardClient(
     /// <param name="token">Cancellation token.</param>
     /// <returns>A result containing a paginated list of ranked scores with player information.</returns>
     public async Task<Result<PagedList<RankedScoreWithPlayer>>> GetRankedMapLeaderboardAsync(
-        int contextId,
-        int pointId,
-        long rankedMapId,
+        ContextId contextId,
+        PointId pointId,
+        RankedMapId rankedMapId,
         LeaderboardRequests.Filters requestFilters,
         PaginatedRequestOptions<LeaderboardRequests.ERankedMapLeaderboardSorter> requestOptions,
         CancellationToken token = default)
@@ -96,8 +96,8 @@ public sealed class LeaderboardClient(
     /// <param name="token">Cancellation token.</param>
     /// <returns>A result containing a paginated list of member point stats.</returns>
     public async Task<Result<PagedList<MemberPointStat>>> GetMemberPointStatLeaderboardAsync(
-        int contextId,
-        int pointId,
+        ContextId contextId,
+        PointId pointId,
         LeaderboardRequests.Filters requestFilters,
         PaginatedRequestOptions<LeaderboardRequests.EMemberStatLeaderboardSorter> requestOptions,
         CancellationToken token = default)
@@ -125,7 +125,7 @@ public sealed class LeaderboardClient(
     /// <returns>A result containing a paginated list of member point stats for the specified category.</returns>
     public async Task<Result<PagedList<MemberPointStat>>> GetMemberCategoryPointStatLeaderboardAsync(
         ContextId contextId,
-        int pointId,
+        PointId pointId,
         CategoryId categoryId,
         LeaderboardRequests.Filters requestFilters,
         PaginatedRequestOptions<LeaderboardRequests.EMemberStatLeaderboardSorter> requestOptions,
@@ -163,9 +163,9 @@ public sealed class LeaderboardClient(
     /// Enumeration stops automatically after receiving null, an empty array, or an error.
     /// </remarks>
     public async IAsyncEnumerable<Result<RankedScoreWithPlayer[]>> GetRankedMapLeaderboardAsyncEnumerable(
-        int contextId,
-        int pointId,
-        long rankedMapId,
+        ContextId contextId,
+        PointId pointId,
+        RankedMapId rankedMapId,
         LeaderboardRequests.Filters requestFilters,
         PaginatedRequestOptions<LeaderboardRequests.ERankedMapLeaderboardSorter> requestOptions,
         [EnumeratorCancellation] CancellationToken token = default)
@@ -213,8 +213,8 @@ public sealed class LeaderboardClient(
     /// Enumeration stops automatically after receiving null, an empty array, or an error.
     /// </remarks>
     public async IAsyncEnumerable<Result<MemberPointStat[]>> GetMemberPointStatLeaderboardAsyncEnumerable(
-        int contextId,
-        int pointId,
+        ContextId contextId,
+        PointId pointId,
         LeaderboardRequests.Filters requestFilters,
         PaginatedRequestOptions<LeaderboardRequests.EMemberStatLeaderboardSorter> requestOptions,
         [EnumeratorCancellation] CancellationToken token = default)
@@ -263,7 +263,7 @@ public sealed class LeaderboardClient(
     /// </remarks>
     public async IAsyncEnumerable<Result<MemberPointStat[]>> GetMemberCategoryPointStatLeaderboardAsyncEnumerable(
         ContextId contextId,
-        int pointId,
+        PointId pointId,
         CategoryId categoryId,
         LeaderboardRequests.Filters requestFilters,
         PaginatedRequestOptions<LeaderboardRequests.EMemberStatLeaderboardSorter> requestOptions,

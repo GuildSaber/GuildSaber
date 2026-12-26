@@ -22,7 +22,7 @@ public static class RankedScoreResponses
     public abstract record RankedScore(
         RankedScoreId Id,
         PlayerId PlayerId,
-        int PointId,
+        PointId PointId,
         RankedMapId RankedMapId,
         DateTimeOffset EditedAt,
         Score Score,
@@ -34,7 +34,7 @@ public static class RankedScoreResponses
         public sealed record ValidRankedScore(
             RankedScoreId Id,
             PlayerId PlayerId,
-            int PointId,
+            PointId PointId,
             RankedMapId RankedMapId,
             DateTimeOffset EditedAt,
             Score Score,
@@ -49,7 +49,7 @@ public static class RankedScoreResponses
         public sealed record PendingRankedScore(
             RankedScoreId Id,
             PlayerId PlayerId,
-            int PointId,
+            PointId PointId,
             RankedMapId RankedMapId,
             DateTimeOffset EditedAt,
             Score Score,
@@ -62,7 +62,7 @@ public static class RankedScoreResponses
         public sealed record AcceptedRankedScore(
             RankedScoreId Id,
             PlayerId PlayerId,
-            int PointId,
+            PointId PointId,
             RankedMapId RankedMapId,
             DateTimeOffset EditedAt,
             Score Score,
@@ -77,7 +77,7 @@ public static class RankedScoreResponses
         public sealed record RefusedRankedScore(
             RankedScoreId Id,
             PlayerId PlayerId,
-            int PointId,
+            PointId PointId,
             RankedMapId RankedMapId,
             DateTimeOffset EditedAt,
             Score Score,
@@ -90,7 +90,7 @@ public static class RankedScoreResponses
         public sealed record InvalidRankedScore(
             RankedScoreId Id,
             PlayerId PlayerId,
-            int PointId,
+            PointId PointId,
             RankedMapId RankedMapId,
             DateTimeOffset EditedAt,
             Score Score,

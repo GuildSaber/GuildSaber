@@ -223,10 +223,8 @@ public sealed class ContextSyncService(
         if (blockers.Length > 0)
             return Failure<bool, WriteError>(new WriteError.RankingsInUse(blockers));
 
-        var maps = dbContext.RankedMaps.Where(x => x.ContextId == contextId);
-        await RankedScoreUpdateRankPipeline.LockMapsAsync(await maps.Select(x => x.Id).ToArrayAsync(token),
-            dbContext, token);
-        var removedMaps = await maps.ExecuteDeleteAsync(token);
+        await RankedScoreUpdateRankPipeline.LockContextMapsAsync(contextId, dbContext, token);
+        var removedMaps = await dbContext.RankedMaps.Where(x => x.ContextId == contextId).ExecuteDeleteAsync(token);
         var removedCategories =
             await dbContext.Categories.Where(x => x.ContextId == contextId).ExecuteDeleteAsync(token);
         return Success<bool, WriteError>(removedMaps + removedCategories > 0);

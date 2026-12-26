@@ -1,10 +1,12 @@
 using System.Data;
+using System.Runtime.CompilerServices;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Lines.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Profiles.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Services;
 using GuildSaber.Database.Contexts.Server;
+using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Lines;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Profiles;
 using Microsoft.EntityFrameworkCore;
@@ -79,13 +81,15 @@ public sealed class AchievementProfileService(ServerDbContext dbContext, Achieve
                 var profile => new Defaults(profile.Items.Select(item => item.ToItem()).ToArray(), profile.MainLineId)
             };
 
-    public async Task<AchievementProfileResponses.MemberProfile> ReadEffectiveAsync(
+    public async Task<AchievementProfileResponses.MemberProfile?> ReadEffectiveAsync(
         ContextId contextId, PlayerId member, PlayerId? viewer, CancellationToken token)
     {
         var customProfile = dbContext.MemberAchievementProfiles
             .Where(x => x.ContextId == contextId && x.PlayerId == member);
         var visible = dbContext.Achievements.Where(AchievementMappers.VisibleTo(dbContext, viewer));
-        return await dbContext.ContextMembers.AsSingleQuery()
+
+        return await dbContext.ContextMembers
+                .AsSingleQuery()
                 .Where(x => x.ContextId == contextId && x.PlayerId == member)
                 .Select(x => new
                 {
@@ -93,19 +97,22 @@ public sealed class AchievementProfileService(ServerDbContext dbContext, Achieve
                     CustomItems = x.ProfileItems
                         .Where(item => item.AchievementId == null || visible.Any(a => a.Id == item.AchievementId))
                         .OrderBy(item => item.Position)
-                        .Select(item => new ProfileTarget(item.AchievementId, item.LineId)).ToArray(),
+                        .Select(item => new ProfileTarget(item.AchievementId, item.LineId))
+                        .ToArray(),
                     DefaultItems = x.Context.ProfileItems
-                        .Where(item => !customProfile.Any() &&
-                                       (item.AchievementId == null || visible.Any(a => a.Id == item.AchievementId)))
+                        .Where(item => !customProfile.Any()
+                                       && (item.AchievementId == null || visible.Any(a => a.Id == item.AchievementId)))
                         .OrderBy(item => item.Position)
-                        .Select(item => new ProfileTarget(item.AchievementId, item.LineId)).ToArray()
+                        .Select(item => new ProfileTarget(item.AchievementId, item.LineId))
+                        .ToArray()
                 })
                 .SingleOrDefaultAsync(token) switch
             {
-                { IsCustom: true } profile => new AchievementProfileResponses.MemberProfile(false,
-                    profile.CustomItems.Select(item => item.ToItem()).ToArray()),
-                var profile => new AchievementProfileResponses.MemberProfile(true,
-                    profile?.DefaultItems.Select(item => item.ToItem()).ToArray() ?? [])
+                null => null,
+                var profile => new AchievementProfileResponses.MemberProfile(!profile.IsCustom,
+                    (profile.IsCustom ? profile.CustomItems : profile.DefaultItems)
+                    .Select(item => item.ToItem())
+                    .ToArray())
             };
     }
 
@@ -224,19 +231,33 @@ public sealed class AchievementProfileService(ServerDbContext dbContext, Achieve
     private async Task<Result<bool, SaveError>> SetMemberUnderLockAsync(
         ContextId contextId, PlayerId playerId, Selection? selection, CancellationToken token)
     {
+        // A departure can remove the membership independently of the context lock.
+        const string sql = $$"""
+                             SELECT "{{nameof(ContextMember.GuildId)}}"
+                             FROM "{{nameof(ServerDbContext.ContextMembers)}}"
+                             WHERE "{{nameof(ContextMember.ContextId)}}" = {0}
+                               AND "{{nameof(ContextMember.PlayerId)}}" = {1}
+                             FOR KEY SHARE
+                             """;
+
         dbContext.ChangeTracker.Clear();
-        var guildId = await dbContext.ContextMembers.Where(x => x.ContextId == contextId && x.PlayerId == playerId)
-            .Select(x => (GuildId?)x.GuildId).SingleOrDefaultAsync(token);
-        if (guildId is null)
-            return new SaveError.NotFound();
-        if (selection is not null &&
-            await ValidateItemsAsync(contextId, selection.Items, playerId, authoring: false, token: token) is { } error)
+        var guildId = await dbContext.ContextMembers
+            .FromSql(FormattableStringFactory.Create(sql, contextId.Value, playerId.Value))
+            .Select(x => (GuildId?)x.GuildId)
+            .SingleOrDefaultAsync(token);
+
+        if (guildId is null) return new SaveError.NotFound();
+
+        if (selection is not null
+            && await ValidateItemsAsync(contextId, selection.Items, playerId, authoring: false, token) is { } error)
             return error;
 
-        await dbContext.MemberProfileItems.Where(x => x.ContextId == contextId && x.PlayerId == playerId)
+        await dbContext.MemberProfileItems
+            .Where(x => x.ContextId == contextId && x.PlayerId == playerId)
             .ExecuteDeleteAsync(token);
-        var profile =
-            dbContext.MemberAchievementProfiles.Where(x => x.ContextId == contextId && x.PlayerId == playerId);
+        var profile = dbContext.MemberAchievementProfiles
+            .Where(x => x.ContextId == contextId && x.PlayerId == playerId);
+
         if (selection is null)
         {
             await profile.ExecuteDeleteAsync(token);

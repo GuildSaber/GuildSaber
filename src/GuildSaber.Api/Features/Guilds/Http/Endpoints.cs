@@ -5,10 +5,10 @@ using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Contexts;
 using GuildSaber.Api.Features.Guilds.Members;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Shared;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
-using GuildSaber.Database.Extensions;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.JsonPatch.SystemTextJson;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +17,6 @@ using ContextInfo = GuildSaber.Database.Models.Server.Guilds.ContextInfo;
 using ServerGuild = GuildSaber.Database.Models.Server.Guilds.Guild;
 using static GuildSaber.Api.Features.Guilds.Http.GuildRequests;
 using static GuildSaber.Api.Features.Guilds.Http.GuildResponses;
-using GuildDiscordInfo = GuildSaber.Database.Models.Server.Guilds.GuildDiscordInfo;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace GuildSaber.Api.Features.Guilds.Http;
@@ -33,6 +32,8 @@ public class GuildEndpoints : IEndpoints
             .WithTag("Guilds", description: "Endpoints for managing guilds in the server.");
 
         group.MapGet("/", GetGuildsAsync)
+            .WithPlayerReadQueue()
+            .CachePublicRead()
             .WithName("GetGuilds")
             .WithSummary("Get all guilds paginated")
             .WithDescription("Get all guilds in the server, with optional search and sorting.");
@@ -47,6 +48,8 @@ public class GuildEndpoints : IEndpoints
             .RequireAuthorization();
 
         group.MapGet("/{guildId}", GetGuildAsync)
+            .WithPlayerReadQueue()
+            .CachePublicRead()
             .WithName(GetGuildName)
             .WithSummary("Get a guild")
             .WithDescription("Get a specific guild by its Id.");
@@ -61,6 +64,8 @@ public class GuildEndpoints : IEndpoints
             .RequireGuildPermission(EPermission.GuildLeader);
 
         group.MapGet("/{guildId}/extended", GetGuildExtendedAsync)
+            .WithPlayerReadQueue()
+            .CachePublicRead()
             .WithName("GetGuildExtended")
             .WithSummary("Get a guild with extended information")
             .WithDescription("Get a specific guild with extended information by its Id."
@@ -90,6 +95,32 @@ public class GuildEndpoints : IEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireGuildPermission(EPermission.GuildLeader);
 
+        group.MapPut("/{guildId}/contexts/{contextId}", UpdateGuildContextAsync)
+            .WithName("UpdateGuildContext")
+            .WithSummary("Replace a context's name and description.")
+            .WithDescription(
+                "Only the display information changes. Synced contexts keep their own names and descriptions.")
+            .ProducesValidationProblem()
+            .RequireGuildPermission(EPermission.GuildLeader);
+
+        group.MapGet("/{guildId}/contexts/{contextId}/deletion-preview", GetContextDeletionPreviewAsync)
+            .WithName("GetContextDeletionPreview")
+            .WithSummary("Check what deleting a context would remove.")
+            .WithDescription("Show the current name, deletion blockers and counts before asking for confirmation.")
+            .WithNoStore()
+            .RequireGuildPermission(EPermission.GuildLeader);
+
+        group.MapDelete("/{guildId}/contexts/{contextId}", DeleteGuildContextAsync)
+            .WithName("DeleteGuildContext")
+            .WithExpensiveRequestLimit()
+            .WithSummary("Permanently delete a non-default context.")
+            .WithDescription("Disable sync first and confirm the exact current name. Deletes local memberships, "
+                             + "rankings, categories, proposal history, achievements and progress. "
+                             + "Guild memberships, point definitions and raw plays are preserved.")
+            .ProducesValidationProblem()
+            .Produces<ContextDeletionConflict>(StatusCodes.Status409Conflict, "application/problem+json")
+            .RequireGuildPermission(EPermission.GuildLeader);
+
         group.MapGet("/{guildId}/context-sync", GetContextSyncAsync)
             .WithName("GetContextSync")
             .WithSummary("Get the guild's source and target contexts.")
@@ -99,6 +130,7 @@ public class GuildEndpoints : IEndpoints
 
         group.MapPut("/{guildId}/context-sync", SetContextSyncAsync)
             .WithName("SetContextSync")
+            .WithExpensiveRequestLimit()
             .WithSummary("Sync categories and ranked maps to another context in the guild.")
             .WithDescription("The target must be empty or an unchanged copy of the source. Its categories and rankings "
                              + "become read-only. Achievements, members and points stay local to each context.")
@@ -115,6 +147,7 @@ public class GuildEndpoints : IEndpoints
 
         group.MapDelete("/{guildId}/contexts/{contextId}/rankings", ClearContextRankingsAsync)
             .WithName("ClearContextRankings")
+            .WithExpensiveRequestLimit()
             .WithSummary("Remove all ranked maps and categories in a context.")
             .WithDescription("Keeps proposal history, raw scores and achievements. Active sync or achievement "
                              + "references to ranked maps or categories block deletion.")
@@ -124,7 +157,10 @@ public class GuildEndpoints : IEndpoints
         group.MapPatch("/{guildId}", PatchGuildAsync)
             .WithName("PatchGuild")
             .WithSummary("Patch a guild")
-            .WithDescription("Edit fields of a guild only by the given properties (json patch rfc6902).")
+            .WithDescription("Apply JSON Patch (RFC 6902). The guild ID and creation time are read-only. Only managers "
+                             + "can change guild status or transfer a Discord server from another guild. "
+                             + "A concurrent edit can return 409.")
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireGuildPermission(EPermission.GuildLeader);
 
         group.MapPut("/{guildId}/logo", UploadGuildLogoAsync)
@@ -179,9 +215,12 @@ public class GuildEndpoints : IEndpoints
 
     private static async Task<Results<Ok<GuildContext>, NotFound>> GetGuildContextAsync(
         GuildId guildId, ContextId contextId, ServerDbContext dbContext, CancellationToken token)
-        => await dbContext.Contexts.Where(x => x.GuildId == guildId && x.Id == contextId)
+        => await dbContext.Contexts
+            .Where(x => x.GuildId == guildId && x.Id == contextId)
+            .AsSplitQuery()
             .Select(GuildMappers.MapGuildContextExpression())
-            .Cast<GuildContext?>().SingleOrDefaultAsync(token) is { } context
+            .Cast<GuildContext?>()
+            .SingleOrDefaultAsync(token) is { } context
             ? TypedResults.Ok(context)
             : TypedResults.NotFound();
 
@@ -195,11 +234,9 @@ public class GuildEndpoints : IEndpoints
         CreateGuildContextAsync(
             GuildId guildId, CreateContext request, GuildContextService service, CancellationToken token)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-                { ["name"] = ["Enter a context name."] });
+        if (!ParseContextInfo(request.Name, request.Description).TryGetValue(out var info, out var errors))
+            return TypedResults.ValidationProblem(errors);
 
-        var info = new ContextInfo(request.Name.Trim(), request.Description?.Trim() ?? string.Empty);
         if (!(await service.CreateAsync(guildId, info, token)).TryGetValue(out var context, out var error))
             return error switch
             {
@@ -213,6 +250,65 @@ public class GuildEndpoints : IEndpoints
             };
 
         return TypedResults.CreatedAtRoute(context, GetGuildContextName, new { guildId, contextId = context.Id });
+    }
+
+    private static async Task<Results<NoContent, NotFound, ValidationProblem>> UpdateGuildContextAsync(
+        GuildId guildId, ContextId contextId, UpdateContext request, ServerDbContext dbContext, CancellationToken token)
+    {
+        if (!ParseContextInfo(request.Name, request.Description).TryGetValue(out var info, out var errors))
+            return TypedResults.ValidationProblem(errors);
+
+        var updated = await dbContext.Contexts
+            .Where(x => x.GuildId == guildId && x.Id == contextId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Info, info), token);
+
+        return updated == 1 ? TypedResults.NoContent() : TypedResults.NotFound();
+    }
+
+    private static Result<ContextInfo, Dictionary<string, string[]>> ParseContextInfo(string name, string? description)
+        => string.IsNullOrWhiteSpace(name)
+            ? Failure<ContextInfo, Dictionary<string, string[]>>(new Dictionary<string, string[]>
+            {
+                ["name"] = ["Enter a context name."]
+            })
+            : Success<ContextInfo, Dictionary<string, string[]>>(
+                new ContextInfo(name.Trim(), description?.Trim() ?? ""));
+
+    private static async Task<Results<Ok<ContextDeletionPreview>, NotFound>> GetContextDeletionPreviewAsync(
+        GuildId guildId, ContextId contextId, ServerDbContext dbContext, CancellationToken token)
+        => await dbContext.Contexts
+            .Where(x => x.GuildId == guildId && x.Id == contextId)
+            .Select(GuildMappers.MapContextDeletionPreview(dbContext.ContextSyncs))
+            .SingleOrDefaultAsync(token) is { } preview
+            ? TypedResults.Ok(preview)
+            : TypedResults.NotFound();
+
+    private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> DeleteGuildContextAsync(
+        GuildId guildId, ContextId contextId, [AsParameters] DeleteContextOptions options,
+        GuildContextService service, CancellationToken token)
+    {
+        if (!(await service.DeleteAsync(guildId, contextId, options.ConfirmName, token)).TryGetError(out var error))
+            return TypedResults.NoContent();
+
+        return error switch
+        {
+            GuildContextService.DeleteError.NotFound => TypedResults.NotFound(),
+            GuildContextService.DeleteError.DefaultContext => Conflict("default_context",
+                "The default context cannot be deleted."),
+            GuildContextService.DeleteError.NameMismatch => Conflict("context_name_mismatch",
+                "Enter the exact current context name to confirm deletion."),
+            GuildContextService.DeleteError.SyncActive(var sync) => Conflict("context_sync_active",
+                "Disable context sync before deleting either context.", sync)
+        };
+
+        static ProblemHttpResult Conflict(string code, string detail, ContextSync? sync = null)
+        {
+            var extensions = new Dictionary<string, object?> { ["code"] = code };
+
+            if (sync is not null) extensions["sync"] = sync;
+
+            return TypedResults.Problem(detail, statusCode: StatusCodes.Status409Conflict, extensions: extensions);
+        }
     }
 
     private static async Task<Results<Ok<ContextSync>, NoContent>> GetContextSyncAsync(
@@ -326,7 +422,7 @@ public class GuildEndpoints : IEndpoints
 
         return TypedResults.Ok(await query
             .ApplySortOrder(sortBy, order)
-            .Select(GuildMappers.MapGuildExpression)
+            .Select(GuildMappers.MapGuildExpression())
             .ToPagedListAsync(page, pageSize, token));
     }
 
@@ -371,10 +467,11 @@ public class GuildEndpoints : IEndpoints
         };
 
     private static async Task<Results<Ok<Guild>, NotFound>> GetGuildAsync(
-        GuildId guildId, ServerDbContext dbContext)
-        => await dbContext.Guilds.Where(x => x.Id == guildId)
-                .Select(GuildMappers.MapGuildExpression)
-                .FirstOrDefaultAsync()
+        GuildId guildId, ServerDbContext dbContext, CancellationToken token)
+        => await dbContext.Guilds
+                .Where(x => x.Id == guildId)
+                .Select(GuildMappers.MapGuildExpression())
+                .FirstOrDefaultAsync(token)
             switch
             {
                 null => TypedResults.NotFound(),
@@ -382,22 +479,23 @@ public class GuildEndpoints : IEndpoints
             };
 
     private static async Task<Results<Ok<GuildExtended>, NotFound>> GetGuildExtendedAsync(
-        GuildId guildId, ServerDbContext dbContext)
-        => await dbContext.Guilds.AsSplitQuery()
+        GuildId guildId, ServerDbContext dbContext, CancellationToken token)
+        => await dbContext.Guilds
+                .AsSplitQuery()
                 .Where(x => x.Id == guildId)
                 .Select(GuildMappers.MapGuildExtendedExpression)
-                .FirstOrDefaultAsync() switch
+                .FirstOrDefaultAsync(token) switch
             {
                 null => TypedResults.NotFound(),
                 var guildExtended => TypedResults.Ok(guildExtended)
             };
 
     private static async Task<Results<Ok<Guild>, NotFound>> GetGuildByDiscordIdAsync(
-        DiscordGuildId discordGuildId, ServerDbContext dbContext)
+        DiscordGuildId discordGuildId, ServerDbContext dbContext, CancellationToken token)
         => await dbContext.Guilds
                 .Where(x => x.DiscordInfo.MainDiscordGuildId == discordGuildId)
-                .Select(GuildMappers.MapGuildExpression)
-                .FirstOrDefaultAsync()
+                .Select(GuildMappers.MapGuildExpression())
+                .FirstOrDefaultAsync(token)
             switch
             {
                 null => TypedResults.NotFound(),
@@ -405,95 +503,33 @@ public class GuildEndpoints : IEndpoints
             };
 
     private static async Task<Results<Ok<GuildId>, NotFound>> LookupGuildIdByDiscordGuildIdAsync(
-        DiscordGuildId discordGuildId, ServerDbContext dbContext)
+        DiscordGuildId discordGuildId, ServerDbContext dbContext, CancellationToken token)
         => await dbContext.Guilds
                 .Where(x => x.DiscordInfo.MainDiscordGuildId == discordGuildId)
                 .Select(x => (GuildId?)x.Id)
-                .FirstOrDefaultAsync() switch
+                .FirstOrDefaultAsync(token) switch
             {
                 null => TypedResults.NotFound(),
                 { } guildId => TypedResults.Ok(guildId)
             };
 
-
-    private static async Task<Results<Ok<Guild>, BadRequest<string>, ValidationProblem>> PatchGuildAsync(
-        GuildId guildId,
-        [FromBody] JsonPatchDocument<Guild> patch,
-        ServerDbContext dbContext,
-        ClaimsPrincipal claims)
+    private static async Task<Results<Ok<Guild>, NotFound, ValidationProblem, ProblemHttpResult>> PatchGuildAsync(
+        GuildId guildId, [FromBody] JsonPatchDocument<Guild> patch, GuildService service, ClaimsPrincipal claims,
+        CancellationToken token)
     {
-        var patchedRequest = await dbContext.Guilds.Where(x => x.Id == guildId)
-            .Select(x => x.Map())
-            .FirstOrDefaultAsync();
+        var manager = claims.IsManager();
+        var permissions =
+            new GuildService.PatchPermissions(CanChangeStatus: manager, CanTransferDiscordServer: manager);
 
-        if (patchedRequest is null)
-            return TypedResults.BadRequest($"Guild with id {guildId} not found");
-
-        if (patch.Operations
-                .Any(x => string.Equals(x.path, $"/{nameof(Guild.Status)}", StringComparison.OrdinalIgnoreCase))
-            && !claims.IsManager())
-            return TypedResults.BadRequest("Only managers can modify guild status.");
-
-        var patchError = new Dictionary<string, string[]>();
-        patch.ApplyTo(patchedRequest, error =>
-        {
-            var path = error.Operation.path;
-            if (!patchError.ContainsKey(path))
-                patchError[path] = [];
-
-            patchError[path] = patchError[path].Append(error.ErrorMessage).ToArray();
-        });
-
-        if (patchError.Count > 0)
-            return TypedResults.ValidationProblem(detail: "Failed to apply patch due to errors.", errors: patchError);
-
-        if (patchedRequest.Id != guildId)
-            return TypedResults.BadRequest(
-                $"GuildId in the patch body: {patchedRequest.Id} isn't the same as the route GuildId: {guildId}");
-
-        if (!GuildService.ValidateGuildCreationRequest(
-                    patchedRequest.Info,
-                    patchedRequest.Requirements,
-                    patchedRequest.DiscordInfo.InviteCode)
-                .TryGetValue(out var tuple, out var errors))
-            return TypedResults.ValidationProblem(detail: "Failed to create guild due to validation errors.",
-                errors: errors);
-
-        if (!patchedRequest.DiscordInfo.Map().TryGetValue(out var discordInfo, out var discordInfoError))
-            return TypedResults.ValidationProblem(detail: "Failed to validate Discord info.",
-                errors: new Dictionary<string, string[]> { { nameof(Guild.DiscordInfo), [discordInfoError] } });
-
-        // Make sure no other guild has the same MainDiscordGuildId
-        if (discordInfo is { MainDiscordGuildId: { } newDiscordGuildId })
-        {
-            var otherGuild = await dbContext.Guilds
-                .Where(x => x.Id != guildId && x.DiscordInfo.MainDiscordGuildId == newDiscordGuildId)
-                .FirstOrDefaultAsync();
-
-            if (otherGuild is not null)
+        return (await service.PatchAsync(guildId, patch, permissions, token)).TryGetValue(out var guild, out var error)
+            ? TypedResults.Ok(guild)
+            : error switch
             {
-                if (!claims.IsManager())
-                    return TypedResults.BadRequest(
-                        $"Discord Guild ID {newDiscordGuildId} is already assigned to another guild (ID: {otherGuild.Id})."
-                        +
-                        $"Only managers can reassign Discord Guild IDs."
-                    );
-
-                otherGuild.DiscordInfo = new GuildDiscordInfo(null, null, null, null);
-                await dbContext.UpdateAndSaveAsync(otherGuild);
-            }
-        }
-
-        var guild = new ServerGuild
-        {
-            Id = guildId,
-            Info = tuple.Item1,
-            Requirements = tuple.Item2,
-            Status = patchedRequest.Status.Map(),
-            DiscordInfo = discordInfo
-        };
-
-        return TypedResults.Ok(await dbContext.UpdateAndSaveAsync(guild, x => x.Map()));
+                GuildService.PatchError.NotFound => TypedResults.NotFound(),
+                GuildService.PatchError.Validation(var errors) => TypedResults.ValidationProblem(errors),
+                GuildService.PatchError.Conflict(var detail) => TypedResults.Problem(
+                    detail, statusCode: StatusCodes.Status409Conflict)
+            };
     }
 }
 

@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -27,6 +28,7 @@ public sealed class NotificationEndpoints : IEndpoints
             .WithDescription("Use nextBeforeId as the next page's beforeId with the same filters.");
 
         group.MapGet("/summary", GetNotificationSummaryAsync)
+            .WithPlayerReadQueue()
             .WithNoStore()
             .WithName("GetNotificationSummary")
             .WithSummary("Get unread counts and the latest notification ID for the inbox and each guild.");

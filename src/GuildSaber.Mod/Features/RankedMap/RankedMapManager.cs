@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading.Tasks;
 using GuildSaber.Api.Features.RankedMaps.Http;
 using GuildSaber.Api.Shared;
+using GuildSaber.Common.Result;
 using GuildSaber.CSharpClient;
 using GuildSaber.Mod.Features.GuildSaber.Caching;
 using GuildSaber.Mod.Features.GuildSaber.Runtime;
@@ -23,6 +25,8 @@ public sealed class RankedMapManager(
     StandardLevelScenesTransitionSetupDataSO standardLevelScenesTransitionSetupData,
     Logger logger) : IInitializable, IDisposable
 {
+    private const int SongLookupPageSize = 8;
+    private static readonly TimeSpan _scoreRefreshDelay = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan _rankedMapsCacheDuration = TimeSpan.FromMinutes(15);
 
     private static readonly Func<string, string>? _getLoadedLevelHash = typeof(Collections)
@@ -85,7 +89,7 @@ public sealed class RankedMapManager(
 
             logger.Debug("Refreshing ranked map data after level completion...");
 
-            await RefreshAfterPassAsync(level.beatmapKey, level.beatmapLevel, TimeSpan.FromSeconds(5));
+            await RefreshAfterPassAsync(level.beatmapKey, level.beatmapLevel, _scoreRefreshDelay);
         }
         catch (Exception exception)
         {
@@ -190,14 +194,17 @@ public sealed class RankedMapManager(
 
         await Task.Delay(delay);
         if (_snapshot is null) return;
+
         cacheStore.Remove(GetRankedMapsCacheKey(client, snapshot.CurrentContextId, snapshot.PlayerId, hash));
-        if (_snapshot.PlayerId != snapshot.PlayerId || _snapshot.CurrentContextId != snapshot.CurrentContextId
-                                                    || !ReferenceEquals(client, getClient()))
-            return;
+        if (!IsCurrentSelection()) return;
 
         await guildSaberManager.RefreshCurrentMemberStatsAsync();
-        if (_contentReady && CurrentSelection?.SongHash == hash)
+        if (_contentReady && IsCurrentSelection() && CurrentSelection?.SongHash == hash)
             await UpdateSelection(levelDetailViewController.beatmapKey, levelDetailViewController.beatmapLevel);
+
+        bool IsCurrentSelection() => _snapshot is { } current && current.PlayerId == snapshot.PlayerId
+                                                              && current.CurrentContextId == snapshot.CurrentContextId
+                                                              && ReferenceEquals(client, getClient());
     }
 
     private SongHash? GetSongHash(BeatmapLevel beatmap)
@@ -232,18 +239,44 @@ public sealed class RankedMapManager(
                 && version.Difficulty.Difficulty == difficulty
                 && string.Equals(version.Song.Hash, hash, StringComparison.OrdinalIgnoreCase)));
 
-    private Task<RankedMapWithScores[]> FetchRankedMaps(ContextId contextId, PlayerId playerId, SongHash hash)
-        => cacheStore.GetOrCreateAsync(
-            GetRankedMapsCacheKey(getClient(), contextId, playerId, hash), async () => (await getClient()
-                    .RankedMaps
-                    .GetWithScoresAsync(
-                        contextId,
-                        playerId,
-                        new RankedMapRequests.Filters(Search: hash),
-                        new PaginatedRequestOptions<RankedMapRequests.ERankedMapSorter>(Page: 1, PageSize: 8)))
-                .TryGetValue(out var mapList) && mapList.TotalCount != 0
-                    ? mapList.Data
-                    : [], _rankedMapsCacheDuration);
+    private async Task<RankedMapWithScores[]> FetchRankedMaps(ContextId contextId, PlayerId playerId, SongHash hash)
+    {
+        var client = getClient();
+        var key = GetRankedMapsCacheKey(client, contextId, playerId, hash);
+
+        try
+        {
+            // A failure on any page must evict the entire song lookup, including HTTP 429.
+            return await cacheStore.GetOrCreateAsync(key, () => FetchSongPagesAsync(client, contextId, playerId, hash),
+                _rankedMapsCacheDuration);
+        }
+        catch (RustExtensions.ErrorException exception)
+        {
+            logger.Warn(exception.Message);
+            return [];
+        }
+    }
+
+    private static async Task<RankedMapWithScores[]> FetchSongPagesAsync(
+        GuildSaberClient client, ContextId contextId, PlayerId playerId, SongHash hash)
+    {
+        var filters = new RankedMapRequests.Filters(Search: hash);
+        var options = new PaginatedRequestOptions<RankedMapRequests.ERankedMapSorter>(PageSize: SongLookupPageSize);
+        var page = await client.RankedMaps.GetWithScoresAsync(contextId, playerId, filters, options).Unwrap();
+        var lastPage = page.TotalPages;
+        List<RankedMapWithScores>? maps = null;
+
+        // A single hash can span several game modes. Most songs fit on the first page.
+        while (page.Data.Length == SongLookupPageSize && page.HasNextPage && options.Page < lastPage)
+        {
+            maps ??= [.. page.Data];
+            options.Page++;
+            page = await client.RankedMaps.GetWithScoresAsync(contextId, playerId, filters, options).Unwrap();
+            maps.AddRange(page.Data);
+        }
+
+        return maps?.ToArray() ?? page.Data;
+    }
 
     private static string GetRankedMapsCacheKey(GuildSaberClient client, ContextId contextId, PlayerId playerId,
                                                 SongHash hash)
