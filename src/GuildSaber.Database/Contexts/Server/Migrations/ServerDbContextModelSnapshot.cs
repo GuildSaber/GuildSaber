@@ -18,7 +18,7 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226011830_IndexPlaysByPlayerAndDifficulty";
+    public override string LastMigrationId => "20261226142523_QueuePendingMapRanks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1676,6 +1676,21 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PointId", "RankedMapId");
 
                 b.ToTable("RankedMapPointCurves");
+            });
+
+        modelBuilder.Entity("GuildSaber.Database.Models.Server.RankedScores.PendingMapRank", b =>
+            {
+                b.Property<long>("RankedMapId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTimeOffset>("QueuedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("RankedMapId");
+
+                b.HasIndex("QueuedAt", "RankedMapId");
+
+                b.ToTable("PendingMapRanks");
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.RankedScores.RankedScore", b =>

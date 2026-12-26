@@ -91,6 +91,7 @@ public class ServerDbContext : DbContext
     public DbSet<Hmd> Hmds { get; set; }
     public DbSet<Controller> Controllers { get; set; }
 
+    public DbSet<PendingMapRank> PendingMapRanks { get; set; }
     public DbSet<RankedScore> RankedScores { get; set; }
     public DbSet<ScoredRankedScore> ScoredRankedScores { get; set; }
     public DbSet<PointGivingRankedScore> PointGivingRankedScores { get; set; }

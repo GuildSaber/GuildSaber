@@ -25,7 +25,9 @@ public class LeaderboardEndpoints : IEndpoints
         group.MapGet("/ranked-maps/{rankedMapId}/leaderboard", GetRankedMapLeaderboardAsync)
             .WithName("GetContextPointRankedMapLeaderboard")
             .WithSummary("Get the leaderboard for a ranked map within a context point, paginated.")
-            .WithDescription("Get the leaderboard for a ranked map within a context point by its Id, paginated.");
+            .WithDescription("Returns a page of scores for this map and point. When history ranks are deferred, "
+                             + "ranks and tie ordering for equal effective scores can lag behind imported plays "
+                             + "until the background worker refreshes the map.");
 
         group.MapGet("/leaderboard", GetMemberPointStatLeaderboardAsync)
             .WithName("GetMemberPointStatLeaderboard")

@@ -54,7 +54,7 @@ public sealed partial class ScoreAddOrUpdatePipeline
 
     internal Task<PipelineResult?> ImportAsync(
         AbstractScore score, PlatformAccountId platformId, CancellationToken token)
-        => ImportAsync([score], platformId, token);
+        => ImportAsync([score], platformId, false, token);
 
     internal async Task ImportLiveAsync(AbstractScore score, PlatformAccountId platformId, CancellationToken token)
     {
@@ -66,7 +66,7 @@ public sealed partial class ScoreAddOrUpdatePipeline
 
     /// <summary>Import consecutive, distinct plays from a single player's account.</summary>
     internal async Task<PipelineResult?> ImportAsync(
-        IReadOnlyList<AbstractScore> scores, PlatformAccountId platformId, CancellationToken token)
+        IReadOnlyList<AbstractScore> scores, PlatformAccountId platformId, bool deferRanks, CancellationToken token)
     {
         if (scores.Count == 0
             || scores.Any(s => s.PlayerId != scores[0].PlayerId || s.GetType() != scores[0].GetType()))
@@ -117,7 +117,8 @@ public sealed partial class ScoreAddOrUpdatePipeline
 
         if (!saved) return null;
 
-        return await RankScoresAsync(playerId, difficulties, previous, null, false, token);
+        return await RankScoresAsync(playerId, difficulties, previous, null,
+            deferRanks ? ERankingMode.DeferRanks : ERankingMode.Inline, token);
     }
 
     private static async Task SaveScoresAsync(

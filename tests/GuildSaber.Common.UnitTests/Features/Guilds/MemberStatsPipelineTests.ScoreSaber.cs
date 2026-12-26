@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using AwesomeAssertions;
 using GuildSaber.Api.Features.Players.Pipelines;
+using GuildSaber.Api.Features.RankedScores.Pipelines;
 using GuildSaber.Api.Features.Scores.Http;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Features.Scores.Services;
@@ -216,9 +217,10 @@ public partial class MemberStatsPipelineTests
     }
 
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task ScoreSaberHistory_ShouldOverlapStatisticsAndKeepRepeatedPlaysInOrder(bool cancel)
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    public async Task ScoreSaberHistory_ShouldOverlapStatisticsAndKeepRepeatedPlaysInOrder(bool cancel, bool deferRanks)
     {
         await using var database = await PointCurveTestDatabase.CreateAsync();
         var db = database.Context;
@@ -256,7 +258,7 @@ public partial class MemberStatsPipelineTests
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(statistics) };
         })) { BaseAddress = new Uri("https://scoresaber.test/") };
 
-        await using var provider = Services(database, new StatsQueries(), http);
+        await using var provider = Services(database, new StatsQueries(), http, deferHistoryRanks: deferRanks);
         await using var scope = provider.CreateAsyncScope();
         var pipeline = scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>();
         var player = new PlayerId(1);
@@ -278,6 +280,9 @@ public partial class MemberStatsPipelineTests
         (await db.ScoreSaberScores.SingleAsync(x => x.ScoreSaberScoreId == first.Id, cancellation.Token))
             .MaxCombo.Should().Be(8);
         (await db.MemberPointStats.SingleAsync(cancellation.Token)).PassCount.Should().Be(1);
+        (await db.PendingMapRanks.AnyAsync(cancellation.Token)).Should().Be(deferRanks);
+        if (deferRanks) await PendingMapRankPipeline.DrainAsync(db, cancellation.Token);
+
         (await db.PointGivingRankedScores.SingleAsync(x => x.IsSelected, cancellation.Token)).Rank.Should().Be(1);
     }
 

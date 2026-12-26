@@ -11,6 +11,7 @@ using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.RankedMaps;
 using GuildSaber.Api.Features.RankedMaps.Pipelines;
 using GuildSaber.Api.Features.RankedScores.Http;
+using GuildSaber.Api.Features.Scores;
 using GuildSaber.Api.Features.Scores.Jobs;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Features.Scores.Services;
@@ -184,8 +185,9 @@ public partial class MemberStatsPipelineTests
     private static ServiceProvider Services(
         PointCurveTestDatabase database, DbCommandInterceptor queries,
         HttpClient? client = null, IHeavyBackgroundTaskQueue? heavyQueue = null,
-        IBackgroundTaskQueue? queue = null)
+        IBackgroundTaskQueue? queue = null, bool deferHistoryRanks = false)
         => new ServiceCollection()
+            .Configure<ScoreImportSettings>(x => x.DeferHistoryRanks = deferHistoryRanks)
             .AddLogging()
             .AddHybridCache()
             .Services

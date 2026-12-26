@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
+using GuildSaber.Api.Features.Scores;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Features.Scores.Services;
 using GuildSaber.Common.Services.BeatLeader;
@@ -14,6 +15,7 @@ using GuildSaber.Database.Models.Mappers.BeatLeader;
 using GuildSaber.Database.Models.Mappers.ScoreSaber;
 using GuildSaber.Database.Models.Server.Scores;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using ScoreStatistics = GuildSaber.Common.Services.BeatLeader.Models.Responses.ScoreStatistics;
 
 namespace GuildSaber.Api.Features.Players.Pipelines;
@@ -27,6 +29,7 @@ public sealed class PlayerScoresPipeline(
     ControllerResolverService controllerResolver,
     ScoreAddOrUpdatePipeline addOrUpdatePipeline,
     MemberStatsPipeline members,
+    IOptions<ScoreImportSettings> settings,
     ILogger<PlayerScoresPipeline> logger)
 {
     private const int ScoreBatchSize = 128;
@@ -280,7 +283,8 @@ public sealed class PlayerScoresPipeline(
             var pending = batch;
 
             batch = new List<AbstractScore>(ScoreBatchSize);
-            var result = await addOrUpdatePipeline.ImportAsync(pending, batchOwner, token);
+            var result =
+                await addOrUpdatePipeline.ImportAsync(pending, batchOwner, settings.Value.DeferHistoryRanks, token);
 
             if (result is null) return batchOwner != account;
 

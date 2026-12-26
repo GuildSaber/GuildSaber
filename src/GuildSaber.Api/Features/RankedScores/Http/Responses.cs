@@ -8,6 +8,11 @@ namespace GuildSaber.Api.Features.RankedScores.Http;
 
 public static class RankedScoreResponses
 {
+    private const string RankDescription =
+        "Dense rank among selected valid and accepted scores on this map and point. "
+        + "Only selected scores have a current rank. With deferred history imports it can be zero or stale "
+        + "until the background worker refreshes the map.";
+
     [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
     [JsonDerivedType(typeof(ValidRankedScore), "Valid")]
     [JsonDerivedType(typeof(PendingRankedScore), "Pending")]
@@ -37,6 +42,7 @@ public static class RankedScoreResponses
             bool IsSelected,
             float RawPoints,
             int EffectiveScore,
+            [property: Description(RankDescription)]
             int Rank
         ) : RankedScore(Id, PlayerId, PointId, RankedMapId, EditedAt, Score, PrevScore, IsSelected, EffectiveScore);
 
@@ -64,6 +70,7 @@ public static class RankedScoreResponses
             bool IsSelected,
             float RawPoints,
             int EffectiveScore,
+            [property: Description(RankDescription)]
             int Rank
         ) : RankedScore(Id, PlayerId, PointId, RankedMapId, EditedAt, Score, PrevScore, IsSelected, EffectiveScore);
 

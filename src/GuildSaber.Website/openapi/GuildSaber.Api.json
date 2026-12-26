@@ -5435,7 +5435,7 @@
           "Leaderboards"
         ],
         "summary": "Get the leaderboard for a ranked map within a context point, paginated.",
-        "description": "Get the leaderboard for a ranked map within a context point by its Id, paginated.",
+        "description": "Returns a page of scores for this map and point. When history ranks are deferred, ranks and tie ordering for equal effective scores can lag behind imported plays until the background worker refreshes the map.",
         "operationId": "GetContextPointRankedMapLeaderboard",
         "parameters": [
           {
@@ -18367,6 +18367,7 @@
               "integer",
               "string"
             ],
+            "description": "Dense rank among selected valid and accepted scores on this map and point. Only selected scores have a current rank. With deferred history imports it can be zero or stale until the background worker refreshes the map.",
             "format": "int32"
           },
           "id": {
@@ -18681,6 +18682,7 @@
               "integer",
               "string"
             ],
+            "description": "Dense rank among selected valid and accepted scores on this map and point. Only selected scores have a current rank. With deferred history imports it can be zero or stale until the background worker refreshes the map.",
             "format": "int32"
           },
           "id": {

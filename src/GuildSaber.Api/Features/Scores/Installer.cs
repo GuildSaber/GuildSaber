@@ -13,6 +13,7 @@ public static class ScoresInstaller
     {
         if (Assembly.GetEntryAssembly()?.GetName().Name != "GetDocument.Insider")
             services
+                .AddHostedService<PendingMapRankWorker>()
                 .AddHostedService<BeatLeaderScoreSyncWorker>()
                 .AddHostedService<ScoreSaberScoreSyncWorker>();
 

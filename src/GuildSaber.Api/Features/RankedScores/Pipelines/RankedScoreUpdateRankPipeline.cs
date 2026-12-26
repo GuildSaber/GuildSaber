@@ -67,8 +67,8 @@ public static class RankedScoreUpdateRankPipeline
 
     /// <summary>Exclude a membership removal while scoring, including a player's first score on a map.</summary>
     /// <remarks>
-    ///     Take this lock before any map locks. Scorers share it. Removal needs exclusive access to discover every
-    ///     affected map. PostgreSQL's two-integer keys are separate from the bigint keys used for map locks.
+    ///     Take this lock before any map locks. A removal or a history sharing the map locks needs exclusive
+    ///     player access. PostgreSQL's two-integer keys are separate from the bigint keys used for map locks.
     /// </remarks>
     internal static Task LockPlayerAsync(
         PlayerId playerId, ServerDbContext dbContext, bool exclusive, CancellationToken token)
@@ -82,12 +82,20 @@ public static class RankedScoreUpdateRankPipeline
     }
 
     internal static Task LockPlayerAndMapsAsync(
-        PlayerId playerId, RankedMapId[] mapIds, ServerDbContext dbContext, CancellationToken token)
+        PlayerId playerId, RankedMapId[] mapIds, ServerDbContext dbContext, bool deferRanks, CancellationToken token)
     {
         if (dbContext.Database.CurrentTransaction is null)
             throw new InvalidOperationException("Score locks require an active transaction.");
 
         var ids = Array.ConvertAll(mapIds, static id => id.Value);
+
+        // A deferred history changes only this player's selections. Exclude competing writes
+        // for the same player while allowing other players on the same maps to score in parallel.
+        if (deferRanks)
+            return dbContext.Database.ExecuteSqlAsync($"""
+                                                       SELECT pg_advisory_xact_lock(0, {playerId.Value});
+                                                       SELECT pg_advisory_xact_lock_shared(-id) FROM unnest({ids}) AS maps(id) ORDER BY id
+                                                       """, token);
 
         return dbContext.Database.ExecuteSqlAsync($"""
                                                    SELECT pg_advisory_xact_lock_shared(0, {playerId.Value});

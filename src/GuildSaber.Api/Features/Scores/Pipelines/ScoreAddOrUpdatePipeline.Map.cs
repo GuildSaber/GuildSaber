@@ -119,7 +119,7 @@ public sealed partial class ScoreAddOrUpdatePipeline
             .ToHashSet();
         var points = new Dictionary<ContextId, PointForRanking[]> { [context.Id] = context.Points };
         var ranked = await RankAndSaveScoresAsync(
-            new ScoreRankingContext(context.Maps, existing, points, scores, curves), dbContext, token);
+            new ScoreRankingContext(context.Maps, existing, points, scores, curves), dbContext, null, token);
 
         if (updateRanks)
             await RankedScoreUpdateRankPipeline.UpdateLockedMapRanksAsync(currentMapIds, dbContext, pointId, token);

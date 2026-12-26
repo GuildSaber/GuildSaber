@@ -5,6 +5,7 @@ using GuildSaber.Api.Features.Guilds;
 using GuildSaber.Api.Features.Guilds.Contexts;
 using GuildSaber.Api.Features.MapRequests.Settings;
 using GuildSaber.Api.Features.RankedMaps;
+using GuildSaber.Api.Features.Scores;
 using GuildSaber.Common.Settings;
 
 namespace GuildSaber.Api.Setup;
@@ -41,6 +42,10 @@ public static class SettingsSetup
         builder.Services
             .AddOptionsWithValidateOnStart<RedirectSettings>()
             .Bind(authSettings.GetSection(nameof(AuthSettings.Redirect))).ValidateDataAnnotations();
+
+        builder.Services
+            .AddOptionsWithValidateOnStart<ScoreImportSettings>()
+            .Bind(builder.Configuration.GetSection("Scores"));
 
         var guildSettings = builder.Configuration.GetSection(GuildSettings.GuildSettingsSectionKey);
         builder.Services

@@ -63,27 +63,28 @@ public sealed partial class ScoreAddOrUpdatePipeline(
         await SaveScoresAsync([scoreToAdd], difficulties, dbContext, previous, token);
 
         return await RankScoresAsync(scoreToAdd.PlayerId, difficulties, previous, null,
-            refreshCurveBenchmarks, token);
+            refreshCurveBenchmarks ? ERankingMode.RefreshCurveBenchmarks : ERankingMode.Inline, token);
     }
 
     public Task<PipelineResult> RecalculateAsync(AbstractScore score, GuildId? guildId, CancellationToken token)
-        => RankScoresAsync(score.PlayerId, [score.SongDifficultyId], null, guildId, true, token);
+        => RankScoresAsync(score.PlayerId, [score.SongDifficultyId], null, guildId,
+            ERankingMode.RefreshCurveBenchmarks, token);
 
     internal Task<PipelineResult> RecalculateAsync(
         PlayerId playerId, SongDifficultyId[] difficultyIds, CancellationToken token)
-        => RankScoresAsync(playerId, difficultyIds, null, null, true, token);
+        => RankScoresAsync(playerId, difficultyIds, null, null, ERankingMode.RefreshCurveBenchmarks, token);
 
     private async Task<PipelineResult> RankScoresAsync(
         PlayerId playerId, SongDifficultyId[] difficultyIds, IReadOnlyDictionary<ScoreId, StoredScore>? previous,
-        GuildId? guildId, bool refreshCurveBenchmarks, CancellationToken token)
+        GuildId? guildId, ERankingMode mode, CancellationToken token)
     {
         // A connection failure can hide a successful commit. A retry may see no further changes.
         var refreshes = new HashSet<(RankedMapId MapId, Point.PointId PointId)>();
         var result = await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
-            (pipeline: this, playerId, difficultyIds, previous, guildId, refreshCurveBenchmarks, refreshes),
+            (pipeline: this, playerId, difficultyIds, previous, guildId, mode, refreshes),
             static (state, token) => state.pipeline.RecalculateRankedScoresAsync(
-                state.playerId, state.difficultyIds, state.previous, state.guildId, state.refreshCurveBenchmarks,
-                state.refreshes, token), token);
+                state.playerId, state.difficultyIds, state.previous, state.guildId, state.mode, state.refreshes, token),
+            token);
 
         // A heavy import runs these jobs inline. Finish independent chunks even when one map fails.
         List<Exception>? failures = null;
@@ -113,7 +114,7 @@ public sealed partial class ScoreAddOrUpdatePipeline(
 
     private async Task<PipelineResult> RecalculateRankedScoresAsync(
         PlayerId playerId, SongDifficultyId[] difficultyIds, IReadOnlyDictionary<ScoreId, StoredScore>? previous,
-        GuildId? guildId, bool refreshCurveBenchmarks, HashSet<(RankedMapId, Point.PointId)> refreshes,
+        GuildId? guildId, ERankingMode mode, HashSet<(RankedMapId, Point.PointId)> refreshes,
         CancellationToken token)
     {
         var settingsVersion = pointCurves.SettingsVersion;
@@ -138,7 +139,10 @@ public sealed partial class ScoreAddOrUpdatePipeline(
 
         try
         {
-            await RankedScoreUpdateRankPipeline.LockPlayerAndMapsAsync(playerId, rankedMapIds, dbContext, token);
+            var deferRanks = mode == ERankingMode.DeferRanks;
+
+            await RankedScoreUpdateRankPipeline.LockPlayerAndMapsAsync(playerId, rankedMapIds, dbContext, deferRanks,
+                token);
 
             // A revision or removal can invalidate the initial targets while the scorer waits for locks.
             var rankedMaps = await targets
@@ -167,13 +171,17 @@ public sealed partial class ScoreAddOrUpdatePipeline(
             var rankingContext = await PrepareScoreRankingContextAsync(
                 playerId, rankedMaps, contextsWithPoints, dbContext, previous, token);
 
-            var rankedScores = await RankAndSaveScoresAsync(rankingContext, dbContext, token);
+            HashSet<RankedMapId>? changedMaps = deferRanks ? [] : null;
+            var rankedScores = await RankAndSaveScoresAsync(rankingContext, dbContext, changedMaps, token);
 
-            await RankedScoreUpdateRankPipeline.UpdateLockedMapRanksAsync(
-                rankedMaps.Select(x => x.Id), dbContext, null, token);
+            if (changedMaps is null)
+                await RankedScoreUpdateRankPipeline.UpdateLockedMapRanksAsync(
+                    rankedMaps.Select(x => x.Id), dbContext, null, token);
+            else if (changedMaps.Count > 0)
+                await PendingMapRankPipeline.QueueAsync(changedMaps.ToArray(), dbContext, token);
 
             foreach (var group in rankedScores.GroupBy(x => (x.RankedMapId, x.PointId)))
-                if (ShouldRefreshCurve(rankingContext, group.Key, group, refreshCurveBenchmarks))
+                if (ShouldRefreshCurve(rankingContext, group.Key, group, mode == ERankingMode.RefreshCurveBenchmarks))
                     refreshes.Add(group.Key);
 
             await transaction.CommitAsync(token);
@@ -195,7 +203,8 @@ public sealed partial class ScoreAddOrUpdatePipeline(
     }
 
     private static async Task<RankedScore[]> RankAndSaveScoresAsync(
-        ScoreRankingContext context, ServerDbContext dbContext, CancellationToken token)
+        ScoreRankingContext context, ServerDbContext dbContext, HashSet<RankedMapId>? changedMaps,
+        CancellationToken token)
     {
         var comparer = RankedScore.CreateComparer(rank =>
         {
@@ -217,6 +226,10 @@ public sealed partial class ScoreAddOrUpdatePipeline(
                 && (current as ScoredRankedScore)?.RawPoints == (rankedScore as ScoredRankedScore)?.RawPoints
                 && (current as InvalidRankedScore)?.InvalidReason == (rankedScore as InvalidRankedScore)?.InvalidReason)
                 continue;
+
+            if (rankedScore is PointGivingRankedScore { IsSelected: true }
+                || current is PointGivingRankedScore { IsSelected: true })
+                changedMaps?.Add(rankedScore.RankedMapId);
 
             dbContext.RankedScores.Update(rankedScore);
         }
@@ -635,6 +648,13 @@ public sealed partial class ScoreAddOrUpdatePipeline(
                 return await _getContextWithPointsForPlayerQuery(dbContext, state.playerId)
                     .ToArrayAsync(cancellationToken);
             }, _cacheEntryOptions, _cacheTags, token);
+
+    private enum ERankingMode
+    {
+        Inline,
+        DeferRanks,
+        RefreshCurveBenchmarks
+    }
 
     private sealed record GuildVerdict(GuildId GuildId, ScoreVerdictDecision Decision);
 
