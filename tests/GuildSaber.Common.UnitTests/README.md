@@ -28,3 +28,5 @@ Set `GUILDSABER_TEST_POSTGRES` to an existing isolated server's connection strin
 That setting takes precedence over Testcontainers. The server must allow creating and deleting test databases.
 
 The `Services` tests call external APIs and are outside the feature-test filter above.
+
+For simultaneous history imports, see the [concurrent benchmark and results](../../docs/agents/research/score-concurrency.md#reproduce). The test supports inline ranks, a background worker, and a single refresh after all imports finish. The optional five-million-play seed and storage comparisons run only in the test's disposable database.
