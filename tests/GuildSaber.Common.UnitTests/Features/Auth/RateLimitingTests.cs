@@ -350,6 +350,58 @@ public class RateLimitingTests
     }
 
     [Test]
+    public async Task PlaylistDownloads_ShouldLeaveCapacityForPlayersAndEditsAcrossAddresses()
+    {
+        var authenticated = 0;
+        await using var app = CreateHost(authenticate: () => Interlocked.Increment(ref authenticated));
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var busy = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var active = 0;
+
+        app.MapGet("/achievements/{id}/playlist", async (CancellationToken token) =>
+        {
+            if (Interlocked.Increment(ref active) == 16) busy.TrySetResult();
+            await release.Task.WaitAsync(token);
+        }).WithPlaylistReadQueue();
+        app.MapGet("/read", () => TypedResults.Ok()).WithPlayerReadQueue();
+        await app.StartAsync();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        using var visitor = Client(app);
+        var clients = Enumerable.Range(2, 10).Select(i => Client(app, $"192.0.2.{i}")).ToArray();
+        var pending = Enumerable.Range(0, 160)
+            .Select(i => clients[i % clients.Length].GetAsync($"/achievements/{i + 1}/playlist", token))
+            .ToList();
+
+        try
+        {
+            await busy.Task.WaitAsync(token);
+            // Two Discord batches run, 128 downloads wait, and only the overflow is rejected.
+            for (var i = 0; i < 16; i++)
+            {
+                var rejected = await Task.WhenAny(pending);
+
+                pending.Remove(rejected);
+                await ExpectStatusAsync(rejected, HttpStatusCode.TooManyRequests);
+            }
+
+            authenticated.Should().Be(16);
+            await ExpectStatusAsync(visitor.GetAsync("/read", token), HttpStatusCode.OK);
+            await ExpectStatusAsync(visitor.PutAsync("/maps/1", null, token), HttpStatusCode.OK);
+            release.TrySetResult();
+            foreach (var request in pending) await ExpectStatusAsync(request, HttpStatusCode.OK);
+
+            await ExpectStatusAsync(visitor.GetAsync("/achievements/1/playlist", token), HttpStatusCode.OK);
+        }
+        finally
+        {
+            release.TrySetResult();
+            foreach (var client in clients) client.Dispose();
+        }
+    }
+
+    [Test]
     public async Task PlayerReads_ShouldQueueBeforeAuthenticationAndLeaveCapacityForEdits()
     {
         var authenticated = 0;

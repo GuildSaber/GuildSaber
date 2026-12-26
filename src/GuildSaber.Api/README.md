@@ -109,6 +109,12 @@ hold an address slot and consume their normal request budget. They do not hold a
 connection. Disconnecting cancels the wait. Excess requests and expired waits receive HTTP 429. Unmarked
 routes still reject immediately when the process is full.
 
+Achievement playlist downloads have a separate queue across all achievements, callers and filters.
+Up to 16 downloads can run at once per instance, enough for two Discord batches. Another 128 can wait
+for up to 20 seconds. They still count toward the address and process limits like other reads.
+This keeps a slow playlist or cover download from filling every process slot. A long archive can
+continue as slots reopen without consuming the costly-operation budget.
+
 Each of the following buckets starts full and replenishes once per second up to its burst size.
 
 | Budget | Shared by | Burst | Added per second | Keys under `RateLimits` |
@@ -121,8 +127,9 @@ Each of the following buckets starts full and replenishes once per second up to 
 Use positive integers in API configuration, for example `RateLimits__WritesPerSecond=10`.
 With Compose, add any overrides to the `api` service's `environment` block.
 The concurrency keys are `MaxConcurrentRequestsPerClient`, `MaxConcurrentRequests` and
-`MaxConcurrentPlayerReads`. The latter cannot exceed the effective process limit. Set
-`MaxQueuedPlayerReads` to zero to disable waiting. A larger queue needs more memory and proxy capacity.
+`MaxConcurrentPlayerReads` and `MaxConcurrentPlaylistReads`. Both read limits are capped at the process
+limit. Set `MaxQueuedPlayerReads` or `MaxQueuedPlaylistReads` to zero to disable waiting for that group.
+A larger queue needs more memory and proxy capacity.
 These [limits](https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit) are local to each process
 and reset on restart. Keep traffic filtering at the proxy or upstream for distributed attacks.
 

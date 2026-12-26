@@ -10,6 +10,8 @@ public sealed class RateLimitSettings
     [Range(1, int.MaxValue)] public int MaxConcurrentRequestsPerClient { get; init; } = 48;
     [Range(1, int.MaxValue)] public int MaxConcurrentPlayerReads { get; init; } = 96;
     [Range(0, int.MaxValue)] public int MaxQueuedPlayerReads { get; init; } = 10_000;
+    [Range(1, int.MaxValue)] public int MaxConcurrentPlaylistReads { get; init; } = 16;
+    [Range(0, int.MaxValue)] public int MaxQueuedPlaylistReads { get; init; } = 128;
     [Range(1, int.MaxValue)] public int RequestBurst { get; init; } = 180;
     [Range(1, int.MaxValue)] public int RequestsPerSecond { get; init; } = 20;
     [Range(1, int.MaxValue)] public int SignInBurst { get; init; } = 30;

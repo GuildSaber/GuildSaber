@@ -14,6 +14,7 @@ public static class RateLimitingSetup
     private sealed class SignIn;
     private sealed class ExpensiveRequest;
     private sealed class PlayerRead;
+    private sealed class PlaylistRead;
 
     private readonly record struct Client(IPAddress Address, bool SignIn);
     private readonly record struct Caller(PlayerId? Player, IPAddress? Address, bool Expensive);
@@ -37,12 +38,13 @@ public static class RateLimitingSetup
         {
             var settings = provider.GetRequiredService<IOptions<RateLimitSettings>>().Value;
 
-            return new ConcurrencyLimiter(new ConcurrencyLimiterOptions
-            {
-                PermitLimit = Math.Min(settings.MaxConcurrentPlayerReads, settings.MaxConcurrentRequests),
-                QueueLimit = settings.MaxQueuedPlayerReads,
-                QueueProcessingOrder = QueueProcessingOrder.OldestFirst
-            });
+            return ReadQueue(settings, settings.MaxConcurrentPlayerReads, settings.MaxQueuedPlayerReads);
+        });
+        builder.Services.AddKeyedSingleton(typeof(PlaylistRead), (provider, _) =>
+        {
+            var settings = provider.GetRequiredService<IOptions<RateLimitSettings>>().Value;
+
+            return ReadQueue(settings, settings.MaxConcurrentPlaylistReads, settings.MaxQueuedPlaylistReads);
         });
         builder.Services.AddSingleton(provider =>
         {
@@ -102,6 +104,9 @@ public static class RateLimitingSetup
     public static RouteHandlerBuilder WithPlayerReadQueue(this RouteHandlerBuilder route)
         => route.WithMetadata(new PlayerRead());
 
+    public static RouteHandlerBuilder WithPlaylistReadQueue(this RouteHandlerBuilder route)
+        => route.WithMetadata(new PlaylistRead());
+
     // Session and bot authentication can themselves read the database. Bound that work before resolving players.
     public static IApplicationBuilder UseClientRateLimits(this IApplicationBuilder app)
     {
@@ -109,6 +114,7 @@ public static class RateLimitingSetup
         var connections = app.ApplicationServices.GetRequiredService<PartitionedRateLimiter<IPAddress>>();
         var concurrency = app.ApplicationServices.GetRequiredService<ConcurrencyLimiter>();
         var reads = app.ApplicationServices.GetRequiredKeyedService<ConcurrencyLimiter>(typeof(PlayerRead));
+        var playlists = app.ApplicationServices.GetRequiredKeyedService<ConcurrencyLimiter>(typeof(PlaylistRead));
 
         return app.Use(async (context, next) =>
         {
@@ -133,9 +139,10 @@ public static class RateLimitingSetup
             }
 
             // Hold the visitor's slot while waiting, but leave process capacity for unrelated work.
-            using var read = context.GetEndpoint()?.Metadata.GetMetadata<PlayerRead>() is not null
-                ? await AcquireReadAsync(reads, context.RequestAborted)
-                : null;
+            var metadata = context.GetEndpoint()?.Metadata;
+            var queue = metadata?.GetMetadata<PlaylistRead>() is not null ? playlists
+                : metadata?.GetMetadata<PlayerRead>() is not null         ? reads : null;
+            using var read = queue is null ? null : await AcquireReadAsync(queue, context.RequestAborted);
 
             if (read is { IsAcquired: false })
             {
@@ -154,6 +161,14 @@ public static class RateLimitingSetup
             await next(context);
         });
     }
+
+    private static ConcurrencyLimiter ReadQueue(RateLimitSettings settings, int permits, int queue)
+        => new(new ConcurrencyLimiterOptions
+        {
+            PermitLimit = Math.Min(permits, settings.MaxConcurrentRequests),
+            QueueLimit = queue,
+            QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+        });
 
     private static async ValueTask<RateLimitLease> AcquireReadAsync(ConcurrencyLimiter reads, CancellationToken token)
     {

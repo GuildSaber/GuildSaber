@@ -5,6 +5,7 @@ using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Services;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Common.Settings;
 using GuildSaber.Database.Contexts.Server;
@@ -25,6 +26,7 @@ public class PlaylistEndpoints : IEndpoints
         .MapGroup("achievements/{achievementId}/playlist").WithTag("Achievements.Playlists",
             description: "Endpoints for accessing playlists associated with Achievements.")
         .MapGet("/", GetAchievementPlaylistAsync)
+        .WithPlaylistReadQueue()
         .WithOptionalAuthentication()
         .WithName(GetAchievementPlaylistName)
         .WithSummary("Get the playlist for an achievement.")

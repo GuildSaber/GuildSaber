@@ -82,3 +82,9 @@ The API process peaked near **1.01 GiB resident memory** during the repeated 3,0
 ## Verification
 
 The Release build and all 586 backend feature tests passed. The generated OpenAPI document matched the website copy and remained unchanged. A fresh replay created five million plays, passed all 12 route checks and completed all 50 reference sessions.
+
+## Follow-up on playlist isolation
+
+The burst tests above preceded the dedicated playlist limit. Playlist downloads expand the entire eligible map pool, and the Discord command downloads eight at a time. A shared limit of 15 costly operations with one new token per second would slow legitimate archives. Instead, the API now limits simultaneous playlist work across achievements and visitors, in addition to the general visitor bucket.
+
+In a separate Kestrel test, 160 playlist requests arrived from ten addresses while the handler was deliberately blocked. Sixteen reached the handler, 128 waited and 16 received HTTP 429 before authentication. An independent player read and an edit both succeeded during the block. The waiting downloads completed after release and a fresh download succeeded. All 31 focused rate-limit, playlist and client batch tests passed. This checks isolation at admission. It does not measure database contention during real downloads.
