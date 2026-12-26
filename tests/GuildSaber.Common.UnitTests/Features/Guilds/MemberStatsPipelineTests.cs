@@ -644,33 +644,6 @@ public partial class MemberStatsPipelineTests
         await VerifyUnweightedTotalsAsync(db, maps);
     }
 
-    private static async Task VerifyUnweightedTotalsAsync(ServerDbContext db, int expectedPasses)
-    {
-        var totals = await db.MemberPointStats
-            .Where(x => x.PointId == _point && x.CategoryId == null)
-            .ToDictionaryAsync(x => x.PlayerId);
-        var results = await db.PointGivingRankedScores
-            .Where(x => x.PointId == _point && x.IsSelected)
-            .GroupBy(x => x.PlayerId)
-            .Select(group => new
-            {
-                Player = group.Key,
-                Rewards = EF.Functions.ArrayAgg(group.Select(x => (float)x.RawPoints))
-            })
-            .ToArrayAsync();
-
-        results.Should().HaveCount(totals.Count);
-        results.Sum(x => x.Rewards.Length).Should().Be(expectedPasses);
-        foreach (var row in results)
-        {
-            // Sum(float) uses a double internally. Reproduce the real accumulator in descending reward order.
-            var expected = row.Rewards.OrderDescending().Aggregate(0f, (sum, reward) => sum + reward);
-
-            totals[row.Player].PassCount.Should().Be(row.Rewards.Length);
-            totals[row.Player].Points.Should().Be(expected);
-        }
-    }
-
     [Test]
     public async Task PointRefresh_ShouldBatchWeightedAndUnweightedPointsForMembersWithAndWithoutPasses()
     {
