@@ -18,7 +18,7 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221161948_Initial";
+    public override string LastMigrationId => "20261226011830_IndexPlaysByPlayerAndDifficulty";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1975,13 +1975,13 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("LeftControllerId");
 
-                b.HasIndex("PlayerId");
-
                 b.HasIndex("RightControllerId");
 
                 b.HasIndex("SetAt");
 
                 b.HasIndex("SongDifficultyId");
+
+                b.HasIndex("PlayerId", "SongDifficultyId");
 
                 b.ToTable("Scores");
 

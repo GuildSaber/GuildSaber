@@ -81,6 +81,7 @@ public class AbstractScoreConfiguration : IEntityTypeConfiguration<AbstractScore
             .ValueGeneratedOnAdd();
 
         builder.HasIndex(x => x.SetAt);
+        builder.HasIndex(x => new { x.PlayerId, x.SongDifficultyId });
 
         builder.HasDiscriminator(x => x.Type)
             .HasValue<ScoreSaberScore>(AbstractScore.EScoreType.ScoreSaber)
