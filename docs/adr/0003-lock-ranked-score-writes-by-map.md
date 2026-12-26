@@ -13,6 +13,16 @@ The [rank update pipeline](../../src/GuildSaber.Api/Features/RankedScores/Pipeli
 uses separate two-integer keys for players and contexts and negative bigint keys for maps. Deploy the shared
 context lock to all writers before relying on the exclusive lock for removal.
 
+## Point curve publication
+
+Curve publishers take a shared row lock on the point before reading its policy and keep it through publication.
+Settings edits use `FOR NO KEY UPDATE` on that point before comparing settings or clearing overrides. This lets
+different maps publish concurrently and prevents a publisher from restoring an override under an obsolete policy.
+
+Score-derived publication takes the advisory map locks first because its benchmarks depend on ranked scores.
+Manual edits take the point lock first and then `FOR KEY SHARE` on the map row to prevent deletion. Holding the map
+row while waiting on the point could block a synchronized removal whose first map is already being deleted.
+
 ## History imports
 
 Live scoring, map edits and dense rank updates take exclusive map locks. With deferred history ranks enabled, a history batch can share those map locks with other players because it only changes its own player's ranked scores. It takes an exclusive player lock before locking maps. Inline scorers take a shared player lock first. This also coordinates with membership removal.

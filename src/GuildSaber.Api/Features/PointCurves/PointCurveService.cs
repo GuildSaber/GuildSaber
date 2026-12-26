@@ -1,5 +1,7 @@
+using System.Data;
 using System.Runtime.CompilerServices;
 using CSharpFunctionalExtensions;
+using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.PointCurves.Http;
 using GuildSaber.Api.Features.RankedScores.Pipelines;
@@ -29,6 +31,13 @@ public sealed class PointCurveService(
     HybridCache cache,
     IHostApplicationLifetime? lifetime = null)
 {
+    private const string MapPointSql =
+        $$"""
+          SELECT 1 FROM "{{nameof(ServerDbContext.Points)}}" p
+          JOIN "{{nameof(ServerDbContext.RankedMaps)}}" m ON m."{{nameof(RankedMap.GuildId)}}" = p."{{nameof(Point.GuildId)}}"
+          WHERE p."{{nameof(Point.Id)}}" = {0} AND m."{{nameof(RankedMap.Id)}}" = {1} AND m."{{nameof(RankedMap.ContextId)}}" = {2}
+          """;
+
     private const int RankedMapBatchSize = 128;
     private const int MaxPreviewAccuracies = 256;
     private static readonly double[] _defaultPreviewAccuracies = [0, 0.5, 0.9, 1];
@@ -132,12 +141,12 @@ public sealed class PointCurveService(
             return Failure<PointCurveResponses.Settings, PointCurveError>(
                 new PointCurveError.Validation("curveSettings", error));
 
-        var updated = await db.Database.CreateExecutionStrategy()
-            .ExecuteAsync(
-                (service: this, guildId, pointId, settings),
-                static (state, cancellationToken) => state.service.SaveSettingsAsync(
-                    state.guildId, state.pointId, state.settings, cancellationToken),
-                token);
+        var updated = await db.ExecuteVerifiedTransactionAsync(
+            (service: this, guildId, pointId, settings),
+            static (state, token) => state.service.SaveSettingsAsync(
+                state.guildId, state.pointId, state.settings, token),
+            static (db, state, token) => LockPointForUpdateAsync(db, state.guildId, state.pointId, token),
+            IsolationLevel.ReadCommitted, token);
 
         if (updated.TryGetError(out var updateError))
             return Failure<PointCurveResponses.Settings, PointCurveError>(updateError);
@@ -200,7 +209,8 @@ public sealed class PointCurveService(
     {
         db.ChangeTracker.Clear();
 
-        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        await LockPointForUpdateAsync(db, guildId, pointId, token);
+
         var point = await db.Points
             .AsTracking()
             .SingleOrDefaultAsync(x => x.Id == pointId && x.GuildId == guildId, token);
@@ -220,8 +230,6 @@ public sealed class PointCurveService(
             await db.RankedMapPointCurves
                 .Where(x => x.PointId == pointId)
                 .ExecuteDeleteAsync(token);
-
-        await transaction.CommitAsync(token);
 
         return UnitResult.Success<PointCurveError>();
     }
@@ -245,39 +253,76 @@ public sealed class PointCurveService(
             return Failure<PointCurveResponses.Curve, PointCurveError>(
                 new PointCurveError.Validation("points", error));
 
-        var scope = await LoadAsync(contextId, mapId, pointId, token);
-
-        if (scope is null)
-            return Failure<PointCurveResponses.Curve, PointCurveError>(new PointCurveError.NotFound());
-
-        if (scope.Settings.MapCurvePolicy != PointCurvePolicy.EditableMapCurve)
-            return Failure<PointCurveResponses.Curve, PointCurveError>(
-                new PointCurveError.ReadOnly("This point's map curves are not editable."));
-
-        if (await SaveAsync(scope, curve, [], token))
-            await QueueRecalculationAsync(mapId, pointId, false, token: _stoppingToken);
-
-        var updated = await LoadAsync(contextId, mapId, pointId, token) ?? scope;
-
-        return PointCurveMappers.Response(updated.Settings, updated.Override);
+        return await EditAsync(contextId, mapId, pointId, curve, token);
     }
 
-    public async Task<Result<PointCurveResponses.Curve, PointCurveError>> DeleteAsync(
+    public Task<Result<PointCurveResponses.Curve, PointCurveError>> DeleteAsync(
         ContextId contextId, RankedMapId mapId, PointId pointId, CancellationToken token)
+        => EditAsync(contextId, mapId, pointId, null, token);
+
+    private async Task<Result<PointCurveResponses.Curve, PointCurveError>> EditAsync(
+        ContextId contextId, RankedMapId mapId, PointId pointId, CustomCurve? curve, CancellationToken token)
     {
+        var result = await db.ExecuteVerifiedTransactionAsync(
+            (service: this, contextId, mapId, pointId, curve),
+            static (state, token) => state.service.EditUnderLockAsync(
+                state.contextId, state.mapId, state.pointId, state.curve, token),
+            static (db, state, token) => db.Database.ExecuteSqlAsync(
+                FormattableStringFactory.Create(MapPointSql + " FOR NO KEY UPDATE OF p",
+                    state.pointId.Value, state.mapId.Value, state.contextId.Value), token),
+            IsolationLevel.ReadCommitted, token);
+
+        if (!result.TryGetValue(out var edit, out var error))
+            return Failure<PointCurveResponses.Curve, PointCurveError>(error);
+
+        if (edit.Changed)
+            await QueueRecalculationAsync(mapId, pointId, false, token: _stoppingToken);
+
+        return edit.Response;
+    }
+
+    private async Task<Result<CurveEdit, PointCurveError>> EditUnderLockAsync(
+        ContextId contextId, RankedMapId mapId, PointId pointId, CustomCurve? curve, CancellationToken token)
+    {
+        // Lock the point first. A synced removal can still need this map while a settings update
+        // waits to clear overrides on the other map. KEY SHARE keeps the map alive through publication.
+        const string lockEdit = $$"""
+                                  {{MapPointSql}} FOR SHARE OF p;
+                                  SELECT 1 FROM "{{nameof(ServerDbContext.RankedMaps)}}"
+                                  WHERE "{{nameof(RankedMap.Id)}}" = {1} AND "{{nameof(RankedMap.ContextId)}}" = {2}
+                                  FOR KEY SHARE
+                                  """;
+
+        await db.Database.ExecuteSqlAsync(
+            FormattableStringFactory.Create(lockEdit, pointId.Value, mapId.Value, contextId.Value), token);
+
         var scope = await LoadAsync(contextId, mapId, pointId, token);
 
         if (scope is null)
-            return Failure<PointCurveResponses.Curve, PointCurveError>(new PointCurveError.NotFound());
+            return Failure<CurveEdit, PointCurveError>(new PointCurveError.NotFound());
 
         if (scope.Settings.MapCurvePolicy != PointCurvePolicy.EditableMapCurve)
-            return Failure<PointCurveResponses.Curve, PointCurveError>(
+            return Failure<CurveEdit, PointCurveError>(
                 new PointCurveError.ReadOnly("This point's map curves are not editable."));
 
-        if (await SaveAsync(scope, curve: null, [], token))
-            await QueueRecalculationAsync(mapId, pointId, false, token: _stoppingToken);
+        var changed = await SaveAsync(scope, curve, [], token);
+        var updated = curve is null ? null : await LoadAsync(contextId, mapId, pointId, token);
 
-        return PointCurveMappers.Response(scope.Settings, null);
+        return new CurveEdit(PointCurveMappers.Response(scope.Settings, updated?.Override), changed);
+    }
+
+    // Publishers can work on different maps concurrently, but a policy change must wait for them
+    // before comparing the previous settings and clearing overrides.
+    private static Task LockPointForUpdateAsync(
+        ServerDbContext db, GuildId guildId, PointId pointId, CancellationToken token)
+    {
+        const string sql = $$"""
+                             SELECT 1 FROM "{{nameof(ServerDbContext.Points)}}"
+                             WHERE "{{nameof(Point.Id)}}" = {0} AND "{{nameof(Point.GuildId)}}" = {1}
+                             FOR NO KEY UPDATE
+                             """;
+
+        return db.Database.ExecuteSqlAsync(FormattableStringFactory.Create(sql, pointId.Value, guildId.Value), token);
     }
 
     public async Task<Result<PointCurveResponses.Preview, PointCurveError>> PreviewAsync(
@@ -417,11 +462,16 @@ public sealed class PointCurveService(
         await db.Database.CreateExecutionStrategy().ExecuteAsync(
             (service: this, db, mapIds, pointId, changed), static async (state, token) =>
             {
+                const string lockPoint =
+                    $$"""SELECT 1 FROM "{{nameof(ServerDbContext.Points)}}" WHERE "{{nameof(Point.Id)}}" = {0} FOR SHARE""";
+
                 var (service, db, mapIds, pointId, changed) = state;
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
 
                 // Keep the benchmark read and publication together across score changes and member removals.
                 await RankedScoreUpdateRankPipeline.LockMapsAsync(mapIds, db, token);
+                await db.Database.ExecuteSqlAsync(FormattableStringFactory.Create(lockPoint, pointId.Value), token);
+
                 var scopes = await service.Scopes(null, mapIds, pointId).ToArrayAsync(token);
 
                 if (scopes.Length == 0 || scopes[0].Settings is not
@@ -577,6 +627,8 @@ public sealed class PointCurveService(
         RankedMapId MapId,
         DifficultyStar DiffStar,
         RankedMapPointCurve? Override);
+
+    private sealed record CurveEdit(PointCurveResponses.Curve Response, bool Changed);
 
     private sealed record Benchmarks(long MapId, double[] Accuracies);
 }

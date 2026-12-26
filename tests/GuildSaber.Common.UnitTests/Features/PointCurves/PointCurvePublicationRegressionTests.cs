@@ -6,6 +6,7 @@ using GuildSaber.Api.Features.PointCurves.Http;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Common.StrongTypes;
+using GuildSaber.Common.UnitTests.Utils;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds.Points;
 using JetBrains.Annotations;
@@ -39,6 +40,23 @@ public class PointCurvePublicationRegressionTests
 
         public ValueTask<Func<CancellationToken, ValueTask>> DequeueAsync(CancellationToken cancellationToken)
             => throw new NotSupportedException();
+    }
+
+    private sealed class LostCurveCommit(Func<CancellationToken, Task>? beforeRetry = null) : DbTransactionInterceptor
+    {
+        private bool _failed;
+
+        public override async Task TransactionCommittedAsync(
+            DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (_failed) return;
+
+            _failed = true;
+
+            if (beforeRetry is not null) await beforeRetry(cancellationToken);
+
+            throw new TimeoutException("Lost the curve commit response.");
+        }
     }
 
     private sealed class OverrideReadGate(int expectedReaders) : DbCommandInterceptor
@@ -96,6 +114,128 @@ public class PointCurvePublicationRegressionTests
     private static PointCurveRequests.PutCurve Curve(double maximum)
         => new(
             [new PointCurveRequests.Sample(0, 0), new PointCurveRequests.Sample(1, maximum)]);
+
+    [Test]
+    public async Task LostSettingsCommit_ShouldPreserveAnEditMadeBeforeRetry()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var queue = new RecordingQueue();
+        await using var provider = Services(database, queue);
+        var failure = new LostCurveCommit(token => database.Context.Points.ExecuteUpdateAsync(setters => setters
+            .SetProperty(x => x.CurveSettings.MapCurvePolicy, PointCurvePolicy.EditableMapCurve), token));
+        await using var db = database.CreateContext(failure, retry: true);
+        var curves = new PointCurveService(db, TimeProvider.System, queue,
+            provider.GetRequiredService<IServiceScopeFactory>(), provider.GetRequiredService<HybridCache>());
+
+        var result = await curves.UpdateSettingsAsync(new GuildId(2), _pointId,
+            new PointCurveRequests.UpdateSettings(
+                [new PointCurveRequests.Sample(32, 100), new PointCurveRequests.Sample(0, 100)], [], 0,
+                new PointCurveRequests.Policy.Shared()), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        (await database.Context.Points.Select(x => x.CurveSettings.MapCurvePolicy).SingleAsync())
+            .Should().Be(PointCurvePolicy.EditableMapCurve);
+        queue.Count.Should().Be(1);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task LostManualCommit_ShouldQueueEachChangeOnce(bool remove)
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var queue = new RecordingQueue();
+        await using var provider = Services(database, queue);
+
+        if (remove)
+        {
+            await using var scope = provider.CreateAsyncScope();
+            var seed = scope.ServiceProvider.GetRequiredService<PointCurveService>();
+
+            (await seed.PutAsync(_contextId, _mapId, _pointId, Curve(0.4), CancellationToken.None))
+                .IsSuccess.Should().BeTrue();
+        }
+
+        var queued = queue.Count;
+        await using var db = database.CreateContext(new LostCurveCommit(), retry: true);
+        var curves = new PointCurveService(db, TimeProvider.System, queue,
+            provider.GetRequiredService<IServiceScopeFactory>(), provider.GetRequiredService<HybridCache>());
+        var result = remove
+            ? await curves.DeleteAsync(_contextId, _mapId, _pointId, CancellationToken.None)
+            : await curves.PutAsync(_contextId, _mapId, _pointId, Curve(0.4), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        (await database.Context.RankedMapPointCurves.AnyAsync()).Should().Be(!remove);
+        queue.Count.Should().Be(queued + 1);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ManualEdit_ShouldRespectAPolicyChangeInProgress(bool remove)
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var queue = new RecordingQueue();
+        await using var provider = Services(database, queue);
+        await using var scope = provider.CreateAsyncScope();
+        var curves = scope.ServiceProvider.GetRequiredService<PointCurveService>();
+        var db = database.Context;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        await db.Points.ExecuteUpdateAsync(setters => setters
+            .SetProperty(x => x.CurveSettings.MapCurvePolicy, PointCurvePolicy.Shared), token);
+
+        var edit = remove
+            ? curves.DeleteAsync(_contextId, _mapId, _pointId, token)
+            : curves.PutAsync(_contextId, _mapId, _pointId, Curve(0.4), token);
+
+        await PostgresTestServer.WaitForBlockedCommandAsync(db, edit, token);
+
+        // A synchronized removal must still be able to lock its second map while the policy edit waits
+        // for its first map's overrides. Holding a map row while waiting on the point would deadlock all three.
+        await db.Database.ExecuteSqlRawAsync("""SELECT 1 FROM "RankedMaps" FOR UPDATE NOWAIT""", token);
+        await transaction.CommitAsync(token);
+
+        var result = await edit;
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().BeOfType<PointCurveError.ReadOnly>();
+        (await db.RankedMapPointCurves.AnyAsync(token)).Should().BeFalse();
+        queue.Count.Should().Be(0);
+    }
+
+    [Test]
+    public async Task GeneratedCurve_ShouldNotOverwriteANewEditablePolicy()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var queue = new RecordingQueue();
+        await using var provider = Services(database, queue);
+        await using var scope = provider.CreateAsyncScope();
+        var curves = scope.ServiceProvider.GetRequiredService<PointCurveService>();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+        var db = database.Context;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+
+        await db.Points.ExecuteUpdateAsync(setters => setters
+            .SetProperty(x => x.CurveSettings.MapCurvePolicy, PointCurvePolicy.ScoreDerivedMapCurve), token);
+        await database.AddScoreAsync(1, 900);
+        await scores.RecalculatePlayerScoresForMapAsync(_mapId, _pointId, new PlayerId(1), token: token);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        await db.Points.ExecuteUpdateAsync(setters => setters
+            .SetProperty(x => x.CurveSettings.MapCurvePolicy, PointCurvePolicy.EditableMapCurve), token);
+
+        var refresh = curves.RefreshAsync(_mapId, _pointId, token);
+
+        await PostgresTestServer.WaitForBlockedCommandAsync(db, refresh, token);
+        await transaction.CommitAsync(token);
+
+        (await refresh).Should().BeFalse();
+        (await db.RankedMapPointCurves.AnyAsync(token)).Should().BeFalse();
+    }
 
     [Test]
     [Arguments(false)]
