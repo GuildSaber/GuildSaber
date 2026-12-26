@@ -7,7 +7,6 @@ using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Database.Models.Server.Guilds;
-using GuildSaber.Database.Models.Server.Guilds.Points;
 using JetBrains.Annotations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -131,7 +130,7 @@ public class PointCurveCacheRegressionTests
 
         counter.Count.Should().Be(1);
 
-        (await curves.UpdateSettingsAsync(new GuildId(2), new Point.PointId(3),
+        (await curves.UpdateSettingsAsync(new GuildId(2), new PointId(3),
                 new PointCurveRequests.UpdateSettings(
                     [new PointCurveRequests.Sample(0, 100), new PointCurveRequests.Sample(32, 100)],
                     [new PointCurveRequests.Sample(0, 0), new PointCurveRequests.Sample(1, 1)], 0.5,
@@ -157,7 +156,7 @@ public class PointCurveCacheRegressionTests
         var curves = scope.ServiceProvider.GetRequiredService<PointCurveService>();
 
         await scores.ExecuteAsync(score, token: CancellationToken.None);
-        await curves.PutAsync(new ContextId(2), new RankedMapId(1), new Point.PointId(3),
+        await curves.PutAsync(new ContextId(2), new RankedMapId(1), new PointId(3),
             new PointCurveRequests.PutCurve(
             [
                 new PointCurveRequests.Sample(0, 0), new PointCurveRequests.Sample(0.6, 0.4),

@@ -21,7 +21,7 @@ public class PointCurvePublicationRegressionTests
 {
     private static readonly ContextId _contextId = new(2);
     private static readonly RankedMapId _mapId = new(1);
-    private static readonly Point.PointId _pointId = new(3);
+    private static readonly PointId _pointId = new(3);
 
     private sealed class RecordingQueue : IHeavyBackgroundTaskQueue
     {

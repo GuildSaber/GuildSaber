@@ -3,6 +3,7 @@ using System.Security.Claims;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Shared;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
@@ -46,6 +47,7 @@ public class MemberEndpoints : IEndpoints
 
         group.MapPost("/", JoinGuildAtMeAsync)
             .WithName("JoinGuildAtMe")
+            .WithExpensiveRequestLimit()
             .WithSummary("Join a guild as the current player.")
             .WithDescription("Join a guild as the current player using their player id from claims.")
             .Produces<Member>()
@@ -98,6 +100,7 @@ public class MemberEndpoints : IEndpoints
 
         withPlayerGroup.MapPost("/", JoinGuildAsync)
             .WithName("JoinGuild")
+            .WithExpensiveRequestLimit()
             .WithSummary("Join a guild")
             .WithDescription("Join a guild by player id.")
             .Produces<Member>()
@@ -120,6 +123,7 @@ public class MemberEndpoints : IEndpoints
 
         applications.MapPost("/{applicationId}/review", ReviewGuildApplicationAsync)
             .WithName("ReviewGuildApplication")
+            .WithExpensiveRequestLimit()
             .WithSummary("Accept or refuse a pending application.")
             .WithDescription("The applicant receives a notification including the optional refusal reason.")
             .ProducesProblem(StatusCodes.Status409Conflict)

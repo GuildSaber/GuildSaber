@@ -71,7 +71,7 @@ public sealed class ScoreAddOrUpdatePipeline(
         RankedScore[] ExistingRankedScores,
         Context[] ContextsWithPoints,
         AbstractScore[] Scores,
-        IReadOnlyDictionary<(RankedMapId, Point.PointId), RankedMapPointCurve> Curves,
+        IReadOnlyDictionary<(RankedMapId, PointId), RankedMapPointCurve> Curves,
         AbstractScore? PreviousScore = null
     );
 
@@ -197,7 +197,7 @@ public sealed class ScoreAddOrUpdatePipeline(
             dbContext.ChangeTracker.Clear();
 
             return (new ScoreRankingContext([], [], contextsWithPoints, [],
-                new Dictionary<(RankedMapId, Point.PointId), RankedMapPointCurve>()), []);
+                new Dictionary<(RankedMapId, PointId), RankedMapPointCurve>()), []);
         }
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(token);
@@ -266,7 +266,7 @@ public sealed class ScoreAddOrUpdatePipeline(
     /// <summary>Recalculates a player's ranked scores for one map and point type.</summary>
     /// <returns>Whether the player's selected pass eligibility changed.</returns>
     public Task<bool> RecalculatePlayerScoresForMapAsync(
-        RankedMapId mapId, Point.PointId pointId, PlayerId playerId, bool updateRanks = true,
+        RankedMapId mapId, PointId pointId, PlayerId playerId, bool updateRanks = true,
         CancellationToken token = default)
         => dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
             (dbContext, mapId, pointId, playerId, updateRanks),
@@ -296,7 +296,7 @@ public sealed class ScoreAddOrUpdatePipeline(
 
     /// <remarks>The caller owns the transaction and exclusive access to this map.</remarks>
     private static async Task<bool> RecalculateLockedMapScoresAsync(
-        RankedMapId mapId, Point.PointId pointId, PlayerId playerId, bool updateRanks,
+        RankedMapId mapId, PointId pointId, PlayerId playerId, bool updateRanks,
         ServerDbContext dbContext, CancellationToken token)
     {
         var map = await dbContext.RankedMaps
@@ -335,7 +335,7 @@ public sealed class ScoreAddOrUpdatePipeline(
 
         var hadAchievementPass = existing.Any(x => x is PointGivingRankedScore);
 
-        var curves = new Dictionary<(RankedMapId, Point.PointId), RankedMapPointCurve>();
+        var curves = new Dictionary<(RankedMapId, PointId), RankedMapPointCurve>();
 
         if (point.CurveSettings.AccuracyBonusRatio > 0 && point.CurveSettings.MapCurvePolicy != PointCurvePolicy.Shared)
         {
@@ -498,7 +498,7 @@ public sealed class ScoreAddOrUpdatePipeline(
     {
         if (rankedMaps.Length == 0)
             return new ScoreRankingContext(rankedMaps, [], contextsWithPointsForPlayer, [],
-                new Dictionary<(RankedMapId, Point.PointId), RankedMapPointCurve>(), previousScore);
+                new Dictionary<(RankedMapId, PointId), RankedMapPointCurve>(), previousScore);
 
         var rankedMapsIds = rankedMaps
             .Select(x => x.Id)
@@ -532,7 +532,7 @@ public sealed class ScoreAddOrUpdatePipeline(
             : await dbContext.RankedMapPointCurves
                 .Where(x =>
                     ((IEnumerable<RankedMapId>)rankedMapsIds).Contains(x.RankedMapId)
-                    && ((IEnumerable<Point.PointId>)pointIds).Contains(x.PointId))
+                    && ((IEnumerable<PointId>)pointIds).Contains(x.PointId))
                 .ToDictionaryAsync(x => (x.RankedMapId, x.PointId), token);
 
         return new ScoreRankingContext(rankedMaps, rankedScores, contextsWithPointsForPlayer, scores,
@@ -550,7 +550,7 @@ public sealed class ScoreAddOrUpdatePipeline(
 
     private static bool ShouldRefreshCurve(
         ScoreRankingContext context,
-        (RankedMapId MapId, Point.PointId PointId) key,
+        (RankedMapId MapId, PointId PointId) key,
         IEnumerable<RankedScore> candidates,
         bool refreshCurveBenchmarks)
     {
@@ -586,7 +586,7 @@ public sealed class ScoreAddOrUpdatePipeline(
     }
 
     private static double? BestAccuracy(
-        ScoreRankingContext context, IEnumerable<RankedScore> entries, RankedMap map, Point.PointId pointId,
+        ScoreRankingContext context, IEnumerable<RankedScore> entries, RankedMap map, PointId pointId,
         bool beforeUpdate, double[]? formerBenchmarks = null)
     {
         double? best = null;

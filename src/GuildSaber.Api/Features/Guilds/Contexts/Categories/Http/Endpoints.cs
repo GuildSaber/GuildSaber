@@ -75,7 +75,7 @@ public class CategoryEndpoints : IEndpoints
                              + $"up to 2 MiB and {ImageUploadLimits.MaxIconDimension} pixels per side.")
             .WithImageUpload()
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .RequireGuildPermission(EPermission.RankingTeam);
+            .RequireAnyGuildPermission(EPermission.RankingTeam | EPermission.GuildLeader);
 
         contextGroup.MapDelete("/{categoryId}", DeleteContextCategoryAsync)
             .WithName("DeleteCategory")

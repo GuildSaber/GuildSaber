@@ -8,7 +8,6 @@ using GuildSaber.Database.Models.Server.Guilds.Members;
 using GuildSaber.Database.Models.Server.RankedScores;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
-using PointId = GuildSaber.Database.Models.Server.Guilds.Points.Point.PointId;
 using EMemberStatLeaderboardSorter =
     GuildSaber.Api.Features.Leaderboards.Http.LeaderboardRequests.EMemberStatLeaderboardSorter;
 using Filters = GuildSaber.Api.Features.Leaderboards.Http.LeaderboardRequests.Filters;
@@ -48,7 +47,8 @@ public class LeaderboardEndpoints : IEndpoints
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, 100)] int pageSize = 10,
         LeaderboardRequests.ERankedMapLeaderboardSorter sortBy = LeaderboardRequests.ERankedMapLeaderboardSorter.Points,
-        EOrder order = EOrder.Asc)
+        EOrder order = EOrder.Asc,
+        CancellationToken token = default)
         => TypedResults.Ok(await dbContext.RankedScores
             .Where(x =>
                 x.ContextId == contextId &&
@@ -58,8 +58,7 @@ public class LeaderboardEndpoints : IEndpoints
             .ApplyFilters(filters)
             .ApplySortOrder(sortBy, order)
             .Select(RankedScoreMappers.MapRankedScoreWithPlayerExpression)
-            .ToPagedListAsync(page, pageSize)
-        );
+            .ToPagedListAsync(page, pageSize, token));
 
     public static async Task<Ok<PagedList<LeaderboardResponses.MemberPointStat>>>
         GetMemberPointStatLeaderboardAsync(
@@ -70,7 +69,8 @@ public class LeaderboardEndpoints : IEndpoints
             [Range(1, int.MaxValue)] int page = 1,
             [Range(1, 100)] int pageSize = 10,
             EMemberStatLeaderboardSorter sortBy = EMemberStatLeaderboardSorter.Points,
-            EOrder order = EOrder.Asc)
+            EOrder order = EOrder.Asc,
+            CancellationToken token = default)
         => TypedResults.Ok(await dbContext.MemberPointStats
             .Where(x =>
                 x.ContextId == contextId &&
@@ -79,8 +79,7 @@ public class LeaderboardEndpoints : IEndpoints
             .ApplyFilters(filters)
             .ApplySortOrder(sortBy, order)
             .Select(LeaderboardMappers.MapMemberStatExpression)
-            .ToPagedListAsync(page, pageSize)
-        );
+            .ToPagedListAsync(page, pageSize, token));
 
     public static async Task<Ok<PagedList<LeaderboardResponses.MemberPointStat>>>
         GetMemberCategoryPointStatLeaderboardAsync(
@@ -92,7 +91,8 @@ public class LeaderboardEndpoints : IEndpoints
             [Range(1, int.MaxValue)] int page = 1,
             [Range(1, 100)] int pageSize = 10,
             EMemberStatLeaderboardSorter sortBy = EMemberStatLeaderboardSorter.Points,
-            EOrder order = EOrder.Asc)
+            EOrder order = EOrder.Asc,
+            CancellationToken token = default)
         => TypedResults.Ok(await dbContext.MemberPointStats
             .Where(x =>
                 x.ContextId == contextId &&
@@ -101,8 +101,7 @@ public class LeaderboardEndpoints : IEndpoints
             .ApplyFilters(filters)
             .ApplySortOrder(sortBy, order)
             .Select(LeaderboardMappers.MapMemberStatExpression)
-            .ToPagedListAsync(page, pageSize)
-        );
+            .ToPagedListAsync(page, pageSize, token));
 }
 
 public static class LeaderboardExtensions

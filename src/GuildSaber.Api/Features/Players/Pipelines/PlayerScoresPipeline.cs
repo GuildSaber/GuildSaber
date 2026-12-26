@@ -65,8 +65,9 @@ public sealed class PlayerScoresPipeline(
             {
                 var pipelineResult = await addOrUpdatePipeline.RecalculateAsync(score, guildId: null, token);
                 count++;
+
                 foreach (var context in pipelineResult.ImpactedContextsWithPoints)
-                    contextsWithPoints.TryAdd(context.Id, context);
+                    contextsWithPoints[context.Id] = context;
             }
 
             cursor = scores[^1].Id.Value;
@@ -113,8 +114,10 @@ public sealed class PlayerScoresPipeline(
                 }
 
                 count++;
+
+                // A point may have been attached and backfilled between imported scores.
                 foreach (var context in pipelineResult.ImpactedContextsWithPoints)
-                    contextsWithPoints.TryAdd(context.Id, context);
+                    contextsWithPoints[context.Id] = context;
             }
         }
         catch (ErrorException)
@@ -251,7 +254,7 @@ public sealed class PlayerScoresPipeline(
                 count++;
 
                 foreach (var context in pipelineResult.ImpactedContextsWithPoints)
-                    contextsWithPoints.TryAdd(context.Id, context);
+                    contextsWithPoints[context.Id] = context;
             }
         }
         catch (ErrorException)

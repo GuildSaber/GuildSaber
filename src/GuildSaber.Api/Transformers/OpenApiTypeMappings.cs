@@ -14,8 +14,15 @@ public static class OpenApiTypeMappings
             { Type = JsonSchemaType.Integer, Format = "int32" });
         OpenApiTypeTransformer.MapType<GuildApplicationId>(new OpenApiSchema
             { Type = JsonSchemaType.String, Format = "uuid" });
-        OpenApiTypeTransformer.MapType<ContextId>(new OpenApiSchema
-            { Type = JsonSchemaType.Integer, Format = "int32" });
+        var pointIdSchema = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32" };
+        var contextIdSchema = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32" };
+
+        OpenApiTypeTransformer.MapType<PointId>(pointIdSchema);
+        OpenApiTypeTransformer.MapType<PointId[]>(new OpenApiSchema
+            { Type = JsonSchemaType.Array, Items = pointIdSchema });
+        OpenApiTypeTransformer.MapType<ContextId>(contextIdSchema);
+        OpenApiTypeTransformer.MapType<ContextId[]>(new OpenApiSchema
+            { Type = JsonSchemaType.Array, Items = contextIdSchema });
         OpenApiTypeTransformer.MapType<PlayerId>(new OpenApiSchema
             { Type = JsonSchemaType.Integer, Format = "int32" });
         var achievementIdSchema = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32" };

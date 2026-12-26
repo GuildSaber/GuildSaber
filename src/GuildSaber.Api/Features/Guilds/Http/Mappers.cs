@@ -8,12 +8,43 @@ namespace GuildSaber.Api.Features.Guilds.Http;
 
 public static class GuildMappers
 {
+    private static Func<Guild, GuildResponses.Guild>? _mapGuildImpl;
     private static Func<Context, GuildResponses.GuildContext>? _mapGuildContextImpl;
 
     public static Expression<Func<ContextSync, GuildResponses.ContextSync>> MapContextSyncExpression
         => self => new GuildResponses.ContextSync(self.SourceContextId, self.TargetContextId);
 
-    public static Expression<Func<Guild, GuildResponses.Guild>> MapGuildExpression
+    public static Expression<Func<Guild, GuildResponses.GuildExtended>> MapGuildExtendedExpression
+        => self => new GuildResponses.GuildExtended(
+            self.Map(),
+            self.Contexts
+                .OrderBy(c => c.Type)
+                .ThenBy(c => c.Id)
+                .Select(c => c.Map())
+                .ToArray(),
+            self.Points
+                .OrderBy(p => p.Id)
+                .Select(p => new GuildResponses.PointLite(
+                    p.Id,
+                    self.Contexts.Count(c => c.Points.Any(point => point.Id == p.Id)) == 1
+                        ? self.Contexts
+                            .Where(c => c.Points.Any(point => point.Id == p.Id))
+                            .Select(c => c.Id)
+                            .First()
+                        : default,
+                    p.Info.Name))
+                .ToArray(),
+            self.Contexts
+                .SelectMany(context => context.Categories)
+                .Select(c => c.Map())
+                .ToArray()
+        );
+
+    [Expandable(nameof(MapGuildExpression))]
+    public static GuildResponses.Guild Map(this Guild self)
+        => (_mapGuildImpl ??= MapGuildExpression().Compile())(self);
+
+    public static Expression<Func<Guild, GuildResponses.Guild>> MapGuildExpression()
         => self => new GuildResponses.Guild(
             self.Id,
             new GuildResponses.GuildInfo
@@ -38,41 +69,13 @@ public static class GuildMappers
             self.DiscordInfo.Map()
         );
 
-    public static Expression<Func<Guild, GuildResponses.GuildExtended>> MapGuildExtendedExpression
-        => self => new GuildResponses.GuildExtended(
-            new GuildResponses.Guild(
-                self.Id,
-                new GuildResponses.GuildInfo
-                (
-                    Name: self.Info.Name,
-                    SmallName: self.Info.SmallName,
-                    Description: self.Info.Description,
-                    Color: self.Info.Color.ToArgb(),
-                    CreatedAt: self.Info.CreatedAt
-                ),
-                new GuildResponses.GuildRequirements
-                (
-                    RequireSubmission: self.Requirements.RequireSubmission,
-                    MinRank: self.Requirements.MinRank,
-                    MaxRank: self.Requirements.MaxRank,
-                    MinPP: self.Requirements.MinPP,
-                    MaxPP: self.Requirements.MaxPP,
-                    MinPlayCount: self.Requirements.MinPlayCount,
-                    AccountAgeUnix: self.Requirements.AccountAgeUnix
-                ),
-                self.Status.Map(),
-                self.DiscordInfo.Map()
-            ),
-            self.Contexts.OrderBy(c => c.Type).ThenBy(c => c.Id)
-                .Select(c => c.Map()).ToArray(),
-            self.Points.Select(p => new GuildResponses.PointLite
-            {
-                Id = p.Id,
-                Name = p.Info.Name
-            }).ToArray(),
-            self.Contexts.SelectMany(context => context.Categories)
-                .Select(c => c.Map()).ToArray()
-        );
+    public static Expression<Func<Context, GuildResponses.ContextDeletionPreview>> MapContextDeletionPreview(
+        IQueryable<ContextSync> syncs)
+        => self => new GuildResponses.ContextDeletionPreview(
+            self.Id, self.GuildId, self.Info.Name, self.Type == Context.EContextType.Default,
+            syncs.Any(x => x.SourceContextId == self.Id || x.TargetContextId == self.Id),
+            self.ContextMembers.Count, self.Categories.Count, self.RankedMaps.Count, self.RequestThreads.Count,
+            self.Achievements.Count, self.AchievementLines.Count);
 
     [Expandable(nameof(MapGuildContextExpression))]
     public static GuildResponses.GuildContext Map(this Context self)
@@ -81,31 +84,14 @@ public static class GuildMappers
     public static Expression<Func<Context, GuildResponses.GuildContext>> MapGuildContextExpression()
         => self => new GuildResponses.GuildContext(
             self.Id, self.Type.Map(), new GuildResponses.GuildContextInfo(self.Info.Name, self.Info.Description),
-            self.Points.Select(x => (int)x.Id).ToArray());
-
-    public static GuildResponses.Guild Map(this Guild self) => new(
-        self.Id,
-        new GuildResponses.GuildInfo
-        (
-            Name: self.Info.Name,
-            SmallName: self.Info.SmallName,
-            Description: self.Info.Description,
-            Color: self.Info.Color.ToArgb(),
-            CreatedAt: self.Info.CreatedAt
-        ),
-        new GuildResponses.GuildRequirements
-        (
-            RequireSubmission: self.Requirements.RequireSubmission,
-            MinRank: self.Requirements.MinRank,
-            MaxRank: self.Requirements.MaxRank,
-            MinPP: self.Requirements.MinPP,
-            MaxPP: self.Requirements.MaxPP,
-            MinPlayCount: self.Requirements.MinPlayCount,
-            AccountAgeUnix: self.Requirements.AccountAgeUnix
-        ),
-        self.Status.Map(),
-        self.DiscordInfo.Map()
-    );
+            self.Points
+                .OrderBy(x => x.Id)
+                .Select(x => x.Id)
+                .ToArray(),
+            self.Categories
+                .OrderBy(x => x.Id)
+                .Select(x => x.Id)
+                .ToArray());
 
     public static GuildResponses.GuildRequirements Map(this GuildRequirements self) => new(
         RequireSubmission: self.RequireSubmission,

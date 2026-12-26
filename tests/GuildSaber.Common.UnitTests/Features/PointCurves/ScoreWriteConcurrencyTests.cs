@@ -25,7 +25,7 @@ namespace GuildSaber.Common.UnitTests.Features.PointCurves;
 public class ScoreWriteConcurrencyTests
 {
     private readonly RankedMapId _map = new(1);
-    private readonly Point.PointId _point = new(3);
+    private readonly PointId _point = new(3);
 
     private sealed class UnusedQueue : IHeavyBackgroundTaskQueue
     {

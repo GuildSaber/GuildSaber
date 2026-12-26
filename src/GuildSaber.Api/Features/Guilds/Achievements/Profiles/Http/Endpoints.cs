@@ -3,9 +3,7 @@ using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Transformers;
-using GuildSaber.Database.Contexts.Server;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.EntityFrameworkCore;
 using static GuildSaber.Api.Features.Guilds.Achievements.Profiles.Http.AchievementProfileRequests;
 using static GuildSaber.Api.Features.Guilds.Achievements.Profiles.Http.AchievementProfileResponses;
 
@@ -58,12 +56,15 @@ public class AchievementProfileEndpoints : IEndpoints
         personal.MapGet("/", GetMemberAsync)
             .WithNoStore()
             .WithName("GetCurrentMemberAchievementProfile")
-            .WithSummary("Get your effective achievement profile and whether it inherits the defaults.");
+            .WithSummary("Get your effective achievement profile and whether it inherits the defaults.")
+            .WithDescription("Items follow display order. Standalone achievements you cannot see are omitted.");
 
         personal.MapPut("/", SaveMemberAsync)
             .WithName("UpdateCurrentMemberAchievementProfile")
             .WithSummary("Replace your ordered achievement profile.")
-            .WithDescription("An empty list hides all optional items.");
+            .WithDescription("Choose distinct items from the context's achievement lines and visible achievements. "
+                             + "An empty list hides all optional items. The main line is unchanged.")
+            .ProducesValidationProblem();
 
         personal.MapDelete("/", ResetMemberAsync)
             .WithName("ResetCurrentMemberAchievementProfile")
@@ -109,12 +110,12 @@ public class AchievementProfileEndpoints : IEndpoints
             static saved => TypedResults.Ok(saved));
 
     private static async Task<Results<Ok<MemberProfile>, NotFound>> GetMemberAsync(
-        ContextId contextId, ClaimsPrincipal principal, ServerDbContext dbContext, AchievementProfileService service,
-        CancellationToken token)
+        ContextId contextId, ClaimsPrincipal principal, AchievementProfileService service, CancellationToken token)
     {
         var playerId = principal.GetPlayerId()!.Value;
-        return await dbContext.ContextMembers.AnyAsync(x => x.ContextId == contextId && x.PlayerId == playerId, token)
-            ? TypedResults.Ok(await service.ReadEffectiveAsync(contextId, playerId, playerId, token))
+
+        return await service.ReadEffectiveAsync(contextId, playerId, playerId, token) is { } profile
+            ? TypedResults.Ok(profile)
             : TypedResults.NotFound();
     }
 

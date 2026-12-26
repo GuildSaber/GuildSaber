@@ -13,27 +13,6 @@ public class Point
     public ModifierValues ModifierValues { get; set; }
     public required CurveSettings CurveSettings { get; set; }
     public WeightingSettings WeightingSettings { get; set; }
-
-    public readonly record struct PointId(int Value) : IEFStrongTypedId<PointId, int>
-    {
-        public static bool TryParse(string from, out PointId value)
-        {
-            if (int.TryParse(from, out var id))
-            {
-                value = new PointId(id);
-                return true;
-            }
-
-            value = default;
-            return false;
-        }
-
-        public static implicit operator int(PointId id)
-            => id.Value;
-
-        public override string ToString()
-            => Value.ToString();
-    }
 }
 
 public class PointConfiguration : IEntityTypeConfiguration<Point>
@@ -42,7 +21,7 @@ public class PointConfiguration : IEntityTypeConfiguration<Point>
     {
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id)
-            .HasGenericConversion<Point.PointId, int>()
+            .HasConversion(from => from.Value, to => new PointId(to))
             .UseIdentityByDefaultColumn()
             .HasIdentityOptions(startValue: 4);
         builder.HasOne<Guild>().WithMany(x => x.Points).HasForeignKey(x => x.GuildId);

@@ -54,7 +54,7 @@ namespace GuildSaber.Common.UnitTests.Features.Guilds;
 public partial class MemberStatsPipelineTests
 {
     private static readonly RankedMapId _map = new(1);
-    private static readonly Point.PointId _point = new(3);
+    private static readonly PointId _point = new(3);
 
     private sealed class UnusedQueue : IHeavyBackgroundTaskQueue
     {
@@ -176,7 +176,7 @@ public partial class MemberStatsPipelineTests
     };
 
     private static ServiceProvider Services(PointCurveTestDatabase database, DbCommandInterceptor queries,
-                                            HttpClient? client = null)
+                                            HttpClient? client = null, IHeavyBackgroundTaskQueue? queue = null)
         => new ServiceCollection()
             .AddLogging()
             .AddHybridCache()
@@ -184,7 +184,7 @@ public partial class MemberStatsPipelineTests
             .AddSingleton(TimeProvider.System)
             .AddSingleton<IBackgroundTaskQueue>(new BackgroundTaskQueue(16))
             .AddScoped<ScoreVerdictService>()
-            .AddSingleton<IHeavyBackgroundTaskQueue>(new UnusedQueue())
+            .AddSingleton<IHeavyBackgroundTaskQueue>(queue ?? new UnusedQueue())
             .AddSingleton(_ => client ?? new HttpClient())
             .AddTransient<BeatLeaderApi>()
             .AddTransient<ScoreSaberApi>()
@@ -343,7 +343,7 @@ public partial class MemberStatsPipelineTests
         var point = source.Points.Single();
         var otherPoint = new Point
         {
-            Id = new Point.PointId(4),
+            Id = new PointId(4),
             GuildId = guildId,
             Info = PointInfo.TryCreate("CPP", "Independent confirmation").Value,
             CurveSettings = point.CurveSettings
@@ -699,7 +699,7 @@ public partial class MemberStatsPipelineTests
         queries.Reset();
 
         await scope.ServiceProvider.GetRequiredService<MemberStatsPipeline>()
-            .RecalculateForPointAsync(_point, CancellationToken.None);
+            .RecalculateForPointAsync(_point, null, CancellationToken.None);
 
         queries.PointStatUpdates.Should().Be(1);
         queries.AchievementReads.Should().Be(1);
@@ -771,6 +771,81 @@ public partial class MemberStatsPipelineTests
         await using var pages = scores.GetAsyncEnumerator();
 
         await pages.Invoking(x => x.MoveNextAsync().AsTask()).Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Test]
+    public async Task ScoreSaberImport_ShouldRefreshAPointBackfilledBetweenScores()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var native = ScoreSaberNativeId.TryCreate(ScoreSaberNativeId.MinValue).Value;
+        var (leaderboard, first, _) = LiveScore(111, native, ScoreSaberResponses.PlayOutcome.Clear);
+        var second = LiveScore(112, native, ScoreSaberResponses.PlayOutcome.Clear).Score with
+        {
+            Accuracy = 0.9, ModifiedScore = 900, UnmodifiedScore = 900
+        };
+        var page = new ScoreSaberResponses.ScoreCollection<ScoreSaberResponses.PlayerScore>(
+            [
+                new ScoreSaberResponses.PlayerScore(first, leaderboard),
+                new ScoreSaberResponses.PlayerScore(second, leaderboard)
+            ],
+            new ScoreSaberResponses.PaginationMetadata(1, 100, 2, 1));
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await db.Players.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.LinkedAccounts.ScoreSaberNativeId, native));
+
+        using var http = new HttpClient(new ScoreHandler(async (uri, token) =>
+        {
+            if (uri.AbsolutePath == $"/api/v2/players/{native}/scores")
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(page) };
+
+            if (uri.AbsolutePath == "/api/v2/scores/112/stats")
+            {
+                reached.TrySetResult();
+                await resume.Task.WaitAsync(token);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        })) { BaseAddress = new Uri("https://scoresaber.test/") };
+        var queue = new HeavyBackgroundTaskQueue(1);
+        await using var provider = Services(database, new StatsQueries(), http, queue);
+        await using var scope = provider.CreateAsyncScope();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        var import = scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>()
+            .ImportScoreSaberScoresAsync(new PlayerId(1), native, token);
+
+        try
+        {
+            await reached.Task.WaitAsync(token);
+            var context = await db.Contexts.AsTracking().Include(x => x.Points).SingleAsync(token);
+            var point = new Point
+            {
+                GuildId = context.GuildId,
+                Info = PointInfo.TryCreate("AP", "Accuracy points").Value,
+                CurveSettings = context.Points.Single().CurveSettings with { MapCurvePolicy = PointCurvePolicy.Shared },
+                WeightingSettings = WeightingSettings.Default
+            };
+
+            context.Points.Add(point);
+            await db.SaveChangesAsync(token);
+            await using var writer = provider.CreateAsyncScope();
+            await writer.ServiceProvider.GetRequiredService<PointCurveService>()
+                .QueuePointRecalculationAsync(point.Id);
+            await (await queue.DequeueAsync(token))(token);
+
+            (await db.MemberPointStats.SingleAsync(token)).Points.Should().Be(120);
+        }
+        finally
+        {
+            resume.TrySetResult();
+            await import;
+        }
+
+        (await db.MemberPointStats.ToArrayAsync(token)).Should().HaveCount(2)
+            .And.OnlyContain(x => x.PassCount == 1 && x.Points == 122.5f);
     }
 
     [Test]

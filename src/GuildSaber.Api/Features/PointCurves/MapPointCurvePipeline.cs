@@ -18,7 +18,7 @@ public sealed class MapPointCurvePipeline(
     private const int PlayerBatchSize = 128;
 
     public async Task ExecuteAsync(
-        RankedMapId mapId, Point.PointId pointId, bool regenerate,
+        RankedMapId mapId, PointId pointId, bool regenerate,
         PlayerId? affectedPlayer = null, bool refreshMemberStats = true, CancellationToken token = default)
     {
         var context = await db.Contexts
@@ -37,7 +37,9 @@ public sealed class MapPointCurvePipeline(
         // Bootstrap the new point's own eligibility before deriving benchmarks. No approval is inherited.
         await ScorePlayersAsync();
 
-        if (regenerate && await curves.RefreshAsync(mapId, pointId, token))
+        if (regenerate && point.CurveSettings.MapCurvePolicy == PointCurvePolicy.ScoreDerivedMapCurve
+                       && point.CurveSettings.AccuracyBonusRatio > 0
+                       && await curves.RefreshAsync(mapId, pointId, token))
             await ScorePlayersAsync();
 
         await RankedScoreUpdateRankPipeline.UpdateRanksForRankedMapsAsync([mapId], db, pointId, token);

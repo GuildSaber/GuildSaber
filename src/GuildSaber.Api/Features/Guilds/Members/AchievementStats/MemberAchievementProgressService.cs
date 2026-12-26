@@ -52,12 +52,16 @@ internal sealed class MemberAchievementProgressService(
         await using var snapshot =
             await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var member = await ReadMemberAsync(contextId, playerId, token);
-        if (member is null)
+
+        if (member is null
+            || await profileService.ReadEffectiveAsync(contextId, playerId, viewer, token) is not { } profile)
             return null;
 
-        var profile = await profileService.ReadEffectiveAsync(contextId, playerId, viewer, token);
-        var lineIds = profile.Items.OfType<AchievementProfileRequests.Item.Line>()
-            .Select(x => x.LineId).ToHashSet();
+        var lineIds = profile.Items
+            .OfType<AchievementProfileRequests.Item.Line>()
+            .Select(x => x.LineId)
+            .ToHashSet();
+
         if (member.MainLineId is { } mainLineId)
             lineIds.Add(mainLineId);
 

@@ -5,6 +5,7 @@ using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Api.Features.MapRequests.Services;
 using GuildSaber.Api.Features.MapRequests.Settings;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Shared;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Common.Services.BeatSaver;
@@ -54,6 +55,7 @@ public sealed class MapRequestEndpoints : IEndpoints
         group.MapPost("/lookup", LookupSongAsync)
             .RequireAuthorization()
             .WithName("LookupMapRequestSong")
+            .WithExpensiveRequestLimit()
             .WithSummary("Look up a BeatSaver song version and its available difficulties before creating a request.")
             .WithDescription(
                 "Use a Key or Hash song reference. Keys select BeatSaver's current last-listed version. "
@@ -96,6 +98,7 @@ public sealed class MapRequestEndpoints : IEndpoints
         group.MapPost("/", CreateThreadAsync)
             .RequireAuthorization()
             .WithName("CreateMapRequest")
+            .WithExpensiveRequestLimit()
             .WithSummary("Create a ranking-request thread and its first private draft.")
             .WithDescription(
                 "Create a thread from a Rank draft. Unrank drafts require an existing ranked thread. Song versions and "
@@ -115,6 +118,7 @@ public sealed class MapRequestEndpoints : IEndpoints
             .AddEndpointFilter(ValidateAmendmentPermissionAsync)
             .RequireAuthorization()
             .WithName("CreateMapProposal")
+            .WithExpensiveRequestLimit()
             .WithSummary("Create a private Rank or Unrank draft in an existing thread.")
             .WithDescription(
                 "Rank supplies a complete proposed definition. Unrank requires a currently ranked thread and a reason. "
@@ -149,6 +153,7 @@ public sealed class MapRequestEndpoints : IEndpoints
             .AddEndpointFilter(ValidateAmendmentPermissionAsync)
             .RequireAuthorization()
             .WithName("ReplaceMapProposalDraft")
+            .WithExpensiveRequestLimit()
             .WithSummary("Revise your private draft by saving a replacement and deleting the original.")
             .WithDescription(
                 "Supply a Rank definition or an Unrank reason. Unrank captures the current accepted ranking as its target. "
@@ -167,6 +172,7 @@ public sealed class MapRequestEndpoints : IEndpoints
         proposals.MapPost("/submit", SubmitAsync)
             .RequireAuthorization()
             .WithName("SubmitMapProposal")
+            .WithExpensiveRequestLimit()
             .WithSummary("Publish your private draft as an immutable proposal in the ranking queue.")
             .WithDescription(
                 "Publish the author's draft after resolving missing ratings. For threads without a ranked map, "
@@ -209,6 +215,7 @@ public sealed class MapRequestEndpoints : IEndpoints
         proposals.MapPost("/accept", AcceptAsync)
             .RequireAnyGuildPermission(EPermission.RankingTeam | EPermission.GuildLeader)
             .WithName("AcceptMapProposal")
+            .WithExpensiveRequestLimit()
             .WithSummary(
                 "Explicitly accept a submitted ranking change or unranking request.")
             .WithDescription(

@@ -71,18 +71,19 @@ public class PlayerEndpoints : IEndpoints
     }
 
     private static async Task<Results<Ok<Player>, NotFound>> GetPlayerAsync(
-        PlayerId playerId, ServerDbContext dbContext)
-        => await dbContext.Players.Where(x => x.Id == playerId)
+        PlayerId playerId, ServerDbContext dbContext, CancellationToken token)
+        => await dbContext.Players
+                .Where(x => x.Id == playerId)
                 .Select(x => x.Map())
-                .FirstOrDefaultAsync() switch
+                .FirstOrDefaultAsync(token) switch
             {
                 null => TypedResults.NotFound(),
                 { } player => TypedResults.Ok(player)
             };
 
     private static async Task<Results<Ok<Player>, NotFound>> GetPlayerAtMeAsync(
-        ClaimsPrincipal principal, ServerDbContext dbContext)
-        => await GetPlayerAsync(principal.GetPlayerId()!.Value, dbContext);
+        ClaimsPrincipal principal, ServerDbContext dbContext, CancellationToken token)
+        => await GetPlayerAsync(principal.GetPlayerId()!.Value, dbContext, token);
 
     private static async Task<Results<Ok<PlayerExtended>, NotFound>> GetPlayerExtendedAsync(
         PlayerId playerId, ClaimsPrincipal principal, ServerDbContext dbContext, CancellationToken token)
@@ -105,16 +106,18 @@ public class PlayerEndpoints : IEndpoints
         [Range(1, 100)] int pageSize = 10,
         string? search = null,
         PlayerRequests.EPlayerSorter sortBy = PlayerRequests.EPlayerSorter.CreationDate,
-        EOrder order = EOrder.Desc)
+        EOrder order = EOrder.Desc,
+        CancellationToken token = default)
     {
         var query = dbContext.Players.AsQueryable();
+
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(x => EF.Functions.ILike(x.Info.Username, $"%{search}%"));
 
         return TypedResults.Ok(await query
             .ApplySortOrder(sortBy, order)
             .Select(x => x.Map())
-            .ToPagedListAsync(page, pageSize));
+            .ToPagedListAsync(page, pageSize, token));
     }
 
     private static async Task<Results<NoContent, NotFound>> DeletePlayerAsync(

@@ -54,8 +54,13 @@ public record CustomCurve(CurvePoint[] Points)
         {
             if (value <= Points[index].X && value >= Points[index + 1].X)
             {
-                result = Points[index].Y + (Points[index + 1].Y - Points[index].Y)
-                    * (value - Points[index].X) / (Points[index + 1].X - Points[index].X);
+                var (x, y) = Points[index];
+                var width = Points[index + 1].X - x;
+                var height = Points[index + 1].Y - y;
+                var numerator = height * (value - x);
+
+                // Preserve scoring precision on ordinary curves. A very wide interval can overflow the product.
+                result = y + (double.IsFinite(numerator) ? numerator / width : height * ((value - x) / width));
                 break;
             }
 

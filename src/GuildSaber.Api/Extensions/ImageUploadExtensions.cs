@@ -1,4 +1,5 @@
 using CSharpFunctionalExtensions;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
 using SkiaSharp;
@@ -11,7 +12,8 @@ internal static class ImageUploadExtensions
     private static ReadOnlySpan<byte> JpegEndMarker => [0xFF, 0xD9];
 
     public static RouteHandlerBuilder WithImageUpload(this RouteHandlerBuilder builder)
-        => builder.WithFormOptions(valueCountLimit: 1, multipartBodyLengthLimit: ImageUploadLimits.MaxBytes)
+        => builder.WithExpensiveRequestLimit()
+            .WithFormOptions(valueCountLimit: 1, multipartBodyLengthLimit: ImageUploadLimits.MaxBytes)
             // SessionCookieRequestVerificationMiddleware verifies requests authenticated by a session cookie.
             .DisableAntiforgery()
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -53,18 +55,23 @@ internal static class ImageUploadExtensions
 
         image.Position = 0;
         using var codec = SKCodec.Create(new SKManagedStream(image, disposeManagedStream: false));
+
         if (codec is null || codec.EncodedFormat != format
-            || codec.Info is not { Width: > 0, Height: > 0 } info
-            || info.Width > maxDimension || info.Height > maxDimension
-            || codec.FrameCount > 1)
+                          || codec.Info is not { Width: > 0, Height: > 0 } info
+                          || info.Width > maxDimension || info.Height > maxDimension
+                          || codec.FrameCount > 1)
             return false;
 
         var (width, height) = codec.EncodedOrigin is SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop
-            or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom
-            ? (info.Height, info.Width) : (info.Width, info.Height);
+                                                                             or SKEncodedOrigin.RightBottom
+                                                                             or SKEncodedOrigin.LeftBottom
+            ? (info.Height, info.Width)
+            : (info.Width, info.Height);
+
         if ((long)width * aspectRatio.Height != (long)height * aspectRatio.Width) return false;
 
         using var bitmap = new SKBitmap(info);
+
         return codec.GetPixels(info, bitmap.GetPixels()) == SKCodecResult.Success;
     }
 }

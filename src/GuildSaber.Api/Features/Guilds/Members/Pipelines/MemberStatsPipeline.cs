@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds;
-using GuildSaber.Database.Models.Server.Guilds.Points;
 using Microsoft.EntityFrameworkCore;
 
 namespace GuildSaber.Api.Features.Guilds.Members.Pipelines;
@@ -61,7 +60,7 @@ public sealed class MemberStatsPipeline(
         }
     }
 
-    public async Task RecalculateForPointAsync(Point.PointId pointId, CancellationToken token)
+    public async Task RecalculateForPointAsync(PointId pointId, ContextId? contextId, CancellationToken token)
     {
         var cursor = 0;
 
@@ -72,6 +71,7 @@ public sealed class MemberStatsPipeline(
             var contexts = await dbContext.Contexts
                 .Where(x =>
                     x.Id > boundary
+                    && (contextId == null || x.Id == contextId)
                     && x.Points.Any(p => p.Id == pointId))
                 .Include(x => x.Points.Where(p => p.Id == pointId))
                 .OrderBy(x => x.Id)

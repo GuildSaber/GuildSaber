@@ -11,6 +11,7 @@
     <PackageVersion Include="Aspire.Hosting.Redis" Version="17.0.2" />
     <PackageVersion Include="Aspire.Hosting.Valkey" Version="17.0.2" />
     <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.0.2" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
     <PackageVersion Include="ILRepack.Lib.MSBuild.Task" Version="2.0.48" />
     <PackageVersion Include="MessagePack" Version="4.1.1" />

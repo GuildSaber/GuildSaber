@@ -1,7 +1,7 @@
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
-using GuildSaber.Database.Models.Server.Guilds.Points;
+using GuildSaber.Api.Setup;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace GuildSaber.Api.Features.PointCurves.Http;
@@ -19,6 +19,7 @@ public sealed class PointCurveEndpoints : IEndpoints
 
         settings.MapPut("", UpdateSettingsAsync)
             .WithName("UpdatePointCurveSettings")
+            .WithExpensiveRequestLimit()
             .Produces<PointCurveResponses.Settings>()
             .RequireAnyGuildPermission(EPermission.RankingTeam | EPermission.GuildLeader);
 
@@ -41,35 +42,38 @@ public sealed class PointCurveEndpoints : IEndpoints
 
         curves.MapPost("/preview", PreviewAsync)
             .WithName("PreviewMapPointCurve")
+            .WithExpensiveRequestLimit()
             .Produces<PointCurveResponses.Preview>();
     }
 
     private static async Task<IResult> GetSettingsAsync(
-        GuildId guildId, int pointId, PointCurveService service, CancellationToken token)
-        => Map(await service.GetSettingsAsync(guildId, new Point.PointId(pointId), token));
+        GuildId guildId, PointId pointId, PointCurveService service, CancellationToken token)
+        => Map(await service.GetSettingsAsync(guildId, pointId, token));
 
     private static async Task<IResult> UpdateSettingsAsync(
-        GuildId guildId, int pointId, PointCurveRequests.UpdateSettings request,
+        GuildId guildId, PointId pointId, PointCurveRequests.UpdateSettings request,
         PointCurveService service, CancellationToken token)
-        => Map(await service.UpdateSettingsAsync(guildId, new Point.PointId(pointId), request, token));
+        => Map(await service.UpdateSettingsAsync(guildId, pointId, request, token));
 
     private static async Task<IResult> GetAsync(
-        ContextId contextId, RankedMapId rankedMapId, int pointId, PointCurveService service, CancellationToken token)
-        => Map(await service.GetAsync(contextId, rankedMapId, new Point.PointId(pointId), token));
+        ContextId contextId, RankedMapId rankedMapId, PointId pointId, PointCurveService service,
+        CancellationToken token)
+        => Map(await service.GetAsync(contextId, rankedMapId, pointId, token));
 
     private static async Task<IResult> PutAsync(
-        ContextId contextId, RankedMapId rankedMapId, int pointId, PointCurveRequests.PutCurve request,
+        ContextId contextId, RankedMapId rankedMapId, PointId pointId, PointCurveRequests.PutCurve request,
         PointCurveService service, CancellationToken token)
-        => Map(await service.PutAsync(contextId, rankedMapId, new Point.PointId(pointId), request, token));
+        => Map(await service.PutAsync(contextId, rankedMapId, pointId, request, token));
 
     private static async Task<IResult> DeleteAsync(
-        ContextId contextId, RankedMapId rankedMapId, int pointId, PointCurveService service, CancellationToken token)
-        => Map(await service.DeleteAsync(contextId, rankedMapId, new Point.PointId(pointId), token));
+        ContextId contextId, RankedMapId rankedMapId, PointId pointId, PointCurveService service,
+        CancellationToken token)
+        => Map(await service.DeleteAsync(contextId, rankedMapId, pointId, token));
 
     private static async Task<IResult> PreviewAsync(
-        ContextId contextId, RankedMapId rankedMapId, int pointId, PointCurveRequests.Preview request,
+        ContextId contextId, RankedMapId rankedMapId, PointId pointId, PointCurveRequests.Preview request,
         PointCurveService service, CancellationToken token)
-        => Map(await service.PreviewAsync(contextId, rankedMapId, new Point.PointId(pointId), request, token));
+        => Map(await service.PreviewAsync(contextId, rankedMapId, pointId, request, token));
 
     private static IResult Map<T>(Result<T, PointCurveError> result) => result.IsSuccess
         ? TypedResults.Ok(result.Value)

@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using GuildSaber.Database.Contexts.Server;
-using GuildSaber.Database.Models.Server.Guilds.Points;
+using GuildSaber.Database.Models.Server.RankedMaps;
 using GuildSaber.Database.Models.Server.RankedScores;
 using Microsoft.EntityFrameworkCore;
 
@@ -42,7 +42,7 @@ public static class RankedScoreUpdateRankPipeline
     /// <param name="token">Cancels lock acquisition and rank updates.</param>
     public static async ValueTask UpdateRanksForRankedMapsAsync(
         IEnumerable<RankedMapId> rankedMapIds,
-        ServerDbContext dbContext, Point.PointId? pointId = null, CancellationToken token = default)
+        ServerDbContext dbContext, PointId? pointId = null, CancellationToken token = default)
     {
         foreach (var rankedMapId in rankedMapIds.Distinct().OrderBy(x => x.Value))
             await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
@@ -90,8 +90,27 @@ public static class RankedScoreUpdateRankPipeline
                 $"SELECT pg_advisory_xact_lock({-rankedMapId.Value})", token);
     }
 
+    /// <summary>Acquire the same ordered map locks in one round trip when removing an entire ranking.</summary>
+    internal static Task LockContextMapsAsync(ContextId contextId, ServerDbContext dbContext, CancellationToken token)
+    {
+        const string sql = $$"""
+                             SELECT pg_advisory_xact_lock(-maps."{{nameof(RankedMap.Id)}}")
+                             FROM (
+                                 SELECT "{{nameof(RankedMap.Id)}}"
+                                 FROM "{{nameof(ServerDbContext.RankedMaps)}}"
+                                 WHERE "{{nameof(RankedMap.ContextId)}}" = {0}
+                                 ORDER BY "{{nameof(RankedMap.Id)}}"
+                             ) maps
+                             """;
+
+        if (dbContext.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Map score locks require an active transaction.");
+
+        return dbContext.Database.ExecuteSqlAsync(FormattableStringFactory.Create(sql, contextId.Value), token);
+    }
+
     internal static async Task UpdateLockedMapRanksAsync(
-        IEnumerable<RankedMapId> rankedMapIds, ServerDbContext dbContext, Point.PointId? pointId,
+        IEnumerable<RankedMapId> rankedMapIds, ServerDbContext dbContext, PointId? pointId,
         CancellationToken token)
     {
         foreach (var rankedMapId in rankedMapIds)

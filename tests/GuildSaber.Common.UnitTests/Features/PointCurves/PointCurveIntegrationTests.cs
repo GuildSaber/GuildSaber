@@ -26,7 +26,7 @@ public class PointCurveIntegrationTests
     private static readonly GuildId _guild = new(2);
     private static readonly ContextId _context = new(2);
     private static readonly RankedMapId _map = new(1);
-    private static readonly Point.PointId _point = new(3);
+    private static readonly PointId _point = new(3);
 
     private sealed class Queue : IHeavyBackgroundTaskQueue
     {
@@ -240,7 +240,7 @@ public class PointCurveIntegrationTests
 
         var other = new Point
         {
-            Id = new Point.PointId(4),
+            Id = new PointId(4),
             GuildId = _guild,
             Info = PointInfo.TryCreate("Other", "Independent approval fixture").Value,
             CurveSettings = new CurveSettings

@@ -5,6 +5,7 @@ using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using static GuildSaber.Api.Features.Guilds.Members.ContextStats.Http.ContextStatResponses;
 
 namespace GuildSaber.Api.Features.Guilds.Members.ContextStats.Http;
 
@@ -28,67 +29,41 @@ public class ContextStatEndpoints : IEndpoints
             .RequireAuthorization();
     }
 
-    public static async Task<Results<Ok<ContextStatResponses.MemberContextStat>, NotFound>>
-        GetCurrentMemberContextStatsAsync(
-            ContextId contextId, ServerDbContext dbContext, ClaimsPrincipal claimsPrincipal, CancellationToken token)
-        => await GetMemberContextStatsAsync(contextId, claimsPrincipal.GetPlayerId()!.Value, dbContext, token);
+    public static Task<Results<Ok<MemberContextStat>, NotFound>> GetCurrentMemberContextStatsAsync(
+        ContextId contextId, ServerDbContext dbContext, ClaimsPrincipal claimsPrincipal, CancellationToken token)
+        => GetMemberContextStatsAsync(contextId, claimsPrincipal.GetPlayerId()!.Value, dbContext, token);
 
-    public static async Task<Results<Ok<ContextStatResponses.MemberContextStat>, NotFound>> GetMemberContextStatsAsync(
+    public static async Task<Results<Ok<MemberContextStat>, NotFound>> GetMemberContextStatsAsync(
         ContextId contextId, PlayerId playerId, ServerDbContext dbContext, CancellationToken token)
     {
-        var xp = await dbContext.ContextMembers
+        var member = await dbContext.ContextMembers
             .Where(x => x.PlayerId == playerId && x.ContextId == contextId)
-            .Select(x => new
-            {
-                x.Xp,
-                Categories = x.CategoryXp.OrderBy(balance => balance.CategoryId)
-                    .Select(balance => new ContextStatResponses.CategoryXpBalance(balance.CategoryId, balance.Xp))
-                    .ToArray()
-            }).SingleOrDefaultAsync(token);
-        if (xp is null)
-            return TypedResults.NotFound();
+            .Select(ContextStatMappers.MapMemberSummaryExpression)
+            .SingleOrDefaultAsync(token);
 
-        var referenceStat = await dbContext.MemberPointStats
-            .Where(x => x.PlayerId == playerId && x.ContextId == contextId && x.CategoryId == null)
-            .OrderBy(x => x.PointId)
-            .FirstOrDefaultAsync(token);
+        if (member is null) return TypedResults.NotFound();
 
-        var contextStat = new ContextStatResponses.MemberContextStat
+        var contextStats = dbContext.MemberPointStats.Where(x => x.ContextId == contextId);
+        var memberStats = contextStats.Where(x => x.PlayerId == playerId);
+
+        return TypedResults.Ok(new MemberContextStat
         {
-            ContextXp = xp.Xp,
-            CategoryXp = xp.Categories,
-            PassCountsWithRank = referenceStat == null
-                ? []
-                : await dbContext.MemberPointStats
-                    .Where(x => x.PlayerId == playerId && x.ContextId == contextId)
-                    .GroupBy(x => x.CategoryId)
-                    .Select(x => new ContextStatResponses.PassCountWithRank
-                    {
-                        CategoryId = x.Key,
-                        PassCount = x.Select(y => y.PassCount).First(),
-                        Rank = dbContext.MemberPointStats.Count(others =>
-                            others.ContextId == contextId
-                            && others.CategoryId == x.Key
-                            && others.PointId == referenceStat.PointId
-                            && others.PassCount > referenceStat.PassCount) + 1
-                    }).ToArrayAsync(token),
-            SimplePointsWithRank = await dbContext.MemberPointStats
-                .Where(x => x.PlayerId == playerId && x.ContextId == contextId)
-                .Select(x => new ContextStatResponses.SimplePointWithRank
-                {
-                    PointId = x.PointId,
-                    CategoryId = x.CategoryId,
-                    Points = x.Points,
-                    Name = x.Point.Info.Name,
-                    Rank = dbContext.MemberPointStats
-                        .Count(y =>
-                            y.ContextId == contextId
-                            && y.CategoryId == x.CategoryId
-                            && y.PointId == x.PointId
-                            && y.Points > x.Points) + 1
-                }).ToArrayAsync(token)
-        };
-
-        return TypedResults.Ok(contextStat);
+            ContextXp = member.Xp,
+            CategoryXp = member.Categories,
+            PassCountsWithRank = member.ReferencePointId is { } pointId
+                ? await memberStats
+                    .Where(x => x.PointId == pointId)
+                    .OrderBy(x => x.CategoryId != null)
+                    .ThenBy(x => x.CategoryId)
+                    .Select(ContextStatMappers.MapPassCountWithRankExpression(contextStats))
+                    .ToArrayAsync(token)
+                : [],
+            SimplePointsWithRank = await memberStats
+                .OrderBy(x => x.PointId)
+                .ThenBy(x => x.CategoryId != null)
+                .ThenBy(x => x.CategoryId)
+                .Select(ContextStatMappers.MapSimplePointWithRankExpression(contextStats))
+                .ToArrayAsync(token)
+        });
     }
 }

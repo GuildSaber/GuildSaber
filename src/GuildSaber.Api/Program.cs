@@ -25,6 +25,8 @@ builder.Services
 
 builder
     .AddSettings()
+    .AddTrustedProxies()
+    .AddRequestLimits()
     .AddAuthFeature()
     .AddDatabase()
     .AddExternalApis()
@@ -53,10 +55,13 @@ var app = builder.Build();
 app.UseExceptionHandler()
     .UseStatusCodePages();
 
-app.UseCors()
+app.UseForwardedHeaders()
+    .UseCors()
+    .UseClientRateLimits()
     .UseAuthentication()
     .UseMiddleware<SessionCookieRequestVerificationMiddleware>()
     .UseAuthorization()
+    .UseRateLimiter()
     .UseOutputCache();
 
 app.UseWebsiteFeature()

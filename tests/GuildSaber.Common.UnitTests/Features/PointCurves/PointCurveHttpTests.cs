@@ -421,7 +421,7 @@ public class PointCurveHttpTests
             },
             new Point
             {
-                Id = new Point.PointId(4),
+                Id = new PointId(4),
                 GuildId = new GuildId(2),
                 Info = PointInfo.TryCreate("Other", "Other point").Value,
                 CurveSettings = new CurveSettings

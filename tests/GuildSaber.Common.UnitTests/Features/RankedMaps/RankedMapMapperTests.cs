@@ -20,7 +20,6 @@ using GuildSaber.Database.Models.Server.Songs;
 using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
 using LinqKit;
 using Microsoft.EntityFrameworkCore;
-using Point = GuildSaber.Database.Models.Server.Guilds.Points.Point;
 
 namespace GuildSaber.Common.UnitTests.Features.RankedMaps;
 
@@ -130,7 +129,7 @@ public class RankedMapMapperTests
         db.RankedScores.Add(new ValidRankedScore
         {
             GuildId = new GuildId(2), ContextId = context, RankedMapId = new RankedMapId(1),
-            SongDifficultyId = new SongDifficulty.SongDifficultyId(1), PointId = new Point.PointId(3),
+            SongDifficultyId = new SongDifficulty.SongDifficultyId(1), PointId = new PointId(3),
             PlayerId = player, ScoreId = score.Id, PrevScoreId = null, IsSelected = false, EffectiveScore = default,
             EditedAt = DateTimeOffset.UtcNow, RawPoints = default, Rank = 0
         });

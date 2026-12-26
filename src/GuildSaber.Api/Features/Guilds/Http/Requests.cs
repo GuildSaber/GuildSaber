@@ -20,6 +20,19 @@ public static class GuildRequests
         [property: MaxLength(128), RegularExpression(@"[^\x00]*")] string? Description = null
     );
 
+    /// <param name="Name">Replacement display name, up to 64 characters.</param>
+    /// <param name="Description">Replacement description, up to 128 characters. Omit or send null to clear it.</param>
+    public sealed record UpdateContext(
+        [property: Required, JsonRequired, StringLength(64, MinimumLength = 1),
+                   RegularExpression(@"[^\x00]*")] string Name,
+        [property: MaxLength(128), RegularExpression(@"[^\x00]*")] string? Description = null
+    );
+
+    /// <param name="ConfirmName">The exact, case-sensitive context name entered to confirm permanent deletion.</param>
+    public record struct DeleteContextOptions(
+        [property: FromQuery(Name = "confirmName"), Required, StringLength(64, MinimumLength = 1)] string ConfirmName
+    );
+
     /// <param name="SourceContextId">The guild context whose categories and rankings remain editable.</param>
     /// <param name="TargetContextId">A different context in the guild that receives those categories and rankings.</param>
     public sealed record SetContextSync(

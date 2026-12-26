@@ -100,7 +100,20 @@ Apply visibility consistently to ranked-map responses, achievement playlists, an
 - Discord `/progress` opens on the main line or on the line picker when none is configured. Players can switch lines, page through their checkpoints, or inspect an individual visible achievement. A map pool's completion count stays visible after the achievement is earned.
 - Discord `/me` displays the main checkpoint above the divider. An active XP bar labels the total XP at both ends and the progress within that range. When the XP target is met, a completion cue replaces the bar and the card shows any prerequisite still needed. The lower card renders up to four profile items in the player's order.
 - Public Discord responses use guest visibility. Private responses use the requesting player's earned achievements to resolve hidden details.
-- A member inherits the context defaults until they save their own list. `PUT { "items": [] }` explicitly hides all optional items, and `DELETE` returns to inheritance. Both operations return `204`. One `MemberAchievementProfile` row records that a member has saved a selection, including an empty selection. Personal reads hide standalone items the viewer can no longer see. A full replacement saves the visible selections submitted by the member.
+
+### Editing a personal profile
+
+Use `GET /contexts/{contextId}/members/@me/achievement-profile` to load the ordered `items` and `usesDefaults`. For the available choices, fetch `GET /contexts/{contextId}/achievement-lines` and `GET /contexts/{contextId}/achievements` as the signed-in member. Members can select a visible achievement before earning it. A hidden one becomes selectable only after they earn it.
+
+Send the complete selection to the personal profile URL with `PUT`. For example, a player can place a line above a standalone achievement.
+
+```json
+{ "items": [{ "type": "Line", "lineId": 5 }, { "type": "Achievement", "achievementId": 19 }] }
+```
+
+Items must be distinct and belong to this context. An invalid selection returns `400` and leaves the previous selection intact. If a member loses a hidden achievement, subsequent reads omit that standalone item. A replacement keeps only the submitted items.
+
+Members inherit the defaults until they save their own list. `PUT { "items": [] }` hides all optional items. `DELETE` restores inheritance. Both operations return `204` and leave the context's main line unchanged. One `MemberAchievementProfile` row records a personal selection, even an empty one.
 
 ## Validation, deletion, and OpenAPI
 

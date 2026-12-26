@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 using CSharpFunctionalExtensions;
+using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Http;
+using GuildSaber.Api.Features.RankedScores.Pipelines;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds;
@@ -14,7 +16,8 @@ namespace GuildSaber.Api.Features.Guilds.Contexts;
 public sealed class GuildContextService(
     ServerDbContext dbContext,
     IOptions<GuildContextSettings> settings,
-    HybridCache cache)
+    HybridCache cache,
+    IHostApplicationLifetime lifetime)
 {
     public closed record CreateError
     {
@@ -22,19 +25,31 @@ public sealed class GuildContextService(
         public sealed record LimitReached(GuildResponses.ContextLimit Limit) : CreateError;
     }
 
+    public closed record DeleteError
+    {
+        public sealed record NotFound : DeleteError;
+        public sealed record DefaultContext : DeleteError;
+        public sealed record NameMismatch : DeleteError;
+        public sealed record SyncActive(GuildResponses.ContextSync Sync) : DeleteError;
+    }
+
     public async Task<GuildResponses.ContextLimit?> GetLimitAsync(GuildId guildId, CancellationToken token)
     {
-        var usage = await dbContext.Guilds.Where(x => x.Id == guildId)
+        var usage = await dbContext.Guilds
+            .Where(x => x.Id == guildId)
             .Select(x => new
             {
                 Current = x.Contexts.Count,
                 BoostPoints = x.Boosts.Sum(boost => boost.Type == Boost.EBoostType.Tier1 ? 1
                     : boost.Type == Boost.EBoostType.Tier2                               ? 2
                     : boost.Type == Boost.EBoostType.Tier3                               ? 3 : 0)
-            }).SingleOrDefaultAsync(token);
+            })
+            .SingleOrDefaultAsync(token);
+
         if (usage is null) return null;
 
         var required = settings.Value.RequiredBoostPoints;
+
         return new GuildResponses.ContextLimit(usage.Current,
             usage.Current >= 2 || usage.BoostPoints >= required ? 2 : 1,
             usage.BoostPoints, required);
@@ -45,8 +60,9 @@ public sealed class GuildContextService(
     {
         var result = await dbContext.Database.CreateExecutionStrategy().ExecuteAsync((service: this, guildId, info),
             static (state, token) => state.service.CreateUnderLockAsync(state.guildId, state.info, token), token);
-        if (result.IsSuccess)
-            await cache.RemoveByTagAsync(ScoreAddOrUpdatePipeline.PlayerContextsCacheTag, token);
+
+        if (result.IsSuccess) await ClearCachesAsync(result.Value.Id);
+
         return result;
     }
 
@@ -54,8 +70,6 @@ public sealed class GuildContextService(
         GuildId guildId, ContextInfo info, CancellationToken token)
     {
         // Concurrent requests for the last slot must see the previous creation before checking the limit.
-        const string lockGuild =
-            $$"""SELECT 1 FROM "{{nameof(ServerDbContext.Guilds)}}" WHERE "{{nameof(Guild.Id)}}" = {0} FOR NO KEY UPDATE""";
         const string addMembers =
             $$"""
               INSERT INTO "{{nameof(ServerDbContext.ContextMembers)}}"
@@ -67,19 +81,24 @@ public sealed class GuildContextService(
 
         dbContext.ChangeTracker.Clear();
         await using var transaction = await dbContext.Database.BeginTransactionAsync(token);
-        await dbContext.Database.ExecuteSqlAsync(FormattableStringFactory.Create(lockGuild, guildId.Value), token);
+
+        await GuildService.LockGuildAsync(dbContext, guildId, token);
         if (await GetLimitAsync(guildId, token) is not { } limit)
             return Failure<GuildResponses.GuildContext, CreateError>(new CreateError.NotFound());
         if (limit.Current >= limit.Maximum)
             return Failure<GuildResponses.GuildContext, CreateError>(new CreateError.LimitReached(limit));
 
-        var original = await dbContext.Contexts.AsTracking().Include(x => x.Points)
+        var original = await dbContext.Contexts
+            .AsTracking()
+            .Include(x => x.Points)
             .FirstOrDefaultAsync(x => x.GuildId == guildId && x.Type == Context.EContextType.Default, token);
         var context = new Context
         {
             GuildId = guildId, Type = Context.EContextType.Custom, Info = info,
-            Points = original is null ? [] : [.. original.Points]
+            Points = original is null ? [] : [.. original.Points],
+            Categories = []
         };
+
         dbContext.Contexts.Add(context);
         await dbContext.SaveChangesAsync(token);
         if (original is not null)
@@ -87,6 +106,75 @@ public sealed class GuildContextService(
                 FormattableStringFactory.Create(addMembers, context.Id.Value, guildId.Value, original.Id.Value), token);
 
         await transaction.CommitAsync(token);
+
         return context.Map();
+    }
+
+    public async Task<UnitResult<DeleteError>> DeleteAsync(
+        GuildId guildId, ContextId contextId, string confirmName, CancellationToken token)
+    {
+        var result = await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
+            (service: this, guildId, contextId, confirmName),
+            static (state, token) => state.service.DeleteUnderLockAsync(
+                state.guildId, state.contextId, state.confirmName, token), token);
+
+        if (result.IsSuccess) await ClearCachesAsync(contextId);
+
+        return result;
+    }
+
+    private async Task<UnitResult<DeleteError>> DeleteUnderLockAsync(
+        GuildId guildId, ContextId contextId, string confirmName, CancellationToken token)
+    {
+        const string lockContext = $$"""
+                                     SELECT * FROM "{{nameof(ServerDbContext.Contexts)}}"
+                                     WHERE "{{nameof(Context.GuildId)}}" = {0} AND "{{nameof(Context.Id)}}" = {1}
+                                     FOR NO KEY UPDATE
+                                     """;
+        const string lockReferences =
+            $$"""SELECT 1 FROM "{{nameof(ServerDbContext.Contexts)}}" WHERE "{{nameof(Context.Id)}}" = {0} FOR UPDATE""";
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(token);
+
+        await GuildService.LockGuildAsync(dbContext, guildId, token);
+
+        var context = await dbContext.Contexts
+            .FromSql(FormattableStringFactory.Create(lockContext, guildId.Value, contextId.Value))
+            .Select(x => new { x.Type, x.Info.Name })
+            .SingleOrDefaultAsync(token);
+
+        if (context is null) return Failure<DeleteError>(new DeleteError.NotFound());
+        if (context.Type == Context.EContextType.Default) return Failure<DeleteError>(new DeleteError.DefaultContext());
+        if (context.Name != confirmName) return Failure<DeleteError>(new DeleteError.NameMismatch());
+
+        var sync = dbContext.ContextSyncs
+            .Where(x => x.SourceContextId == contextId || x.TargetContextId == contextId)
+            .Select(GuildMappers.MapContextSyncExpression);
+
+        if (await sync.SingleOrDefaultAsync(token) is { } active)
+            return Failure<DeleteError>(new DeleteError.SyncActive(active));
+
+        await RankedScoreUpdateRankPipeline.LockContextMapsAsync(contextId, dbContext, token);
+
+        // Let in-flight score writes finish before blocking new foreign keys, including either end of a sync.
+        await dbContext.Database.ExecuteSqlAsync(FormattableStringFactory.Create(lockReferences, contextId.Value),
+            token);
+
+        if (await sync.SingleOrDefaultAsync(token) is { } connected)
+            return Failure<DeleteError>(new DeleteError.SyncActive(connected));
+
+        await dbContext.Contexts
+            .Where(x => x.GuildId == guildId && x.Id == contextId)
+            .ExecuteDeleteAsync(token);
+        await transaction.CommitAsync(token);
+
+        return UnitResult.Success<DeleteError>();
+    }
+
+    private async Task ClearCachesAsync(ContextId contextId)
+    {
+        // A disconnect after commit must not leave the deleted context in the scoring or permission caches.
+        await GuildPermissionHandler.ClearContextAsync(contextId, cache, lifetime.ApplicationStopping);
+        await cache.RemoveByTagAsync(ScoreAddOrUpdatePipeline.PlayerContextsCacheTag, lifetime.ApplicationStopping);
     }
 }

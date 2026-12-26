@@ -11,6 +11,86 @@ and design decisions. But for now, you can find the API documentation in the nex
 The mod uses `GET /players/lookup/platform/{id}` to resolve a Steam, Meta PC, BeatLeader Native or
 ScoreSaber Native ID. Release the updated mod with this API.
 
+## Managing a guild
+
+Guild leaders and managers can edit contexts and create points. They can define achievements before setting
+up points. A pass starts counting once a context has a point and the score qualifies for it.
+
+### Editing and deleting a context
+
+Use `PUT /guilds/{guildId}/contexts/{contextId}` with a `name` (up to 64 characters) and an optional
+`description` (up to 128). Omitting the description or sending null clears it. These fields stay local during sync.
+
+1. Show the name, blockers and counts from `GET /guilds/{guildId}/contexts/{contextId}/deletion-preview`.
+2. Keep the default context. Disable sync before deleting either side of a link.
+3. Ask the leader to type the exact current name into an empty field. Send the URL-encoded input in
+   `DELETE /guilds/{guildId}/contexts/{contextId}?confirmName=...`. Never auto-fill it from the preview.
+4. On 409, check `code` for `default_context`, `context_sync_active` or `context_name_mismatch`. Refresh the
+   preview before requesting a fresh confirmation. An active sync conflict includes the source and target
+   context IDs under `sync`. A 204 means deletion is complete.
+
+Deletion permanently removes local memberships, rankings, categories, proposal history, achievements and progress.
+Guild memberships, raw plays, point definitions and other contexts survive. Use the separate
+`DELETE /guilds/{guildId}/contexts/{contextId}/rankings` operation to keep the context and its history.
+
+### Creating a point
+
+Send `POST /guilds/{guildId}/points` with `info` (name of 2–6 characters and description of 1–256),
+`curveSettings` (the same body as the point's curve settings update) and `contextIds` (one or more distinct
+contexts in this guild). Names are unique within the guild ignoring case. Duplicate names return 409.
+Points start with 0.95 weighting and zero modifier adjustments. Later context creation inherits the default
+context's points.
+
+The 201 response includes the point and its `Location`. Read it at `GET /guilds/{guildId}/points/{pointId}`.
+Use each context's `pointIds` and `categoryIds` for the full selection. Changes to a point's settings apply
+to every context using it. Create a separate point to try a different curve in one context.
+
+Use `PUT /guilds/{guildId}/points/{pointId}/contexts/{contextId}` to add an existing point to another
+context, including a point left unattached by a deletion. A new attachment queues a refresh of existing
+plays and member progress only in that context. Repeating the request returns 204 without duplicating
+the work. If the API restarts during a refresh, saving the point's settings again queues recalculation.
+
+For the player's ordered mix of lines and achievements, see the
+[achievement profile contract](../../docs/agents/achievement-api.md).
+
+## Rate limits and Dokploy
+
+Route the Dokploy domain to the `api` service on its internal `API_PORT`. The Compose stack uses the
+[Dokploy network](https://docs.dokploy.com/docs/core/docker-compose/domains) and does not publish an API host
+port. PostgreSQL binds `DB_HOST_PORT` to loopback by default. For direct access from another machine,
+set `DB_HOST_IP` to the host's private address and restrict the allowed sources at the firewall.
+Container connections still use `postgres:5432`.
+
+When running the Compose stack behind one reverse proxy, set `REVERSEPROXY_TRUSTEDPROXIES` in Dokploy to the
+immediate proxy's IP as seen by the API. A comma-separated list also accepts dedicated private subnets.
+Trust only the proxy, keep the API port private and configure the proxy to set the client address and scheme.
+Avoid trusting a Docker network shared with unrelated apps. The API reads one hop of `X-Forwarded-For` and
+`X-Forwarded-Proto` from trusted peers. See [ASP.NET Core proxy configuration](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer).
+
+Leave the setting blank for direct connections. With a blank setting behind a proxy, visitors share its limits
+and HTTPS redirects can use the wrong scheme. The old `ASPNETCORE_FORWARDEDHEADERS_ENABLED` flag is ignored.
+Outside Compose, use `ReverseProxy__TrustedProxies` in the API environment.
+
+The API groups addresses by IPv4 or IPv6 /64. Before authentication it allows at most 48 concurrent requests
+per address and 128 per API instance. Requests above either limit are rejected immediately. Each of the
+following buckets starts full and replenishes once per second up to its burst size.
+
+| Budget | Shared by | Burst | Added per second | Keys under `RateLimits` |
+| --- | --- | ---: | ---: | --- |
+| General traffic before authentication | Address | 180 | 20 | `RequestBurst`, `RequestsPerSecond` |
+| Sign-in, linking and callbacks, separate from general traffic | Address | 30 | 2 | `SignInBurst`, `SignInsPerSecond` |
+| Ordinary writes | Player or fallback address | 60 | 10 | `WriteBurst`, `WritesPerSecond` |
+| Costly operations such as uploads, provider lookups, point creation and sync | Player or fallback address | 15 | 1 | `ExpensiveBurst`, `ExpensivePerSecond` |
+
+Use positive integers in API configuration, for example `RateLimits__WritesPerSecond=10`.
+The concurrency keys are `MaxConcurrentRequestsPerClient` and `MaxConcurrentRequests`.
+These [limits](https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit) are local to each process
+and reset on restart. Keep traffic filtering at the proxy or upstream for distributed attacks.
+
+On HTTP 429 with `code` equal to `rate_limit`, wait at least the `Retry-After` delay in seconds.
+Pace individual map curve updates within the ordinary write budget. For 10,000 updates with one player,
+allow about 17 minutes at the default sustained rate, plus any time needed for background work.
+
 ## Scheduled jobs
 
 `AddCronJob<TJob>` registers a typed job with a six-field Cronos expression that includes

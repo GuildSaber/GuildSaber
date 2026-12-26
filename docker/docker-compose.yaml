@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: "postgres"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
     ports:
-      - "${DB_HOST_PORT}:5432"
+      - "${DB_HOST_IP:-127.0.0.1}:${DB_HOST_PORT}:5432"
     volumes:
       - type: "volume"
         target: "/var/lib/postgresql"
@@ -48,7 +48,7 @@ services:
     pull_policy: "always"
     environment:
       OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
-      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      ReverseProxy:TrustedProxies: "${REVERSEPROXY_TRUSTEDPROXIES:-}"
       HTTP_PORTS: "${API_PORT}"
       ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT}"
       AuthSettings:ApiKey:Key: "${API_KEY}"
@@ -97,7 +97,7 @@ services:
       RankedMapSettings:BoostSettings:MapCountBoosts:Tier1: "${RANKEDMAPSETTINGS_BOOSTSETTINGS_MAPCOUNTBOOSTS_TIER1}"
       RankedMapSettings:BoostSettings:MapCountBoosts:Tier2: "${RANKEDMAPSETTINGS_BOOSTSETTINGS_MAPCOUNTBOOSTS_TIER2}"
       RankedMapSettings:BoostSettings:MapCountBoosts:Tier3: "${RANKEDMAPSETTINGS_BOOSTSETTINGS_MAPCOUNTBOOSTS_TIER3}"
-    ports:
+    expose:
       - "${API_PORT}"
     depends_on:
       migrator:

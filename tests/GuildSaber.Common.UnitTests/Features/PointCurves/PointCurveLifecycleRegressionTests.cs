@@ -7,7 +7,6 @@ using GuildSaber.Api.Features.PointCurves.Http;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Common.StrongTypes;
-using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.MapRequests;
 using GuildSaber.Database.Models.Server.RankedMaps;
 using GuildSaber.Database.Models.Server.RankedMaps.MapVersions;
@@ -113,7 +112,7 @@ public class PointCurveLifecycleRegressionTests
             [new Sample(0, 100), new Sample(32, 100)], [new Sample(0, 0), new Sample(1, 1)], 0.5,
             new PointCurveRequests.Policy.EditableMapCurve());
 
-        (await curves.UpdateSettingsAsync(new GuildId(2), new Point.PointId(3), settings, CancellationToken.None))
+        (await curves.UpdateSettingsAsync(new GuildId(2), new PointId(3), settings, CancellationToken.None))
             .IsSuccess.Should().BeTrue();
         await queue.DrainAsync();
 
@@ -143,7 +142,7 @@ public class PointCurveLifecycleRegressionTests
             [new Sample(0, 100), new Sample(32, 100)], [new Sample(0, 0), new Sample(1, 1)], 0.25,
             new PointCurveRequests.Policy.ScoreDerivedMapCurve([0.8, 0.6, 0.4]));
 
-        await curves.UpdateSettingsAsync(new GuildId(2), new Point.PointId(3), settings, CancellationToken.None);
+        await curves.UpdateSettingsAsync(new GuildId(2), new PointId(3), settings, CancellationToken.None);
         await queue.DrainAsync();
 
         ((float)(await database.Context.PointGivingRankedScores

@@ -29,7 +29,7 @@ internal static class CubeCommunityInstaller
             {
                 options.Authority = CubeCommunityDefaults.Issuer;
                 options.SignInScheme = CubeCommunityDefaults.CookieScheme;
-                options.CallbackPath = "/signin-cc";
+                options.CallbackPath = CubeCommunityDefaults.CallbackPath;
                 options.ResponseType = OpenIdConnectResponseType.Code;
                 options.ResponseMode = OpenIdConnectResponseMode.Query;
                 options.UsePkce = true;

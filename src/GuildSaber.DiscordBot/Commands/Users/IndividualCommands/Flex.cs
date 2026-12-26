@@ -17,7 +17,6 @@ using GuildSaber.Common.Helpers;
 using GuildSaber.Common.Result;
 using GuildSaber.CSharpClient;
 using GuildSaber.Database.Models.DiscordBot.FlexHistories;
-using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.StrongTypes;
 using GuildSaber.DiscordBot.Core.AutocompleteHandlers;
 using GuildSaber.DiscordBot.Core.Extensions;
@@ -549,7 +548,7 @@ file static class FlexCommand
         PointStats = contextStats.SimplePointsWithRank.Where(x => x.CategoryId is null)
             .Select(x => new FlexHistoryPointStat
             {
-                PointId = new Point.PointId(x.PointId),
+                PointId = new PointId(x.PointId),
                 Rank = x.Rank,
                 Points = x.Points
             }).ToArray()

@@ -53,7 +53,7 @@ public static class PointsSeeder
 
         dbContext.Points.AddRange(new Point
         {
-            Id = new Point.PointId(1),
+            Id = new PointId(1),
             GuildId = new GuildId(1),
             Info = PointInfo.TryCreate(
                 name: "CPP",
@@ -69,7 +69,7 @@ public static class PointsSeeder
             WeightingSettings = WeightingSettings.Default
         }, new Point
         {
-            Id = new Point.PointId(2),
+            Id = new PointId(2),
             GuildId = new GuildId(1),
             Info = PointInfo.TryCreate(
                 name: "CAP",
@@ -87,7 +87,7 @@ public static class PointsSeeder
             WeightingSettings = WeightingSettings.Default
         }, new Point
         {
-            Id = new Point.PointId(3),
+            Id = new PointId(3),
             GuildId = new GuildId(2),
             Info = PointInfo.TryCreate(
                 name: "RPL",

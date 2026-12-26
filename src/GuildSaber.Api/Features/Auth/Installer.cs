@@ -22,6 +22,7 @@ public static class AuthInstaller
                 .SetIsOriginAllowed(origins.IsAllowed)
                 .AllowAnyMethod()
                 .AllowAnyHeader()
+                .WithExposedHeaders("Retry-After")
                 .AllowCredentials()));
 
         builder.Services

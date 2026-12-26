@@ -7,7 +7,6 @@ using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Api.Queuing;
 using GuildSaber.Common.Services.BeatLeader.Models.StrongTypes;
 using GuildSaber.Common.StrongTypes;
-using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.Scores;
 using GuildSaber.Database.Models.StrongTypes;
 using JetBrains.Annotations;
@@ -22,7 +21,7 @@ namespace GuildSaber.Common.UnitTests.Features.PointCurves;
 public class PointCurveIngestionRegressionTests
 {
     private static readonly RankedMapId _map = new(1);
-    private static readonly Point.PointId _point = new(3);
+    private static readonly PointId _point = new(3);
 
     private sealed class Queue : IHeavyBackgroundTaskQueue
     {

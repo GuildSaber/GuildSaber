@@ -1,4 +1,6 @@
 using AwesomeAssertions;
+using GuildSaber.Api.Features.PointCurves;
+using GuildSaber.Api.Features.PointCurves.Http;
 using GuildSaber.Api.Features.Scores.Calculations;
 using GuildSaber.Common.StrongTypes;
 using GuildSaber.Database.Models.Server.Guilds.Points;
@@ -63,6 +65,18 @@ public class AccuracyCurveMathTests
         ((float)AccuracyCurveMath.Calculate(100, 2, accuracy, curve).Value).Should().Be(220);
         ((float)AccuracyCurveMath.Calculate(100, 0, accuracy, null).Value).Should().Be(100);
         ((float)AccuracyCurveMath.Calculate(0, 0.25, accuracy, null).Value).Should().Be(0);
+    }
+
+    [Test]
+    public void ExtremeFiniteDifficultyInterval_ShouldKeepTheRewardFinite()
+    {
+        var settings = PointCurveService.ValidateSettings(new PointCurveRequests.UpdateSettings(
+            [new PointCurveRequests.Sample(1e308, 0), new PointCurveRequests.Sample(0, 100)], [], 0,
+            new PointCurveRequests.Policy.Shared())).Value;
+        var point = new Point { CurveSettings = settings };
+        var rating = new RankedMapRating { AccStar = default, DiffStar = DifficultyStar.CreateUnsafe(20) };
+
+        ((float)ScoringUtils.CalculateRawPoints(default, default, default, point, rating)).Should().Be(100);
     }
 
     [Test]
