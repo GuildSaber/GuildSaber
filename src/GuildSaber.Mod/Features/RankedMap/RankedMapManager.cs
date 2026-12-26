@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using GuildSaber.Api.Features.RankedMaps.Http;
 using GuildSaber.Api.Shared;
+using GuildSaber.Common.Result;
 using GuildSaber.CSharpClient;
 using GuildSaber.Mod.Features.GuildSaber.Caching;
 using GuildSaber.Mod.Features.GuildSaber.Runtime;
@@ -232,18 +233,27 @@ public sealed class RankedMapManager(
                 && version.Difficulty.Difficulty == difficulty
                 && string.Equals(version.Song.Hash, hash, StringComparison.OrdinalIgnoreCase)));
 
-    private Task<RankedMapWithScores[]> FetchRankedMaps(ContextId contextId, PlayerId playerId, SongHash hash)
-        => cacheStore.GetOrCreateAsync(
-            GetRankedMapsCacheKey(getClient(), contextId, playerId, hash), async () => (await getClient()
-                    .RankedMaps
-                    .GetWithScoresAsync(
-                        contextId,
-                        playerId,
-                        new RankedMapRequests.Filters(Search: hash),
-                        new PaginatedRequestOptions<RankedMapRequests.ERankedMapSorter>(Page: 1, PageSize: 8)))
-                .TryGetValue(out var mapList) && mapList.TotalCount != 0
-                    ? mapList.Data
-                    : [], _rankedMapsCacheDuration);
+    private async Task<RankedMapWithScores[]> FetchRankedMaps(ContextId contextId, PlayerId playerId, SongHash hash)
+    {
+        var client = getClient();
+        var key = GetRankedMapsCacheKey(client, contextId, playerId, hash);
+
+        try
+        {
+            // Unwrap inside the factory so the cache evicts failed lookups, including HTTP 429.
+            var page = await cacheStore.GetOrCreateAsync(key, () => client.RankedMaps.GetWithScoresAsync(
+                contextId, playerId, new RankedMapRequests.Filters(Search: hash),
+                new PaginatedRequestOptions<RankedMapRequests.ERankedMapSorter>(Page: 1, PageSize: 8)
+            ).Unwrap(), _rankedMapsCacheDuration);
+
+            return page.Data;
+        }
+        catch (RustExtensions.ErrorException exception)
+        {
+            logger.Warn(exception.Message);
+            return [];
+        }
+    }
 
     private static string GetRankedMapsCacheKey(GuildSaberClient client, ContextId contextId, PlayerId playerId,
                                                 SongHash hash)

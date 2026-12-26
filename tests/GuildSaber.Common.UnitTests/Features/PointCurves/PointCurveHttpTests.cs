@@ -1,5 +1,6 @@
 extern alias Client;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -8,6 +9,7 @@ using AwesomeAssertions;
 using GuildSaber.Api.Features.Auth;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Auth.CustomApiKey;
+using GuildSaber.Api.Features.Auth.CustomApiKey.Interfaces;
 using GuildSaber.Api.Features.Auth.Sessions;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.PointCurves.Http;
@@ -81,7 +83,8 @@ public class PointCurveHttpTests
 
         public static async Task<Host> StartAsync(
             PointCurveTestDatabase database,
-            Member.EPermission permission = Member.EPermission.RankingTeam)
+            Member.EPermission permission = Member.EPermission.RankingTeam,
+            int? expensiveBurst = null)
         {
             await database.Context.Members
                 .Where(x => x.PlayerId == new PlayerId(1))
@@ -96,16 +99,21 @@ public class PointCurveHttpTests
                 .AddConsole()
                 .SetMinimumLevel(LogLevel.Error);
 
-            builder.AddApiDefaults();
+            if (expensiveBurst is { } burst) builder.Configuration["RateLimits:ExpensiveBurst"] = burst.ToString();
+
+            builder.AddRequestLimits().AddApiDefaults();
 
             builder.Services
                 .AddAuthentication(SessionCookieDefaults.AuthenticationScheme)
                 .AddScheme<AuthenticationSchemeOptions, TestAuthentication>(
                     SessionCookieDefaults.AuthenticationScheme, _ => { })
-                .AddScheme<AuthenticationSchemeOptions, TestAuthentication>(
+                .AddScheme<AuthenticationSchemeOptions, CustomApiKeyAuthenticationHandler>(
                     BasicAuthenticationDefaults.AuthenticationScheme, _ => { });
+            builder.Services.AddSingleton(Options.Create(new ApiKeyAuthSettings { Key = "test-key" }));
+            builder.Services.AddScoped<ICustomApiKeyAuthenticationService, CustomApiKeyAuthenticationService>();
             builder.Services
                 .AddAuthorizationBuilder()
+                .AddOptionalAuthenticationPolicy()
                 .AddGuildAuthorizationPolicies();
 
             builder.Services.AddHttpContextAccessor();
@@ -128,9 +136,11 @@ public class PointCurveHttpTests
 
             app.UseExceptionHandler();
             app.UseStatusCodePages();
+            app.UseClientRateLimits();
             app.UseAuthentication();
             app.UseMiddleware<SessionCookieRequestVerificationMiddleware>();
             app.UseAuthorization();
+            app.UseRateLimiter();
 
             PointCurveEndpoints.MapEndpoints(app);
 
@@ -157,6 +167,41 @@ public class PointCurveHttpTests
         client.DefaultRequestHeaders.Remove("X-Test-Player");
 
         if (id is not null) client.DefaultRequestHeaders.Add("X-Test-Player", id);
+    }
+
+    [Test]
+    public async Task Preview_ShouldShareOnePlayerBudgetAcrossBasicAndSessionAndKeepAnonymousAccessSeparate()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var discordId = DiscordId.TryCreate(42).Value;
+
+        await database.Context.Players
+            .Where(x => x.Id == new PlayerId(1))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LinkedAccounts.DiscordId, discordId));
+
+        await using var host = await Host.StartAsync(database, expensiveBurst: 1);
+        using var bot = host.CreateClient();
+        using var session = host.CreateClient();
+        using var anonymous = host.CreateClient();
+
+        bot.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes($"{discordId}:test-key")));
+        AsPlayer(session, "1");
+        session.DefaultRequestHeaders.Add(SessionCookieDefaults.RequestVerificationHeaderName,
+            SessionCookieDefaults.RequestVerificationHeaderValue);
+
+        var statuses = await Task.WhenAll(PreviewAsync(bot), PreviewAsync(session));
+
+        statuses.Should().BeEquivalentTo([HttpStatusCode.OK, HttpStatusCode.TooManyRequests]);
+        (await PreviewAsync(anonymous)).Should().Be(HttpStatusCode.OK);
+
+        static async Task<HttpStatusCode> PreviewAsync(HttpClient client)
+        {
+            using var response = await client.PostAsJsonAsync("contexts/2/ranked-maps/1/points/3/curve/preview",
+                new ClientRequests.Preview(Accuracies: [0.6]));
+
+            return response.StatusCode;
+        }
     }
 
     [Test]

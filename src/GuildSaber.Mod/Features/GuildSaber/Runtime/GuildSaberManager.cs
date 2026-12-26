@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Common.Helpers;
-using GuildSaber.Common.Result;
 using GuildSaber.CSharpClient;
 using IPA.Utilities;
 using OculusStudios.Platform.Core;
@@ -74,14 +73,13 @@ public sealed class GuildSaberManager(
                 .TryGetValue(out var player, out var playerError) || player is null)
             return new Failed(playerError ?? "GuildSaber returned no player data.");
 
-        var guildResults = (await Task.WhenAll(player.Members
-            .Select(member => new GuildId(member.GuildId)).Distinct()
-            .Select(id => client.Guilds.GetExtendedByIdAsync(id, token)))).Reduce();
-        if (!guildResults.TryGetValue(out var guilds, out var error))
+        if (!(await client.Guilds.GetExtendedByIdsAsync(player.Members.Select(member => member.GuildId), token))
+            .TryGetValue(out var guilds, out var error))
             return new Failed(error);
 
         var available = guilds.OfType<GuildResponses.GuildExtended>()
             .Where(guild => guild.Contexts.Length > 0).ToImmutableArray();
+
         if (available.IsEmpty)
             return player.Members.Length == 0
                 ? new NoGuilds()

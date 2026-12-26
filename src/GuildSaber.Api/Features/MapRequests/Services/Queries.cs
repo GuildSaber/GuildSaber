@@ -242,8 +242,9 @@ public static class MapRequestQueryExtensions
             switch (search.Length)
             {
                 case SongHash.ExactLength:
-                    search = search.ToLowerInvariant();
-                    return query.WhereVersionMatches(version => version.SongDifficulty.Song.Hash == search);
+                    return SongHash.TryParse(search.ToLowerInvariant(), out var hash)
+                        ? query.WhereVersionMatches(version => version.SongDifficulty.Song.Hash == hash)
+                        : query.Where(_ => false);
                 case >= BeatSaverKey.BsrPrefixLength and <= BeatSaverKey.BsrPrefixLength + BeatSaverKey.MaxLength
                     when search.StartsWith("!bsr "):
                     search = search[5..];

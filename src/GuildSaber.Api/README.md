@@ -112,6 +112,7 @@ following buckets starts full and replenishes once per second up to its burst si
 | Costly operations such as uploads, provider lookups, point creation and sync | Player or fallback address | 15 | 1 | `ExpensiveBurst`, `ExpensivePerSecond` |
 
 Use positive integers in API configuration, for example `RateLimits__WritesPerSecond=10`.
+With Compose, add any overrides to the `api` service's `environment` block.
 The concurrency keys are `MaxConcurrentRequestsPerClient` and `MaxConcurrentRequests`.
 These [limits](https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit) are local to each process
 and reset on restart. Keep traffic filtering at the proxy or upstream for distributed attacks.
@@ -119,6 +120,27 @@ and reset on restart. Keep traffic filtering at the proxy or upstream for distri
 On HTTP 429 with `code` equal to `rate_limit`, wait at least the `Retry-After` delay in seconds.
 Pace individual map curve updates within the ordinary write budget. For 10,000 updates with one player,
 allow about 17 minutes at the default sustained rate, plus any time needed for background work.
+
+### Mod, Discord and caching
+
+The mod loads up to eight guilds at once. The Discord playlist command uses the same limit for archive
+downloads. When the C# client creates its own HTTP client, it retries a throttled API GET once if
+`Retry-After` gives a delay of one to five seconds. Callers supplying their own HTTP client manage retries
+themselves. Map lookup failures leave the mod's song cache empty so the next selection can try again.
+
+Rate limits apply before the [output cache](https://learn.microsoft.com/en-us/aspnet/core/performance/caching/output?view=aspnetcore-11.0).
+Anonymous guild lists, guild details, extended guild details, ranked map lists and leaderboards can be
+up to three seconds old. The cache keeps the full URL and origin separate. Searches, pages after the
+first, repeated parameters, long queries and requests with cookies, authorization or `Cache-Control` bypass
+it. The Discord bot requests fresh data when rebuilding its local caches. Use `Cache-Control: no-cache`
+when a public read must immediately reflect a write.
+
+Scores for a player, progress, profiles and playlist responses stay out of the shared output cache.
+After checking achievement visibility, the API can reuse an encoded playlist cover for one minute or a
+missing-cover result for ten seconds. A successful upload clears that entry on the handling instance.
+If the CDN fails, the playlist can still download without its image.
+
+See the [local load test and mod review](../../docs/agents/research/api-rate-limits.md) for timings and limitations.
 
 ## Scheduled jobs
 

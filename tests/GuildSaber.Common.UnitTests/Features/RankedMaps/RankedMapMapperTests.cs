@@ -26,6 +26,20 @@ namespace GuildSaber.Common.UnitTests.Features.RankedMaps;
 public class RankedMapMapperTests
 {
     [Test]
+    public async Task SongSearch_ShouldMatchUppercaseHashesWithoutCastingTheIndexedColumn()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var filters = new RankedMapRequests.Filters(Search: new string('A', SongHash.ExactLength));
+        var matches = db.RankedMaps.ApplyFilters(filters, new PlayerId(1));
+
+        matches.ToQueryString().Should().NotContain("\"Hash\"::text");
+        (await matches.Select(map => map.Id).SingleAsync()).Should().Be(new RankedMapId(1));
+        (await db.RankedMaps.ApplyFilters(filters with { Search = new string('-', SongHash.ExactLength) }, null)
+            .AnyAsync()).Should().BeFalse();
+    }
+
+    [Test]
     public async Task RankedMaps_ShouldDisplayAndSortByThePrimaryVersionAfterARevision()
     {
         await using var database = await PointCurveTestDatabase.CreateAsync();

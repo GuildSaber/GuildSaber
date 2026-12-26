@@ -42,6 +42,7 @@ public sealed class PointCurveEndpoints : IEndpoints
 
         curves.MapPost("/preview", PreviewAsync)
             .WithName("PreviewMapPointCurve")
+            .WithOptionalAuthentication()
             .WithExpensiveRequestLimit()
             .Produces<PointCurveResponses.Preview>();
     }

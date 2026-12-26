@@ -22,6 +22,7 @@ public static class GuildsInstaller
         .AddScoped<AchievementLineService>()
         .AddScoped<AchievementProfileService>()
         .AddSingleton<GuildStorage>()
+        .AddSingleton<AchievementCoverCache>()
         .AddSingleton<AchievementStorage>()
         .AddSingleton<CategoryStorage>();
 }

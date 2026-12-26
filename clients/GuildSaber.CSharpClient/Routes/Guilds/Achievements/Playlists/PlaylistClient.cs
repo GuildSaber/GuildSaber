@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using CSharpFunctionalExtensions;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
-using GuildSaber.Common.Result;
 using static GuildSaber.Api.Features.Guilds.Achievements.Playlists.Http.PlaylistRequests;
 using static GuildSaber.Api.Features.Guilds.Achievements.Playlists.Http.PlaylistResponses;
 
@@ -56,13 +55,11 @@ public sealed class PlaylistClient(
         };
     }
 
-    public async Task<Result<IEnumerable<AchievementWithPlaylist>>> GetAsync(
+    public Task<Result<IEnumerable<AchievementWithPlaylist>>> GetAsync(
         AchievementResponses.AchievementView[] achievements, PlaylistFilter filter, PlayerId? playerId,
         CancellationToken cancellationToken = default)
-        => (await Task.WhenAll(achievements.Where(PlaylistUtilities.HasPlaylist).Select(async achievement =>
-                    await GetByAchievementIdAsync(achievement.Id, filter, playerId, cancellationToken)
-                        .Map(static (playlist, achievement) => new AchievementWithPlaylist(achievement, playlist),
-                            achievement)))
-                .ConfigureAwait(false))
-            .Reduce();
+        => RequestBatch.GetAsync(achievements.Where(PlaylistUtilities.HasPlaylist),
+            (achievement, token) => GetByAchievementIdAsync(achievement.Id, filter, playerId, token)
+                .Map(static (playlist, item) => new AchievementWithPlaylist(item, playlist), achievement),
+            cancellationToken);
 }

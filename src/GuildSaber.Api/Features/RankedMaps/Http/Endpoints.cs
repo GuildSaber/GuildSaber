@@ -50,6 +50,7 @@ public class RankedMapEndpoints : IEndpoints
             .WithTag("Context.RankedMaps", description: "Endpoints for managing ranked maps within a context.");
 
         group.MapGet("/", GetRankedMapsAsync)
+            .CachePublicRead()
             .WithName("GetRankedMaps")
             .WithSummary("Get ranked maps for a context.")
             .WithDescription("Get ranked maps for a context by its Id, with optional search and sorting.");
@@ -230,8 +231,9 @@ public static class RankedMapExtensions
             switch (search.Length)
             {
                 case SongHash.ExactLength:
-                    search = search.ToLowerInvariant();
-                    return query.Where(x => x.MapVersions.Any(version => version.Song.Hash == search));
+                    return SongHash.TryParse(search.ToLowerInvariant(), out var hash)
+                        ? query.Where(x => x.MapVersions.Any(version => version.Song.Hash == hash))
+                        : query.Where(_ => false);
                 case >= BeatSaverKey.BsrPrefixLength and <= BeatSaverKey.BsrPrefixLength + BeatSaverKey.MaxLength
                     when search.StartsWith("!bsr "):
                     search = search[5..];

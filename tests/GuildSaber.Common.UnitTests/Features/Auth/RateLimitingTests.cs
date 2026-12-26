@@ -1,7 +1,10 @@
+extern alias Client;
+using System.Diagnostics;
 using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using AwesomeAssertions;
+using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth;
 using GuildSaber.Api.Setup;
 using Microsoft.AspNetCore.Builder;
@@ -10,11 +13,140 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using ApiClient = Client::GuildSaber.CSharpClient.GuildSaberClient;
 
 namespace GuildSaber.Common.UnitTests.Features.Auth;
 
 public class RateLimitingTests
 {
+    [Test]
+    public async Task Client_ShouldWaitForTheAdvertisedDelayBeforeRetryingAThrottledRead()
+    {
+        await using var app = CreateHost();
+        var calls = 0;
+
+        app.MapGet("/retry", (HttpContext context) =>
+        {
+            if (Interlocked.Increment(ref calls) > 1) return TypedResults.StatusCode(StatusCodes.Status200OK);
+
+            context.Response.Headers.RetryAfter = "1";
+            return TypedResults.StatusCode(StatusCodes.Status429TooManyRequests);
+        });
+        await app.StartAsync();
+
+        var uri = new Uri(app.Urls.Single());
+        using var client = new ApiClient(uri, uri, authentication: null);
+        var watch = Stopwatch.StartNew();
+
+        await ExpectStatusAsync(client.HttpClient.GetAsync("retry"), HttpStatusCode.OK);
+        calls.Should().Be(2);
+        watch.Elapsed.Should().BeGreaterThan(TimeSpan.FromMilliseconds(900));
+    }
+
+    [Test]
+    public async Task Client_ShouldOnlyRetryOnceAndNeverReplayWritesOrStackRetriesOnAnInjectedClient()
+    {
+        await using var app = CreateHost();
+        var calls = 0;
+
+        app.MapMethods("/busy", ["GET", "PUT"], (HttpContext context) =>
+        {
+            Interlocked.Increment(ref calls);
+            context.Response.Headers.RetryAfter = "1";
+            return TypedResults.StatusCode(StatusCodes.Status429TooManyRequests);
+        });
+        await app.StartAsync();
+
+        var uri = new Uri(app.Urls.Single());
+        using var client = new ApiClient(uri, uri, authentication: null);
+        using var http = Client(app);
+        using var injected = new ApiClient(http, uri, authentication: null);
+
+        await ExpectStatusAsync(client.HttpClient.GetAsync("busy"), HttpStatusCode.TooManyRequests);
+        calls.Should().Be(2);
+        await ExpectStatusAsync(client.HttpClient.PutAsync("busy", null), HttpStatusCode.TooManyRequests);
+        calls.Should().Be(3);
+        await ExpectStatusAsync(injected.HttpClient.GetAsync("busy"), HttpStatusCode.TooManyRequests);
+        calls.Should().Be(4);
+    }
+
+    [Test]
+    public async Task CachedReads_ShouldStillCountAgainstEachVisitorsBudget()
+    {
+        await using var app = CreateHost("RequestBurst", "2");
+        var calls = 0;
+
+        app.MapGet("/shared", () => Interlocked.Increment(ref calls)).CachePublicRead();
+        await app.StartAsync();
+
+        using var first = Client(app);
+        using var second = Client(app, "192.0.2.2");
+
+        (await first.GetStringAsync("/shared")).Should().Be("1");
+        (await first.GetStringAsync("/shared")).Should().Be("1");
+        await ExpectStatusAsync(first.GetAsync("/shared"), HttpStatusCode.TooManyRequests);
+        (await second.GetStringAsync("/shared")).Should().Be("1");
+        calls.Should().Be(1);
+    }
+
+    [Test]
+    public async Task CachedReads_ShouldVaryByPathQueryAndOriginAndSkipAuthenticatedPlayers()
+    {
+        await using var app = CreateHost();
+        var calls = 0;
+
+        app.MapGet("/shared/{id}", () => Interlocked.Increment(ref calls)).CachePublicRead();
+        await app.StartAsync();
+
+        using var guest = Client(app);
+        using var player = Client(app, player: "1");
+        const string path = "/shared/1?page=1&order=Asc";
+
+        var page = await guest.GetStringAsync(path);
+
+        (await guest.GetStringAsync(path)).Should().Be(page);
+        (await guest.GetStringAsync("/shared/2?page=1&order=Asc")).Should().NotBe(page);
+        (await guest.GetStringAsync("/shared/1?page=1&order=Desc")).Should().NotBe(page);
+        (await player.GetStringAsync(path)).Should().NotBe(page);
+
+        guest.DefaultRequestHeaders.Add("Origin", "https://website.test");
+        using var allowed = await guest.GetAsync(path);
+
+        (await allowed.Content.ReadAsStringAsync()).Should().NotBe(page);
+        allowed.Headers.GetValues("Access-Control-Allow-Origin").Should().Equal("https://website.test");
+        allowed.Headers.GetValues("Access-Control-Allow-Credentials").Should().Equal("true");
+
+        guest.DefaultRequestHeaders.Remove("Origin");
+        guest.DefaultRequestHeaders.Add("Origin", "https://unrelated.test");
+        using var denied = await guest.GetAsync(path);
+
+        denied.Headers.Contains("Access-Control-Allow-Origin").Should().BeFalse();
+        denied.Headers.Contains("Access-Control-Allow-Credentials").Should().BeFalse();
+    }
+
+    [Test]
+    [Arguments("?page=2", null, null)]
+    [Arguments("?search=player", null, null)]
+    [Arguments("?sortBy=Id&sortBy=Points", null, null)]
+    [Arguments("", "Cookie", "session=example")]
+    [Arguments("", "Authorization", "Basic dGVzdA==")]
+    [Arguments("", "Cache-Control", "no-cache")]
+    public async Task CachedReads_ShouldBypassUnsharedRequests(string query, string? header, string? value)
+    {
+        await using var app = CreateHost();
+        var calls = 0;
+
+        app.MapGet("/shared", () => Interlocked.Increment(ref calls)).CachePublicRead();
+        await app.StartAsync();
+
+        using var guest = Client(app);
+
+        if (header is not null) guest.DefaultRequestHeaders.Add(header, value);
+
+        (await guest.GetStringAsync($"/shared{query}")).Should().Be("1");
+        (await guest.GetStringAsync($"/shared{query}")).Should().Be("2");
+    }
+
     [Test]
     [Arguments(true, "192.0.2.1", "::ffff:192.0.2.1", "192.0.2.2")]
     [Arguments(true, "2001:db8:1::1", "2001:db8:1::2", "2001:db8:2::1")]
@@ -245,7 +377,8 @@ public class RateLimitingTests
         builder.Configuration["ReverseProxy:CloudflareOriginSecret"] = originSecret;
         if (limit is not null) builder.Configuration[$"RateLimits:{limit}"] = value;
         builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
-            policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
+            policy.WithOrigins("https://website.test").AllowCredentials().AllowAnyMethod().AllowAnyHeader()));
+        builder.Services.AddOutputCache();
         builder.AddTrustedProxies().AddRequestLimits();
 
         var app = builder.Build();
@@ -261,7 +394,7 @@ public class RateLimitingTests
 
             return next(context);
         });
-        app.UseRateLimiter();
+        app.UseRateLimiter().UseOutputCache();
         app.MapGet("/maps/{id}", () => TypedResults.Ok());
         app.MapGet("/players/{id}", () => TypedResults.Ok());
         app.MapPut("/maps/{id}", () => TypedResults.Ok());

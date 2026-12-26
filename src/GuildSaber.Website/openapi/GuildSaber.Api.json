@@ -2358,7 +2358,17 @@
           "429": {
             "$ref": "#/components/responses/RateLimit"
           }
-        }
+        },
+        "security": [
+          { },
+          {
+            "SessionCookie": [ ],
+            "X-GuildSaber-Request": [ ]
+          },
+          {
+            "Basic": [ ]
+          }
+        ]
       }
     },
     "/players/@me/notifications": {

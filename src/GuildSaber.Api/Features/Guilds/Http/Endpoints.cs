@@ -32,6 +32,7 @@ public class GuildEndpoints : IEndpoints
             .WithTag("Guilds", description: "Endpoints for managing guilds in the server.");
 
         group.MapGet("/", GetGuildsAsync)
+            .CachePublicRead()
             .WithName("GetGuilds")
             .WithSummary("Get all guilds paginated")
             .WithDescription("Get all guilds in the server, with optional search and sorting.");
@@ -46,6 +47,7 @@ public class GuildEndpoints : IEndpoints
             .RequireAuthorization();
 
         group.MapGet("/{guildId}", GetGuildAsync)
+            .CachePublicRead()
             .WithName(GetGuildName)
             .WithSummary("Get a guild")
             .WithDescription("Get a specific guild by its Id.");
@@ -60,6 +62,7 @@ public class GuildEndpoints : IEndpoints
             .RequireGuildPermission(EPermission.GuildLeader);
 
         group.MapGet("/{guildId}/extended", GetGuildExtendedAsync)
+            .CachePublicRead()
             .WithName("GetGuildExtended")
             .WithSummary("Get a guild with extended information")
             .WithDescription("Get a specific guild with extended information by its Id."

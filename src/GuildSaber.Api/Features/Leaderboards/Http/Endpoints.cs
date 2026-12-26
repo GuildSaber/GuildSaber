@@ -22,16 +22,19 @@ public class LeaderboardEndpoints : IEndpoints
             .WithTag("Leaderboards", description: "Endpoints for accessing leaderboards in the server.");
 
         group.MapGet("/ranked-maps/{rankedMapId}/leaderboard", GetRankedMapLeaderboardAsync)
+            .CachePublicRead()
             .WithName("GetContextPointRankedMapLeaderboard")
             .WithSummary("Get the leaderboard for a ranked map within a context point, paginated.")
             .WithDescription("Get the leaderboard for a ranked map within a context point by its Id, paginated.");
 
         group.MapGet("/leaderboard", GetMemberPointStatLeaderboardAsync)
+            .CachePublicRead()
             .WithName("GetMemberPointStatLeaderboard")
             .WithSummary("Get the guild member's leaderboard for a point within a context, paginated.")
             .WithDescription("Get the guild member's leaderboard for a point within a context by its Id, paginated.");
 
         group.MapGet("/categories/{categoryId}/leaderboard", GetMemberCategoryPointStatLeaderboardAsync)
+            .CachePublicRead()
             .WithName("GetMemberCategoryPointStatLeaderboard")
             .WithSummary("Get the guild member's leaderboard for a category point within a context, paginated.")
             .WithDescription("Get the guild member's leaderboard for a category point within a context by its Id," +

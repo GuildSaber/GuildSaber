@@ -30,7 +30,11 @@ public static class ApiDefaultsSetup
 
         OpenApiTypeMappings.RegisterGuildSaberTypeMappings();
 
-        builder.Services.AddOutputCache();
+        builder.Services.AddOutputCache(options =>
+        {
+            options.SizeLimit = 32 * 1024 * 1024;
+            options.MaximumBodySize = 1024 * 1024;
+        });
         builder.Services.AddOpenApi(options =>
         {
             options.AddAchievementContracts()

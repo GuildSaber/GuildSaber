@@ -74,6 +74,11 @@ public sealed class GuildClient(
                 .ConfigureAwait(false)
         };
 
+    /// <summary>Gets each distinct guild in first-seen order, with a null entry for a missing guild.</summary>
+    public Task<Result<IEnumerable<GuildExtended?>>> GetExtendedByIdsAsync(
+        IEnumerable<GuildId> guildIds, CancellationToken token = default)
+        => RequestBatch.GetAsync(guildIds.Distinct(), GetExtendedByIdAsync, token);
+
     /// <summary>
     /// Gets a guild by its Discord guild ID.
     /// </summary>

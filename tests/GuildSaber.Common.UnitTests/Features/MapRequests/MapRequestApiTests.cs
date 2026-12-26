@@ -106,7 +106,7 @@ public partial class MapProposalServiceTests
     private async Task RunApiAsync(
         TestDatabase database, Func<GuildSaberClient, RecordingQueue, Task> run, bool manager = false,
         int mapLimit = 2, AmazonS3Client? storage = null, BeatLeaderApi? beatLeader = null,
-        IHeavyBackgroundTaskQueue? heavyQueue = null)
+        IHeavyBackgroundTaskQueue? heavyQueue = null, HttpMessageHandler? coverCdn = null)
     {
         await database.Context.Players.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsManager, manager));
         if (!manager)
@@ -165,6 +165,9 @@ public partial class MapProposalServiceTests
         }));
         builder.Services.AddSingleton(Options.Create(new GuildContextSettings { RequiredBoostPoints = 3 }));
         builder.Services.AddHttpClient();
+        if (coverCdn is not null)
+            builder.Services.AddHttpClient(Options.DefaultName).ConfigurePrimaryHttpMessageHandler(() => coverCdn);
+
         var unusedUri = new Uri("http://127.0.0.1:1/");
         builder.Services.AddSingleton(_ => storage ?? new AmazonS3Client(new AnonymousAWSCredentials(),
             new AmazonS3Config { ServiceURL = unusedUri.AbsoluteUri }));

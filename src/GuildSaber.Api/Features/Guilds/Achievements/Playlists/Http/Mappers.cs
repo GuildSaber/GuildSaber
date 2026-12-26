@@ -18,12 +18,13 @@ public static class PlaylistMappers
                     Name: version.SongDifficulty.Difficulty.ToString())
             });
 
+    // Join the matching pool by achievement ID so PostgreSQL can join versions once for the whole playlist.
     private static Expression<Func<PassAchievement, IQueryable<MapVersion>>> MapVersionsExpression(
-        ServerDbContext dbContext) => self => dbContext.MapVersions.Where(version =>
-        dbContext.RankedMaps.Any(map =>
-            map.Id == version.RankedMapId &&
-            map.ContextId == self.ContextId &&
-            AchievementMapPool.Matches.Invoke(self, map)));
+        ServerDbContext dbContext) => self => dbContext.Achievements.OfType<PassAchievement>()
+        .Where(achievement => achievement.Id == self.Id)
+        .SelectMany(achievement => dbContext.RankedMaps.Where(map =>
+            map.ContextId == achievement.ContextId && AchievementMapPool.Matches.Invoke(achievement, map)))
+        .SelectMany(map => map.MapVersions);
 
     public static Expression<Func<PassAchievement, PlaylistResponses.Playlist>> MapPlaylistExpression(
         ServerDbContext dbContext, string? syncURL, string? image) => self => new PlaylistResponses.Playlist
