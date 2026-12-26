@@ -18,7 +18,7 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226142523_QueuePendingMapRanks";
+    public override string LastMigrationId => "20261226150351_ReserveMapRankUpdateSpace";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1763,7 +1763,9 @@ partial class ServerDbContextModelSnapshot : ModelSnapshot
 
                 b.HasDiscriminator<byte>("Type").IsComplete(true);
 
-                b.UseTphMappingStrategy();
+                b
+                    .UseTphMappingStrategy()
+                    .HasAnnotation("Npgsql:StorageParameter:fillfactor", 50);
             });
 
         modelBuilder.Entity("GuildSaber.Database.Models.Server.Scores.AbstractScore", b =>

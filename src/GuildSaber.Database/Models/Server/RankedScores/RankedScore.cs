@@ -125,6 +125,9 @@ public class RankedScoreConfiguration : IEntityTypeConfiguration<RankedScore>
 {
     public void Configure(EntityTypeBuilder<RankedScore> builder)
     {
+        // A new leader can shift every rank on a map. Leave room for rank-only updates on the
+        // same heap page so PostgreSQL can reuse the existing index entries.
+        builder.HasStorageParameter("fillfactor", 50);
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id)
             .HasConversion(from => from.Value, to => new RankedScoreId(to))
