@@ -1,4 +1,6 @@
+using System.Data;
 using CSharpFunctionalExtensions;
+using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Guilds.Points.Http;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Database.Contexts.Server;
@@ -30,10 +32,12 @@ public sealed class PointService(ServerDbContext dbContext, PointCurveService cu
         if (ids.Length == 0 || ids.Distinct().Count() != ids.Length)
             return new CreateError.Validation("contextIds", "Select one or more distinct contexts.");
 
-        var result = await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
+        var result = await dbContext.ExecuteVerifiedTransactionAsync(
             (service: this, guildId, info, settings, ids),
             static (state, token) => state.service.CreateUnderLockAsync(
-                state.guildId, state.info, state.settings, state.ids, token), token);
+                state.guildId, state.info, state.settings, state.ids, token),
+            static (db, state, token) => GuildService.LockGuildAsync(db, state.guildId, token),
+            IsolationLevel.ReadCommitted, token);
 
         if (result.TryGetValue(out var point))
             await curves.QueuePointRecalculationAsync(point.Id);
@@ -43,10 +47,12 @@ public sealed class PointService(ServerDbContext dbContext, PointCurveService cu
 
     public async Task<bool> AttachAsync(GuildId guildId, PointId pointId, ContextId contextId, CancellationToken token)
     {
-        var (found, added) = await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
+        var (found, added) = await dbContext.ExecuteVerifiedTransactionAsync(
             (service: this, guildId, pointId, contextId),
             static (state, token) => state.service.AttachUnderLockAsync(
-                state.guildId, state.pointId, state.contextId, token), token);
+                state.guildId, state.pointId, state.contextId, token),
+            static (db, state, token) => GuildService.LockGuildAsync(db, state.guildId, token),
+            IsolationLevel.ReadCommitted, token);
 
         if (added)
             await curves.QueuePointRecalculationAsync(pointId, contextId);
@@ -58,7 +64,6 @@ public sealed class PointService(ServerDbContext dbContext, PointCurveService cu
         GuildId guildId, PointInfo info, CurveSettings settings, ContextId[] ids, CancellationToken token)
     {
         dbContext.ChangeTracker.Clear();
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(token);
 
         if (await GuildService.LockGuildAsync(dbContext, guildId, token) is null) return new CreateError.NotFound();
 
@@ -95,7 +100,6 @@ public sealed class PointService(ServerDbContext dbContext, PointCurveService cu
         }
 
         await dbContext.SaveChangesAsync(token);
-        await transaction.CommitAsync(token);
 
         return point.Map(contexts.Select(x => x.Id).ToArray());
     }
@@ -104,7 +108,6 @@ public sealed class PointService(ServerDbContext dbContext, PointCurveService cu
         GuildId guildId, PointId pointId, ContextId contextId, CancellationToken token)
     {
         dbContext.ChangeTracker.Clear();
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(token);
 
         if (await GuildService.LockGuildAsync(dbContext, guildId, token) is null) return default;
 
@@ -122,7 +125,6 @@ public sealed class PointService(ServerDbContext dbContext, PointCurveService cu
         pair.Context.Points ??= [];
         pair.Context.Points.Add(pair.Point);
         await dbContext.SaveChangesAsync(token);
-        await transaction.CommitAsync(token);
 
         return (true, true);
     }

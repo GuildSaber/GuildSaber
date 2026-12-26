@@ -2,6 +2,7 @@ using System.Data;
 using System.Drawing;
 using System.Runtime.CompilerServices;
 using CSharpFunctionalExtensions;
+using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.Guilds.Contexts;
 using GuildSaber.Api.Features.Guilds.Members.Pipelines;
@@ -12,7 +13,6 @@ using GuildSaber.Database.Models.Server.Guilds.Achievements;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Prerequisites;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using static GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementRequests;
 using AchievementDeletionConflict =
     GuildSaber.Api.Features.Guilds.Achievements.Http.AchievementResponses.AchievementDeletionConflict;
@@ -378,35 +378,13 @@ public sealed class AchievementService(
     private Task<T> WithContextLockAsync<TState, T>(
         ContextId contextId, TState state, Func<TState, CancellationToken, Task<T>> operation,
         IsolationLevel isolationLevel, CancellationToken token)
-        => dbContext.Database.CreateExecutionStrategy().ExecuteInTransactionAsync(
-            (dbContext, contextId, state, operation, transactionId: new StrongBox<string?>()),
-            operation: static async (args, token) =>
+        => dbContext.ExecuteVerifiedTransactionAsync(
+            (dbContext, contextId, state, operation), static async (args, token) =>
             {
                 await LockContextAsync(args.dbContext, args.contextId, token);
-                var result = await args.operation(args.state, token);
-                args.transactionId.Value = await args.dbContext.Database.SqlQuery<string?>($"""
-                     SELECT pg_current_xact_id_if_assigned()::text AS "Value"
-                     """).SingleAsync(token);
-                return result;
-            },
-            verifySucceeded: static async (args, token) =>
-            {
-                if (args.transactionId.Value is not { } transactionId) return true;
 
-                // Wait for the original transaction to release its lock before checking the commit outcome.
-                await LockContextAsync(args.dbContext, args.contextId, token);
-
-                var status = await args.dbContext.Database.SqlQuery<string?>(
-                    $"""
-                     SELECT pg_xact_status(CAST({transactionId} AS xid8)) AS "Value"
-                     """).SingleAsync(token);
-                return status switch
-                {
-                    "committed" => true,
-                    "aborted" => false,
-                    _ => throw new InvalidOperationException("The achievement write transaction outcome is unknown.")
-                };
-            }, isolationLevel, token);
+                return await args.operation(args.state, token);
+            }, static (db, args, token) => LockContextAsync(db, args.contextId, token), isolationLevel, token);
 
     internal ValueTask QueueStatsRefreshAsync(ContextId contextId)
         => taskQueue.QueueBackgroundWorkItemAsync(async cancellationToken =>

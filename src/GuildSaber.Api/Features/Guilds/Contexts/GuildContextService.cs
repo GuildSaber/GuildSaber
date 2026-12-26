@@ -1,5 +1,7 @@
+using System.Data;
 using System.Runtime.CompilerServices;
 using CSharpFunctionalExtensions;
+using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Api.Features.RankedScores.Pipelines;
@@ -58,8 +60,11 @@ public sealed class GuildContextService(
     public async Task<Result<GuildResponses.GuildContext, CreateError>> CreateAsync(
         GuildId guildId, ContextInfo info, CancellationToken token)
     {
-        var result = await dbContext.Database.CreateExecutionStrategy().ExecuteAsync((service: this, guildId, info),
-            static (state, token) => state.service.CreateUnderLockAsync(state.guildId, state.info, token), token);
+        var result = await dbContext.ExecuteVerifiedTransactionAsync(
+            (service: this, guildId, info),
+            static (state, token) => state.service.CreateUnderLockAsync(state.guildId, state.info, token),
+            static (db, state, token) => GuildService.LockGuildAsync(db, state.guildId, token),
+            IsolationLevel.ReadCommitted, token);
 
         if (result.IsSuccess) await ClearCachesAsync(result.Value.Id);
 
@@ -80,9 +85,9 @@ public sealed class GuildContextService(
               """;
 
         dbContext.ChangeTracker.Clear();
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(token);
 
         await GuildService.LockGuildAsync(dbContext, guildId, token);
+
         if (await GetLimitAsync(guildId, token) is not { } limit)
             return Failure<GuildResponses.GuildContext, CreateError>(new CreateError.NotFound());
         if (limit.Current >= limit.Maximum)
@@ -105,18 +110,18 @@ public sealed class GuildContextService(
             await dbContext.Database.ExecuteSqlAsync(
                 FormattableStringFactory.Create(addMembers, context.Id.Value, guildId.Value, original.Id.Value), token);
 
-        await transaction.CommitAsync(token);
-
         return context.Map();
     }
 
     public async Task<UnitResult<DeleteError>> DeleteAsync(
         GuildId guildId, ContextId contextId, string confirmName, CancellationToken token)
     {
-        var result = await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
+        var result = await dbContext.ExecuteVerifiedTransactionAsync(
             (service: this, guildId, contextId, confirmName),
             static (state, token) => state.service.DeleteUnderLockAsync(
-                state.guildId, state.contextId, state.confirmName, token), token);
+                state.guildId, state.contextId, state.confirmName, token),
+            static (db, state, token) => GuildService.LockGuildAsync(db, state.guildId, token),
+            IsolationLevel.ReadCommitted, token);
 
         if (result.IsSuccess) await ClearCachesAsync(contextId);
 
@@ -133,8 +138,6 @@ public sealed class GuildContextService(
                                      """;
         const string lockReferences =
             $$"""SELECT 1 FROM "{{nameof(ServerDbContext.Contexts)}}" WHERE "{{nameof(Context.Id)}}" = {0} FOR UPDATE""";
-
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(token);
 
         await GuildService.LockGuildAsync(dbContext, guildId, token);
 
@@ -166,7 +169,6 @@ public sealed class GuildContextService(
         await dbContext.Contexts
             .Where(x => x.GuildId == guildId && x.Id == contextId)
             .ExecuteDeleteAsync(token);
-        await transaction.CommitAsync(token);
 
         return UnitResult.Success<DeleteError>();
     }
