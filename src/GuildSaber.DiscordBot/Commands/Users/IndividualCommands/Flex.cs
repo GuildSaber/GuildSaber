@@ -148,12 +148,15 @@ public partial class UserModuleSlash
             });
         }
 
+        // A newly attached point can have ranked scores before its member totals are ready.
+        var pointNames = guild.PointsLite.ToDictionary(x => x.Id, x => x.Name);
+
+        foreach (var stat in contextStats.Value.SimplePointsWithRank)
+            pointNames.TryAdd(stat.PointId, stat.Name);
+
         var flexMessages = FlexCommand.BuildFlexComponents(player, flexHistory, previousFlexHistory,
             lines, mainCheckpoints, unlockedIds, rankedMapsWithScores, publicAchievements,
-            categories,
-            contextStats.Value.SimplePointsWithRank
-                .Where(x => x.CategoryId == null)
-                .ToDictionary(x => x.PointId, x => x.Name), EmojiSettings.Value,
+            categories, pointNames, EmojiSettings.Value,
             id => covers.GetValueOrDefault(id)
         );
 
@@ -526,7 +529,7 @@ file static class FlexCommand
         if (pointGivingRawPoints is { } rawPoints)
             stringBuilder.Append('(')
                 .Append(rawPoints.ToString("0.##", CultureInfo.CurrentCulture)).Append(' ')
-                .Append(pointNamesById[rankedScore.PointId])
+                .Append(pointNamesById.GetValueOrDefault(rankedScore.PointId) ?? $"point #{rankedScore.PointId}")
                 .Append(") ");
 
         stringBuilder.AppendLine(score is Score.BeatLeaderScore { BeatLeaderScoreId: { } blScoreId }

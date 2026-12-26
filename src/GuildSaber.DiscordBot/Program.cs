@@ -29,7 +29,7 @@ builder.Services.AddHttpClient("GuildSaber", client =>
     {
         client.BaseAddress = new Uri("https+http://api");
         client.DefaultRequestHeaders.Add("User-Agent", "GuildSaber-Bot");
-        // A refresh after a command repopulates the bot's own long-lived guild cache.
+        // A refresh after a command repopulates the bot's own cache.
         client.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue { NoCache = true };
     }).UseSocketsHttpHandler((handler, _) => handler.PooledConnectionLifetime = TimeSpan.FromMinutes(5))
     .SetHandlerLifetime(Timeout.InfiniteTimeSpan);

@@ -9,6 +9,9 @@ namespace GuildSaber.DiscordBot.Core.Extensions;
 
 public static class HybridCacheExtensions
 {
+    // Coalesce autocomplete requests while picking up context edits made outside the bot.
+    private static readonly TimeSpan _guildCacheLifetime = TimeSpan.FromSeconds(3);
+
     extension(HybridCache self)
     {
         public ValueTask<CategoryResponses.Category[]> GetGuildCategoriesAsync(GuildId id, GuildSaberClient client)
@@ -72,9 +75,6 @@ public static class HybridCacheExtensions
                 async static (state, token) => await state.client.Guilds
                     .GetExtendedByIdAsync(state.id, token)
                     .Unwrap(),
-                new HybridCacheEntryOptions
-                {
-                    Expiration = TimeSpan.FromHours(5)
-                });
+                new HybridCacheEntryOptions { Expiration = _guildCacheLifetime });
     }
 }
