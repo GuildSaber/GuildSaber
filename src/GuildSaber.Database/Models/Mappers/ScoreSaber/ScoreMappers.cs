@@ -23,7 +23,7 @@ public static class ScoreMappers
 
         BaseScore = BaseScore.CreateUnsafe(score.UnmodifiedScore).Value,
         Modifiers = ModifiersMapper.ToModifiers(score.Mods),
-        SetAt = score.CreatedAt,
+        SetAt = score.CreatedAt.ToUniversalTime(),
 
         MaxCombo = score.MaxCombo,
         IsFullCombo = score.FullCombo,

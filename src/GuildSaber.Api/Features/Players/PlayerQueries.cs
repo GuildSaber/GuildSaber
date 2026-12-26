@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Players;
+using GuildSaber.Database.Models.Server.Scores;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -81,16 +82,35 @@ internal static class PlayerQueries
             return db.Players.FromSql(FormattableStringFactory.Create(sql, playerId.Value));
         }
 
-        // The next statement must see any play committed while this import waited for its score lock.
-        public IQueryable<Player> LockedPlayerForScoreSaberImport(PlayerId playerId, ScoreSaberScoreId scoreId)
+        // A play committed while this lookup waited must be visible to the following duplicate check.
+        public IQueryable<Player> LockedPlayerForImport(PlayerId playerId, IReadOnlyList<AbstractScore> scores)
         {
+            if (scores[0] is BeatLeaderScore)
+            {
+                // A BeatLeader upload does not always have an ID. Serialize imports for this player.
+                const string lockPlayer = $$"""
+                                            SELECT * FROM "{{nameof(ServerDbContext.Players)}}"
+                                            WHERE "{{nameof(Player.Id)}}" = {0} FOR NO KEY UPDATE
+                                            """;
+
+                return db.Players.FromSql(FormattableStringFactory.Create(lockPlayer, playerId.Value));
+            }
+
+            var ids = scores
+                .Cast<ScoreSaberScore>()
+                .Select(s => (int)s.ScoreSaberScoreId)
+                .ToArray();
             const string sql = $$"""
                                  SELECT p.* FROM "{{nameof(ServerDbContext.Players)}}" p
-                                 CROSS JOIN pg_advisory_xact_lock(2, {1})
+                                 CROSS JOIN (
+                                     SELECT count(*) FROM (
+                                         SELECT pg_advisory_xact_lock(2, id) FROM unnest({1}) AS scores(id) ORDER BY id
+                                     ) locks
+                                 ) locked
                                  WHERE p."{{nameof(Player.Id)}}" = {0} FOR SHARE OF p
                                  """;
 
-            return db.Players.FromSql(FormattableStringFactory.Create(sql, playerId.Value, (int)scoreId));
+            return db.Players.FromSql(FormattableStringFactory.Create(sql, playerId.Value, ids));
         }
     }
 

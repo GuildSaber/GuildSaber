@@ -47,7 +47,7 @@ public class ScoreWriteConcurrencyTests
             => throw new NotSupportedException();
     }
 
-    private sealed class WritePause : DbCommandInterceptor
+    private sealed class CandidateReadPause : DbCommandInterceptor
     {
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -56,7 +56,7 @@ public class ScoreWriteConcurrencyTests
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
-            if (!command.CommandText.Contains("UPDATE \"RankedScores\"", StringComparison.Ordinal)) return result;
+            if (!command.CommandText.Contains("FROM \"RankedScores\"", StringComparison.Ordinal)) return result;
 
             Entered.TrySetResult();
             await Release.Task.WaitAsync(cancellationToken);
@@ -287,7 +287,7 @@ public class ScoreWriteConcurrencyTests
         await initialScope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>()
             .ExecuteAsync(raw, token: CancellationToken.None);
 
-        var pause = new WritePause();
+        var pause = new CandidateReadPause();
         var probe = new LockProbe();
         await using var writer = Services(database, pause);
         await using var reader = Services(database, probe);

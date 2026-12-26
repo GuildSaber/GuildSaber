@@ -147,7 +147,8 @@ public partial class MemberStatsPipelineTests
         var clear = score with { HasReplay = false };
         var personalBest = clear with
         {
-            Id = ScoreSaberScoreId.TryCreate(112).Value, PersonalBest = true
+            Id = ScoreSaberScoreId.TryCreate(112).Value, PersonalBest = true,
+            CreatedAt = clear.CreatedAt.AddMinutes(1).ToOffset(TimeSpan.FromHours(2))
         };
         var unavailable = LiveScore(113, native, PlayOutcome.Clear).Score;
         var other = leaderboard with
@@ -208,9 +209,76 @@ public partial class MemberStatsPipelineTests
         stored.Should().HaveCount(3);
         stored[clear.Id].HasReplay.Should().BeFalse();
         stored[clear.Id].PauseStatistics.Should().Be(new ScoreResponses.PauseStatistics(1, 1.5f));
+        stored[personalBest.Id].SetAt.Should().Be(personalBest.CreatedAt.ToUniversalTime());
         stored[personalBest.Id].HasStatistics.Should().BeFalse();
         stored[unavailable.Id].HasReplay.Should().BeTrue();
         stored[unavailable.Id].HasStatistics.Should().BeFalse();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ScoreSaberHistory_ShouldOverlapStatisticsAndKeepRepeatedPlaysInOrder(bool cancel)
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var native = ScoreSaberNativeId.TryCreate(ScoreSaberNativeId.MinValue).Value;
+
+        await db.Players.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.LinkedAccounts.ScoreSaberNativeId, native));
+
+        var (leaderboard, first, statistics) = LiveScore(101, native, PlayOutcome.Clear);
+        var plays = Enumerable.Range(101, 10)
+            .Select(id => new PlayerScore(LiveScore(id, native, PlayOutcome.Clear).Score, leaderboard))
+            .ToList();
+
+        plays.Insert(1, new PlayerScore(first with { MaxCombo = 8 }, leaderboard));
+        var page = new ScoreCollection<PlayerScore>([.. plays], new PaginationMetadata(1, 100, plays.Count, 1));
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = 0;
+        using var http = new HttpClient(new ScoreHandler(async (uri, token) =>
+        {
+            if (uri.AbsolutePath == $"/api/v2/players/{native}/scores")
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(page) };
+
+            var request = Interlocked.Increment(ref requests);
+
+            if (request == 10)
+            {
+                if (cancel) await cancellation.CancelAsync();
+                release.TrySetResult();
+            }
+
+            // The repeated play finishes before the original, which waits for the full batch.
+            if (request != 2) await release.Task.WaitAsync(token);
+
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(statistics) };
+        })) { BaseAddress = new Uri("https://scoresaber.test/") };
+
+        await using var provider = Services(database, new StatsQueries(), http);
+        await using var scope = provider.CreateAsyncScope();
+        var pipeline = scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>();
+        var player = new PlayerId(1);
+
+        if (cancel)
+        {
+            await pipeline.Invoking(x => x.ImportScoreSaberScoresAsync(player, native, cancellation.Token))
+                .Should().ThrowAsync<OperationCanceledException>();
+
+            requests.Should().Be(10);
+            (await db.ScoreSaberScores.AnyAsync(CancellationToken.None)).Should().BeFalse();
+            return;
+        }
+
+        await pipeline.ImportScoreSaberScoresAsync(player, native, cancellation.Token);
+
+        requests.Should().Be(11);
+        (await db.ScoreSaberScores.CountAsync(cancellation.Token)).Should().Be(10);
+        (await db.ScoreSaberScores.SingleAsync(x => x.ScoreSaberScoreId == first.Id, cancellation.Token))
+            .MaxCombo.Should().Be(8);
+        (await db.MemberPointStats.SingleAsync(cancellation.Token)).PassCount.Should().Be(1);
+        (await db.PointGivingRankedScores.SingleAsync(x => x.IsSelected, cancellation.Token)).Rank.Should().Be(1);
     }
 
     [Test]

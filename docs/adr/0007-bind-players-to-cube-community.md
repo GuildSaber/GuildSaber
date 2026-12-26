@@ -26,4 +26,6 @@ The [Cube Community sign-in service](../../src/GuildSaber.Api/Features/Auth/Cube
 
 The [session service](../../src/GuildSaber.Api/Features/Auth/Sessions/SessionService.cs) creates and revokes GuildSaber sessions. A login commits the player changes, consumed ticket and new session together. A refresh locks the initiating session for the duration of that transaction and keeps it in place. Cookie writes and score imports happen after commit. Expired ticket records are removed on subsequent successful logins or refreshes independently of session expiry.
 
-Score imports and guild admission fetch external data before starting a transaction. Recheck the platform ID while holding a shared lock on the player row through the write. A relink during a download must prevent a stale write.
+Score imports and guild admission fetch external data before starting a transaction. Recheck the platform ID while holding a lock on the player row through the write. A relink during a download must prevent a stale write.
+
+Guild admission and ScoreSaber imports take a shared row lock. ScoreSaber also serializes duplicate checks by provider score ID. A BeatLeader upload can arrive without a provider score ID, so [BeatLeader imports](../../src/GuildSaber.Api/Features/Players/PlayerQueries.cs) use `FOR NO KEY UPDATE` on the player. Concurrent imports for that player then check for duplicates in a separate statement after acquiring the lock, so they see plays committed while waiting.
