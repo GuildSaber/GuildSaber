@@ -185,7 +185,7 @@ public partial class MapProposalServiceTests
         builder.Services.AddSingleton(new ScoreSaberApi(_unusedHttpClient));
         builder.Services.AddScoped<SongService>();
         builder.Services.AddMapRequestsFeature();
-        builder.Services.AddScoped<RankedMapLimitService>();
+        builder.Services.AddRankedMapsFeature();
         builder.Services.AddSingleton(Options.Create(new RankedMapSettings
         {
             DefaultSettings = new RankedMapDefaultSettings { MaxRankedMapCount = mapLimit },

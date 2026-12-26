@@ -1,8 +1,14 @@
+using System.Data.Common;
 using System.Drawing;
+using System.Security.Claims;
 using AwesomeAssertions;
+using GuildSaber.Api.Extensions;
+using GuildSaber.Api.Features.Auth;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Playlists.Http;
+using GuildSaber.Api.Features.RankedMaps;
 using GuildSaber.Api.Features.RankedMaps.Http;
+using GuildSaber.Api.Features.RankedScores.Http;
 using GuildSaber.Api.Shared;
 using GuildSaber.Common.Services.BeatSaver.Models.StrongTypes;
 using GuildSaber.Common.StrongTypes;
@@ -20,11 +26,187 @@ using GuildSaber.Database.Models.Server.Songs;
 using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
 using LinqKit;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GuildSaber.Common.UnitTests.Features.RankedMaps;
 
 public class RankedMapMapperTests
 {
+    private sealed class PageReads : DbCommandInterceptor
+    {
+        private int _count;
+        public int Count => Volatile.Read(ref _count);
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _count) == 1)
+            {
+                Started.SetResult();
+                await Release.Task.WaitAsync(cancellationToken);
+            }
+
+            return result;
+        }
+    }
+
+    private sealed class MapReads : DbCommandInterceptor
+    {
+        public List<string> Statements { get; } = [];
+
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            Statements.Add(command.CommandText);
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    private static ServiceProvider CreateServices(PointCurveTestDatabase database, DbCommandInterceptor? reads = null)
+        => new ServiceCollection()
+            .AddScoped(_ => database.CreateContext(reads))
+            .AddHybridCache().Services
+            .BuildServiceProvider();
+
+    private static RankedMapQueries CreateQueries(ServerDbContext db, IServiceProvider services)
+        => new(db, services.GetRequiredService<HybridCache>(), services.GetRequiredService<IServiceScopeFactory>());
+
+    [Test]
+    public async Task MapPage_ShouldShareOnlyConcurrentPublicReadsAndAllowOneViewerToCancel()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var reads = new PageReads();
+        await using var services = CreateServices(database, reads);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var token = timeout.Token;
+        var cache = services.GetRequiredService<HybridCache>();
+        var scopes = services.GetRequiredService<IServiceScopeFactory>();
+        var filters = new RankedMapRequests.Filters(BpmFrom: 0, BpmTo: 800, IncludeMapsWithoutScore: true);
+        var page = new RankedMapQueries.MapPage(new ContextId(2), filters, 1, 20,
+            RankedMapRequests.ERankedMapSorter.DifficultyStar, EOrder.Asc);
+
+        var snapshot = await database.Context.CurrentSnapshot().SingleAsync(token);
+        var first = page.ReadPublicAsync(snapshot, cache, scopes, cancelled.Token).AsTask();
+        await reads.Started.Task.WaitAsync(token);
+        var second = page.ReadPublicAsync(snapshot, cache, scopes, token).AsTask();
+        await cancelled.CancelAsync();
+        reads.Release.SetResult();
+
+        Func<Task> waitForCancelled = () => first;
+        await waitForCancelled.Should().ThrowAsync<OperationCanceledException>();
+        (await second).Data.Should().ContainSingle();
+        reads.Count.Should().Be(2);
+
+        await page.ReadAsync(database.Context, new PlayerId(1), cache, scopes, token);
+        reads.Count.Should().Be(4);
+    }
+
+    [Test]
+    public async Task MapPage_ShouldSeparateFiltersAndBypassSharingForSearchPagingAndPlayerQueries()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var reads = new PageReads();
+        await using var services = CreateServices(database, reads);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        var cache = services.GetRequiredService<HybridCache>();
+        var scopes = services.GetRequiredService<IServiceScopeFactory>();
+        var filters = new RankedMapRequests.Filters(BpmFrom: 0, BpmTo: 800);
+        var page = new RankedMapQueries.MapPage(new ContextId(2), filters, 1, 20,
+            RankedMapRequests.ERankedMapSorter.DifficultyStar, EOrder.Asc);
+
+        ValueTask<PagedList<RankedMapResponses.RankedMapSimple>> Read(RankedMapQueries.MapPage query)
+            => query.ReadAsync(database.Context, new PlayerId(1), cache, scopes, token);
+
+        var first = Read(page);
+        await reads.Started.Task.WaitAsync(token);
+        var map = await database.Context.RankedMaps.AsTracking().SingleAsync(token);
+        map.Requirements = map.Requirements with { NeedConfirmation = true };
+        await database.Context.SaveChangesAsync(token);
+        (await Read(page)).Data.Single().Requirements.NeedConfirmation.Should().BeTrue();
+        (await Read(page with { Filters = filters with { NeedConfirmation = false } })).Data.Should().BeEmpty();
+        (await Read(page with { ContextId = new ContextId(3) })).Data.Should().BeEmpty();
+        reads.Release.SetResult();
+        (await first).Data.Should().ContainSingle();
+        reads.Count.Should().Be(6);
+
+        await Read(page with { Page = 2 });
+        await Read(page with { SortBy = RankedMapRequests.ERankedMapSorter.RankedScoreTime });
+        await Read(page with { Filters = filters with { Search = "Fixture" } });
+        var valid = filters with { RankedScoreTypes = RankedScoreRequests.ERankedScoreType.Valid };
+        (await Read(page with { Filters = valid })).Data.Should().BeEmpty();
+        reads.Count.Should().Be(6);
+    }
+
+    [Test]
+    public async Task SongSearch_ShouldReadOnlyThePageScoresAndRespectTheViewersCurrentVisibility()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        await using var services = CreateServices(database);
+        var db = database.Context;
+        var player = new PlayerId(1);
+        var context = new ContextId(2);
+        var viewer = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AuthConstants.PlayerIdClaimType, "1")]));
+        var filters = new RankedMapRequests.Filters(Search: new string('A', SongHash.ExactLength));
+        var secret = new DiffStarAchievement(new AchievementId(1), context, new AchievementInfo("Secret", Color.Gold),
+            default, default, default, 1) { HideUntilEarned = true, PerPassXp = Xp.TryCreate(10).Value };
+        var score = await database.AddScoreAsync(1, 500);
+        var reads = new MapReads();
+        await using var reader = database.CreateContext(reads);
+
+        db.Achievements.Add(secret);
+        db.MemberAchievementStats.Add(new MemberAchievementStat
+        {
+            PlayerId = player, GuildId = new GuildId(2), ContextId = context, AchievementId = secret.Id, IsEarned = true
+        });
+        db.RankedScores.Add(new ValidRankedScore
+        {
+            GuildId = new GuildId(2), ContextId = context, RankedMapId = new RankedMapId(1),
+            SongDifficultyId = score.SongDifficultyId, PointId = new PointId(3), PlayerId = player,
+            ScoreId = score.Id, PrevScoreId = null, IsSelected = true, EffectiveScore = default,
+            EditedAt = DateTimeOffset.UtcNow, RawPoints = default, Rank = 1
+        });
+        await db.SaveChangesAsync();
+
+        async Task<RankedMapResponses.RankedMapWithScores> Read(PlayerId target, ClaimsPrincipal principal)
+            => (await RankedMapEndpoints.GetRankedMapsWithScoresAsync(context, target, CreateQueries(reader, services),
+                    principal, filters, pageSize: 8, sortBy: RankedMapRequests.ERankedMapSorter.Id, order: EOrder.Desc))
+                .Value.Data.Single();
+
+        var anonymous = await Read(player, new ClaimsPrincipal());
+        var scoreQuery =
+            reads.Statements.Single(sql => sql.Contains("FROM \"RankedScores\"") && sql.Contains("\"Scores\""));
+        var scoreFilter = scoreQuery[scoreQuery.LastIndexOf("WHERE", StringComparison.Ordinal)..];
+
+        reads.Statements.Should().HaveCount(3);
+        reads.Statements.Count(sql => sql.Contains("\"MapVersions\"")).Should().Be(1);
+        scoreFilter.Should().Contain("\"RankedMapId\"").And.Contain("\"ContextId\"")
+            .And.Contain("\"PlayerId\"").And.Contain("\"IsSelected\"");
+        anonymous.RankedMap.Achievements.Should().BeEmpty();
+        anonymous.RankedScores.Should().ContainSingle(x => x.PlayerId == player);
+
+        var revealed = await Read(new PlayerId(2), viewer);
+        revealed.RankedScores.Should().BeEmpty();
+        revealed.RankedMap.Achievements.Should().ContainSingle(x => x.Id == secret.Id);
+        revealed.EstimatedPassXp.Should().Be(secret.PerPassXp);
+
+        await db.MemberAchievementStats.ExecuteDeleteAsync();
+        await db.RankedScores.ExecuteDeleteAsync();
+
+        var refreshed = await Read(player, viewer);
+
+        refreshed.RankedScores.Should().BeEmpty();
+        refreshed.RankedMap.Achievements.Should().BeEmpty();
+        refreshed.EstimatedPassXp.Should().BeNull();
+    }
+
     [Test]
     public async Task SongSearch_ShouldMatchUppercaseHashesWithoutCastingTheIndexedColumn()
     {
@@ -43,6 +225,7 @@ public class RankedMapMapperTests
     public async Task RankedMaps_ShouldDisplayAndSortByThePrimaryVersionAfterARevision()
     {
         await using var database = await PointCurveTestDatabase.CreateAsync();
+        await using var services = CreateServices(database);
         var db = database.Context;
         var map = await db.RankedMaps.AsTracking()
             .Include(x => x.MapVersions).ThenInclude(x => x.Song)
@@ -96,6 +279,24 @@ public class RankedMapMapperTests
         byUpload.Select(x => x.Id).Should().Equal(other.Id, map.Id);
         byName[1].Versions.Select(x => x.Song.Hash).Should().Equal(updated.Hash, previous.Song.Hash);
         byUpload[1].Versions.Select(x => x.Song.Hash).Should().Equal(updated.Hash, previous.Song.Hash);
+
+        var filters = new RankedMapRequests.Filters(Search: previous.Song.Hash);
+
+        async Task<PagedList<RankedMapResponses.RankedMapWithScores>> ReadPage(int page)
+            => (await RankedMapEndpoints.GetRankedMapsWithScoresAsync(map.ContextId, new PlayerId(1),
+                CreateQueries(db, services),
+                new ClaimsPrincipal(), filters, page, 1, RankedMapRequests.ERankedMapSorter.Name)).Value;
+
+        var first = await ReadPage(1);
+        var second = await ReadPage(2);
+        var pastEnd = await ReadPage(int.MaxValue);
+
+        first.TotalCount.Should().Be(2);
+        first.Data.Single().RankedMap.Id.Should().Be(other.Id);
+        second.Data.Single().RankedMap.Versions.Select(x => x.Song.Hash).Should()
+            .Equal(updated.Hash, previous.Song.Hash);
+        pastEnd.Data.Should().BeEmpty();
+        pastEnd.TotalCount.Should().Be(2);
     }
 
     [Test]
@@ -159,6 +360,7 @@ public class RankedMapMapperTests
     public async Task PassEstimate_ShouldCreditExcludedRewardsOnlyToMatchingCategories()
     {
         await using var database = await PointCurveTestDatabase.CreateAsync();
+        await using var services = CreateServices(database);
         var db = database.Context;
         var map = await db.RankedMaps.AsTracking().Include(x => x.Categories).SingleAsync();
         var tech = new Category
@@ -173,7 +375,11 @@ public class RankedMapMapperTests
         map.Categories.Add(speed);
         db.Achievements.AddRange(
             new DiffStarAchievement(new AchievementId(1), map.ContextId, new AchievementInfo("All", Color.Blue),
-                default, default, default, 1) { PerPassXp = Xp.TryCreate(2.5f).Value },
+                default, default, default, 1)
+            {
+                PerPassXp = Xp.TryCreate(2.5f).Value,
+                CategoryMatch = MapPoolCategoryMatch.AnySelected, PoolCategories = [tech, speed]
+            },
             new DiffStarAchievement(new AchievementId(2), map.ContextId, new AchievementInfo("Tech", Color.Green),
                 default, default, default, 1)
             {
@@ -194,6 +400,12 @@ public class RankedMapMapperTests
             new RankedMapResponses.CategoryPassXp(tech.Id, Xp.TryCreate(3.75f).Value),
             new RankedMapResponses.CategoryPassXp(speed.Id, Xp.TryCreate(2.5f).Value)
         });
+
+        var page = await RankedMapEndpoints.GetRankedMapsWithScoresAsync(map.ContextId, new PlayerId(1),
+            CreateQueries(db, services),
+            new ClaimsPrincipal(), new RankedMapRequests.Filters(IncludeMapsWithoutScore: true), pageSize: 20);
+
+        page.Value.Data.Single().Should().BeEquivalentTo(result);
     }
 
     [Test]

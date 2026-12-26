@@ -6,6 +6,7 @@ using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.RankedScores.Http;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Shared;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
@@ -26,12 +27,14 @@ public class RankedMapEndpoints : IEndpoints
             .WithTag("RankedMaps", description: "Endpoints for accessing ranked maps in the server.");
 
         rankedMapGroup.MapGet("/{rankedMapId}", GetRankedMapAsync)
+            .WithPlayerReadQueue()
             .WithOptionalAuthentication()
             .WithName("GetRankedMap")
             .WithSummary("Get a ranked map.")
             .WithDescription("Get a ranked map in the server by its Id.");
 
         rankedMapGroup.MapGet("/{rankedMapId}/with-scores/{playerId}", GetRankedMapWithScoresAsync)
+            .WithPlayerReadQueue()
             .WithOptionalAuthentication()
             .WithName("GetRankedMapWithScores")
             .WithSummary("Get a ranked map with the player's point scores.")
@@ -39,6 +42,7 @@ public class RankedMapEndpoints : IEndpoints
                 "Get a ranked map in the server by its Id, including the player's best point scores on the map.");
 
         rankedMapGroup.MapGet("/{rankedMapId}/with-scores/@me", GetRankedMapWithScoresAtMeAsync)
+            .WithPlayerReadQueue()
             .WithName("GetRankedMapWithScoresAtMe")
             .WithSummary("Get a ranked map with the current player's point scores.")
             .WithDescription(
@@ -50,12 +54,14 @@ public class RankedMapEndpoints : IEndpoints
             .WithTag("Context.RankedMaps", description: "Endpoints for managing ranked maps within a context.");
 
         group.MapGet("/", GetRankedMapsAsync)
+            .WithPlayerReadQueue()
             .CachePublicRead()
             .WithName("GetRankedMaps")
             .WithSummary("Get ranked maps for a context.")
             .WithDescription("Get ranked maps for a context by its Id, with optional search and sorting.");
 
         group.MapGet("/with-scores/{playerId}", GetRankedMapsWithScoresAsync)
+            .WithPlayerReadQueue()
             .WithOptionalAuthentication()
             .WithName("GetRankedMapsWithScores")
             .WithSummary("Get ranked maps for a context with the player's point scores.")
@@ -63,6 +69,7 @@ public class RankedMapEndpoints : IEndpoints
                              "the player's best point scores on each map.");
 
         group.MapGet("/with-scores/@me", GetRankedMapsWithScoresAtMeAsync)
+            .WithPlayerReadQueue()
             .WithName("GetRankedMapsWithScoresAtMe")
             .WithSummary("Get ranked maps for a context with the current player's point scores.")
             .WithDescription("Get ranked maps for a context by its Id, with optional search and sorting, including " +
@@ -122,7 +129,7 @@ public class RankedMapEndpoints : IEndpoints
 
     private static async Task<Ok<PagedList<RankedMapWithScores>>> GetRankedMapsWithScoresAtMeAsync(
         [FromRoute] ContextId contextId,
-        ServerDbContext dbContext,
+        RankedMapQueries queries,
         ClaimsPrincipal claimsPrincipal,
         [AsParameters] Filters filters,
         [Range(1, int.MaxValue)] int page = 1,
@@ -130,13 +137,13 @@ public class RankedMapEndpoints : IEndpoints
         ERankedMapSorter sortBy = ERankedMapSorter.DifficultyStar,
         EOrder order = EOrder.Asc,
         CancellationToken token = default)
-        => await GetRankedMapsWithScoresAsync(contextId, claimsPrincipal.GetPlayerId()!.Value, dbContext,
+        => await GetRankedMapsWithScoresAsync(contextId, claimsPrincipal.GetPlayerId()!.Value, queries,
             claimsPrincipal, filters, page, pageSize, sortBy, order, token);
 
-    private static async Task<Ok<PagedList<RankedMapWithScores>>> GetRankedMapsWithScoresAsync(
+    internal static async Task<Ok<PagedList<RankedMapWithScores>>> GetRankedMapsWithScoresAsync(
         [FromRoute] ContextId contextId,
         [FromRoute] PlayerId playerId,
-        ServerDbContext dbContext,
+        RankedMapQueries queries,
         ClaimsPrincipal principal,
         [AsParameters] Filters filters,
         [Range(1, int.MaxValue)] int page = 1,
@@ -144,13 +151,8 @@ public class RankedMapEndpoints : IEndpoints
         ERankedMapSorter sortBy = ERankedMapSorter.DifficultyStar,
         EOrder order = EOrder.Asc,
         CancellationToken token = default)
-        => TypedResults.Ok(await dbContext.RankedMaps.AsSplitQuery().AsExpandable()
-            .Where(x => x.ContextId == contextId)
-            .ApplyFilters(filters, playerId)
-            .ApplySortOrder(sortBy, order, playerId)
-            .Select(RankedMapMappers.MapRankedMapWithScoresExpression(playerId,
-                AchievementMappers.VisibleTo(dbContext, principal.GetPlayerId())))
-            .ToPagedListAsync(page, pageSize, token));
+        => TypedResults.Ok(await queries.ReadWithScoresAsync(contextId, playerId, principal.GetPlayerId(), filters,
+            page, pageSize, sortBy, order, token));
 }
 
 public static class RankedMapExtensions

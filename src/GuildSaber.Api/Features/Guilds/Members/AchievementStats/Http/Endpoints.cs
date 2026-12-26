@@ -2,6 +2,7 @@ using System.Security.Claims;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Auth.CustomApiKey;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -17,6 +18,7 @@ public class AchievementStatEndpoints : IEndpoints
         var group = endpoints.MapGroup("contexts/{contextId}/members")
             .WithTag("Context.Members.AchievementProgress", description: "Member progress through achievement lines.");
         group.MapGet("/{playerId}/achievement-progress", GetMemberProgressAsync)
+            .WithPlayerReadQueue()
             .WithOptionalAuthentication()
             .WithNoStore()
             .WithName("GetMemberAchievementProgress")
@@ -25,24 +27,28 @@ public class AchievementStatEndpoints : IEndpoints
                 "Each displayed line contains the current and next checkpoints. Hidden details are based on the viewer's earned achievements.");
 
         group.MapGet("/{playerId}/achievement-progress/lines/{lineId}", GetLineProgressAsync)
+            .WithPlayerReadQueue()
             .WithOptionalAuthentication()
             .WithNoStore()
             .WithName("GetMemberAchievementLineProgress")
             .WithSummary("Get every checkpoint in an achievement line with the member's progress.");
 
         group.MapGet("/{playerId}/achievement-progress/achievements/{achievementId}", GetAchievementProgressAsync)
+            .WithPlayerReadQueue()
             .WithOptionalAuthentication()
             .WithNoStore()
             .WithName("GetMemberSingleAchievementProgress")
             .WithSummary("Get the member's progress for a visible achievement.");
 
         group.MapGet("/{playerId}/achievement-progress/achievements", GetAchievementsProgressAsync)
+            .WithPlayerReadQueue()
             .WithOptionalAuthentication()
             .WithNoStore()
             .WithName("GetMemberAchievementsProgress")
             .WithSummary("Get the member's progress across visible achievements in a context.");
 
         group.MapGet("/@me/achievement-progress", GetCurrentMemberProgressAsync)
+            .WithPlayerReadQueue()
             .RequireAuthorization()
             .WithNoStore()
             .WithName("GetCurrentMemberAchievementProgress")

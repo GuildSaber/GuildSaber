@@ -1,6 +1,6 @@
 # GuildSaber API load test and mod review
 
-Compared the rate-limited API at `432e6b0a` with the changes in this branch. The review starts at `5a392321`, before both rate-limit commits. The measurements use the same local dataset and the [default budgets](../../../src/GuildSaber.Api/README.md#request-budgets) on both builds.
+This earlier test compared the rate-limited API at `432e6b0a` with `aec1bb7e`. Both builds rejected excess concurrent requests immediately. The [3,000-player follow-up](api-player-bursts.md) covers the current read queue and supersedes the concurrency results below. The review starts at `5a392321`, before both rate-limit commits.
 
 **Recommendation.** Keep the default budgets. Verify the [Cloudflare origin rule](../../../src/GuildSaber.Api/README.md#cloudflare-in-front-of-traefik) on each environment before relying on per-visitor limits. For a live rollout, track 429s by route, database pool waits and request duration. Investigate shared addresses before raising a limit.
 

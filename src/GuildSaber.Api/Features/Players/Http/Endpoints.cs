@@ -3,6 +3,7 @@ using System.Security.Claims;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Players.Pipelines;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Shared;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
@@ -37,6 +38,7 @@ public class PlayerEndpoints : IEndpoints
             .RequireAuthorization();
 
         group.MapGet("/{playerId}/extended", GetPlayerExtendedAsync)
+            .WithPlayerReadQueue()
             .WithName("GetPlayerExtended")
             .WithSummary("Get a player with extended information")
             .WithDescription("Get a specific player with extended information by their Id."
@@ -44,6 +46,7 @@ public class PlayerEndpoints : IEndpoints
             .WithOptionalAuthentication();
 
         group.MapGet("/@me/extended", GetPlayerExtendedAtMeAsync)
+            .WithPlayerReadQueue()
             .WithName("GetPlayerExtendedAtMe")
             .WithSummary("Get current player with extended information")
             .WithDescription("Get the current player information alongside their guilds and permissions.")
@@ -62,6 +65,7 @@ public class PlayerEndpoints : IEndpoints
             .WithDescription("Resolve a player's ID from their linked Discord account ID.");
 
         group.MapGet("/lookup/platform/{id}", LookupPlayerIdByPlatformAccountIdAsync)
+            .WithPlayerReadQueue()
             .WithName("LookupPlayerByPlatformAccountId")
             .WithSummary("Look up a player by game platform ID")
             .WithDescription(

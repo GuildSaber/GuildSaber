@@ -350,6 +350,90 @@ public class RateLimitingTests
     }
 
     [Test]
+    public async Task PlayerReads_ShouldQueueBeforeAuthenticationAndLeaveCapacityForEdits()
+    {
+        var authenticated = 0;
+        await using var app = CreateHost("MaxConcurrentRequests", "2", maxQueuedReads: 1,
+            authenticate: () => Interlocked.Increment(ref authenticated));
+        var active = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        app.MapGet("/read", async (CancellationToken token) =>
+        {
+            active.TrySetResult();
+            await release.Task.WaitAsync(token);
+        }).WithPlayerReadQueue();
+        await app.StartAsync();
+
+        using var first = Client(app);
+        using var second = Client(app, "192.0.2.2");
+        using var third = Client(app, "192.0.2.3");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var token = timeout.Token;
+        var pending = first.GetAsync("/read", token);
+        Task<HttpResponseMessage> waiting;
+
+        try
+        {
+            await active.Task.WaitAsync(token);
+
+            var left = second.GetAsync("/read", token);
+            var right = third.GetAsync("/read", token);
+            var rejected = await Task.WhenAny(left, right);
+
+            waiting = rejected == left ? right : left;
+            using var response = await rejected;
+            response.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+            response.Headers.RetryAfter!.Delta.Should().Be(TimeSpan.FromSeconds(1));
+            response.Headers.CacheControl!.NoStore.Should().BeTrue();
+            authenticated.Should().Be(1);
+            await ExpectStatusAsync(first.PutAsync("/maps/1", null, token), HttpStatusCode.OK);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await ExpectStatusAsync(pending, HttpStatusCode.OK);
+        }
+
+        await ExpectStatusAsync(waiting, HttpStatusCode.OK);
+        authenticated.Should().Be(3);
+    }
+
+    [Test]
+    [Arguments("MaxConcurrentRequestsPerClient", 1)]
+    [Arguments("MaxConcurrentRequests", 0)]
+    public async Task PlayerReads_ShouldRespectTheAddressLimitAndAllowDisablingTheQueue(string limit, int queue)
+    {
+        await using var app = CreateHost(limit, maxQueuedReads: queue);
+        var active = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        app.MapGet("/read", async (CancellationToken token) =>
+        {
+            active.TrySetResult();
+            await release.Task.WaitAsync(token);
+        }).WithPlayerReadQueue();
+        await app.StartAsync();
+
+        using var client = Client(app);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var pending = client.GetAsync("/read", timeout.Token);
+
+        try
+        {
+            await active.Task.WaitAsync(timeout.Token);
+            await ExpectStatusAsync(client.GetAsync("/read", timeout.Token), HttpStatusCode.TooManyRequests);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await ExpectStatusAsync(pending, HttpStatusCode.OK);
+        }
+
+        await ExpectStatusAsync(client.GetAsync("/read", timeout.Token), HttpStatusCode.OK);
+    }
+
+    [Test]
     public async Task Configuration_ShouldRejectZeroCapacityAtStartup()
     {
         var builder = WebApplication.CreateBuilder();
@@ -367,7 +451,7 @@ public class RateLimitingTests
 
     private static WebApplication CreateHost(
         string? limit = null, string value = "1", bool trusted = true, Action? authenticate = null,
-        string? originSecret = null)
+        string? originSecret = null, int? maxQueuedReads = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
 
@@ -376,6 +460,12 @@ public class RateLimitingTests
         builder.Configuration["ReverseProxy:TrustedProxies"] = trusted ? "127.0.0.1" : null;
         builder.Configuration["ReverseProxy:CloudflareOriginSecret"] = originSecret;
         if (limit is not null) builder.Configuration[$"RateLimits:{limit}"] = value;
+        if (maxQueuedReads is not null)
+        {
+            builder.Configuration["RateLimits:MaxConcurrentPlayerReads"] = "1";
+            builder.Configuration["RateLimits:MaxQueuedPlayerReads"] = maxQueuedReads.ToString();
+        }
+
         builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
             policy.WithOrigins("https://website.test").AllowCredentials().AllowAnyMethod().AllowAnyHeader()));
         builder.Services.AddOutputCache();

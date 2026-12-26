@@ -5,6 +5,7 @@ using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.Guilds.Achievements.Services;
 using GuildSaber.Api.Features.Guilds.Http;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Shared;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
@@ -30,6 +31,7 @@ public class CategoryEndpoints : IEndpoints
             .WithTag("Categories", description: "Endpoints for accessing categories in the server.");
 
         categoriesGroup.MapGet("/", GetCategoriesPaginatedAsync)
+            .WithPlayerReadQueue()
             .WithName("GetCategoriesPaginated")
             .WithSummary("Get all categories paginated.")
             .WithDescription("Get all categories in the server.");
@@ -43,6 +45,7 @@ public class CategoryEndpoints : IEndpoints
             .WithTag("Guilds.Categories", description: "Endpoints for listing categories across a guild.");
 
         guildsGroup.MapGet("/", GetCategoriesFromGuildAsync)
+            .WithPlayerReadQueue()
             .WithName("GetCategories")
             .WithSummary("Get all categories of a guild.")
             .WithDescription("Get all categories of a guild by guild id.");
@@ -51,6 +54,7 @@ public class CategoryEndpoints : IEndpoints
             .WithTag("Context.Categories", description: "Endpoints for managing categories in a context.");
 
         contextGroup.MapGet("/", GetCategoriesFromContextAsync)
+            .WithPlayerReadQueue()
             .WithName("GetContextCategories")
             .WithSummary("Get all categories in a context.");
 

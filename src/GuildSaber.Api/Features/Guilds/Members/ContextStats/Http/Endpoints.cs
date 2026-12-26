@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -18,11 +19,13 @@ public class ContextStatEndpoints : IEndpoints
                 description: "Endpoints for accessing context member statistics");
 
         group.MapGet("/{playerId}/context-stats", GetMemberContextStatsAsync)
+            .WithPlayerReadQueue()
             .WithName("GetMemberContextStats")
             .WithSummary("Get context stats for a guild member.")
             .WithDescription("Get context statistics for a specific player within a context.");
 
         group.MapGet("/@me/context-stats", GetCurrentMemberContextStatsAsync)
+            .WithPlayerReadQueue()
             .WithName("GetCurrentMemberContextStats")
             .WithSummary("Get context stats for the current authenticated member.")
             .WithDescription("Get context statistics for the current authenticated player within a context.")
@@ -30,11 +33,13 @@ public class ContextStatEndpoints : IEndpoints
     }
 
     public static Task<Results<Ok<MemberContextStat>, NotFound>> GetCurrentMemberContextStatsAsync(
-        ContextId contextId, ServerDbContext dbContext, ClaimsPrincipal claimsPrincipal, CancellationToken token)
-        => GetMemberContextStatsAsync(contextId, claimsPrincipal.GetPlayerId()!.Value, dbContext, token);
+        ContextId contextId, ServerDbContext dbContext, ContextStatRanks ranks, ClaimsPrincipal claimsPrincipal,
+        CancellationToken token)
+        => GetMemberContextStatsAsync(contextId, claimsPrincipal.GetPlayerId()!.Value, dbContext, ranks, token);
 
     public static async Task<Results<Ok<MemberContextStat>, NotFound>> GetMemberContextStatsAsync(
-        ContextId contextId, PlayerId playerId, ServerDbContext dbContext, CancellationToken token)
+        ContextId contextId, PlayerId playerId, ServerDbContext dbContext, ContextStatRanks ranks,
+        CancellationToken token)
     {
         var member = await dbContext.ContextMembers
             .Where(x => x.PlayerId == playerId && x.ContextId == contextId)
@@ -43,27 +48,8 @@ public class ContextStatEndpoints : IEndpoints
 
         if (member is null) return TypedResults.NotFound();
 
-        var contextStats = dbContext.MemberPointStats.Where(x => x.ContextId == contextId);
-        var memberStats = contextStats.Where(x => x.PlayerId == playerId);
+        var stats = member.HasPointStats ? await ranks.GetAsync(contextId, playerId, token) : [];
 
-        return TypedResults.Ok(new MemberContextStat
-        {
-            ContextXp = member.Xp,
-            CategoryXp = member.Categories,
-            PassCountsWithRank = member.ReferencePointId is { } pointId
-                ? await memberStats
-                    .Where(x => x.PointId == pointId)
-                    .OrderBy(x => x.CategoryId != null)
-                    .ThenBy(x => x.CategoryId)
-                    .Select(ContextStatMappers.MapPassCountWithRankExpression(contextStats))
-                    .ToArrayAsync(token)
-                : [],
-            SimplePointsWithRank = await memberStats
-                .OrderBy(x => x.PointId)
-                .ThenBy(x => x.CategoryId != null)
-                .ThenBy(x => x.CategoryId)
-                .Select(ContextStatMappers.MapSimplePointWithRankExpression(contextStats))
-                .ToArrayAsync(token)
-        });
+        return TypedResults.Ok(ContextStatMappers.MapMemberContextStat(member, stats));
     }
 }

@@ -1,11 +1,19 @@
 using System.Linq.Expressions;
 using GuildSaber.Api.Shared;
+using GuildSaber.Database.Contexts.Server;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Query;
 
 namespace GuildSaber.Api.Extensions;
 
 public static class EFCoreLinkExtensions
 {
+    // Include in-flight transaction IDs so commits that finish out of order also change the key.
+    internal static IQueryable<string> CurrentSnapshot(this ServerDbContext db)
+        => db.Database.SqlQuery<string>($"""
+                                         SELECT pg_current_snapshot()::text AS "Value"
+                                         """);
+
     public static IOrderedQueryable<TSource> OrderBy<TSource, TKey>(
         this IQueryable<TSource> source, EOrder by,
         Expression<Func<TSource, TKey>> keySelector)

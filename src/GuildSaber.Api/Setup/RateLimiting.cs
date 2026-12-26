@@ -13,6 +13,7 @@ public static class RateLimitingSetup
 {
     private sealed class SignIn;
     private sealed class ExpensiveRequest;
+    private sealed class PlayerRead;
 
     private readonly record struct Client(IPAddress Address, bool SignIn);
     private readonly record struct Caller(PlayerId? Player, IPAddress? Address, bool Expensive);
@@ -30,6 +31,17 @@ public static class RateLimitingSetup
             return new ConcurrencyLimiter(new ConcurrencyLimiterOptions
             {
                 PermitLimit = settings.MaxConcurrentRequests, QueueLimit = 0
+            });
+        });
+        builder.Services.AddKeyedSingleton(typeof(PlayerRead), (provider, _) =>
+        {
+            var settings = provider.GetRequiredService<IOptions<RateLimitSettings>>().Value;
+
+            return new ConcurrencyLimiter(new ConcurrencyLimiterOptions
+            {
+                PermitLimit = Math.Min(settings.MaxConcurrentPlayerReads, settings.MaxConcurrentRequests),
+                QueueLimit = settings.MaxQueuedPlayerReads,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst
             });
         });
         builder.Services.AddSingleton(provider =>
@@ -87,12 +99,16 @@ public static class RateLimitingSetup
     public static RouteHandlerBuilder WithExpensiveRequestLimit(this RouteHandlerBuilder route)
         => route.WithMetadata(new ExpensiveRequest());
 
+    public static RouteHandlerBuilder WithPlayerReadQueue(this RouteHandlerBuilder route)
+        => route.WithMetadata(new PlayerRead());
+
     // Session and bot authentication can themselves read the database. Bound that work before resolving players.
     public static IApplicationBuilder UseClientRateLimits(this IApplicationBuilder app)
     {
         var clients = app.ApplicationServices.GetRequiredService<PartitionedRateLimiter<Client>>();
         var connections = app.ApplicationServices.GetRequiredService<PartitionedRateLimiter<IPAddress>>();
         var concurrency = app.ApplicationServices.GetRequiredService<ConcurrencyLimiter>();
+        var reads = app.ApplicationServices.GetRequiredKeyedService<ConcurrencyLimiter>(typeof(PlayerRead));
 
         return app.Use(async (context, next) =>
         {
@@ -116,6 +132,17 @@ public static class RateLimitingSetup
                 return;
             }
 
+            // Hold the visitor's slot while waiting, but leave process capacity for unrelated work.
+            using var read = context.GetEndpoint()?.Metadata.GetMetadata<PlayerRead>() is not null
+                ? await AcquireReadAsync(reads, context.RequestAborted)
+                : null;
+
+            if (read is { IsAcquired: false })
+            {
+                await RejectAsync(context, read);
+                return;
+            }
+
             using var slot = concurrency.AttemptAcquire();
 
             if (!slot.IsAcquired)
@@ -126,6 +153,25 @@ public static class RateLimitingSetup
 
             await next(context);
         });
+    }
+
+    private static async ValueTask<RateLimitLease> AcquireReadAsync(ConcurrencyLimiter reads, CancellationToken token)
+    {
+        var lease = reads.AttemptAcquire();
+
+        if (lease.IsAcquired) return lease;
+
+        // Leave time for the query and response within the mod's 30-second request timeout.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        try
+        {
+            return await reads.AcquireAsync(1, timeout.Token);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return lease;
+        }
     }
 
     private static TokenBucketRateLimiterOptions Bucket(int burst, int perSecond) => new()

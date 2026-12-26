@@ -100,9 +100,16 @@ separate origin access controls to require Cloudflare.
 
 ### Request budgets
 
-The API groups addresses by IPv4 or IPv6 /64. Before authentication it allows at most 48 concurrent requests
-per address and 128 per API instance. Requests above either limit are rejected immediately. Each of the
-following buckets starts full and replenishes once per second up to its burst size.
+The API groups addresses by IPv4 or IPv6 /64. Each address may have 48 outstanding requests, including
+queued reads. Each instance runs at most 128 requests at a time. Both limits apply before authentication.
+
+Common mod and website GETs marked with `WithPlayerReadQueue()` can run up to 96 at once, leaving room
+for edits and sign-ins. Up to 10,000 more can wait in arrival order for up to 20 seconds. Waiting callers
+hold an address slot and consume their normal request budget. They do not hold a process slot or a database
+connection. Disconnecting cancels the wait. Excess requests and expired waits receive HTTP 429. Unmarked
+routes still reject immediately when the process is full.
+
+Each of the following buckets starts full and replenishes once per second up to its burst size.
 
 | Budget | Shared by | Burst | Added per second | Keys under `RateLimits` |
 | --- | --- | ---: | ---: | --- |
@@ -113,7 +120,9 @@ following buckets starts full and replenishes once per second up to its burst si
 
 Use positive integers in API configuration, for example `RateLimits__WritesPerSecond=10`.
 With Compose, add any overrides to the `api` service's `environment` block.
-The concurrency keys are `MaxConcurrentRequestsPerClient` and `MaxConcurrentRequests`.
+The concurrency keys are `MaxConcurrentRequestsPerClient`, `MaxConcurrentRequests` and
+`MaxConcurrentPlayerReads`. The latter cannot exceed the effective process limit. Set
+`MaxQueuedPlayerReads` to zero to disable waiting. A larger queue needs more memory and proxy capacity.
 These [limits](https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit) are local to each process
 and reset on restart. Keep traffic filtering at the proxy or upstream for distributed attacks.
 
@@ -140,7 +149,8 @@ After checking achievement visibility, the API can reuse an encoded playlist cov
 missing-cover result for ten seconds. A successful upload clears that entry on the handling instance.
 If the CDN fails, the playlist can still download without its image.
 
-See the [local load test and mod review](../../docs/agents/research/api-rate-limits.md) for timings and limitations.
+See the [3,000-player spike tests](../../docs/agents/research/api-player-bursts.md) for timing, workload
+and limits, and the [earlier mod review](../../docs/agents/research/api-rate-limits.md) for client behavior.
 
 ## Scheduled jobs
 
