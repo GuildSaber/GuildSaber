@@ -57,14 +57,14 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
         return new ServerDbContext(builder.Options);
     }
 
-    public static async Task<PointCurveTestDatabase> CreateAsync()
+    public static async Task<PointCurveTestDatabase> CreateAsync(bool pooling = false)
     {
         var server = await PostgresTestServer.GetConnectionStringAsync();
 
         var connection = new NpgsqlConnectionStringBuilder(server)
         {
             Database = $"guildsaber_point_curve_test_{Guid.NewGuid():N}",
-            Pooling = false
+            Pooling = pooling
         };
 
         var builder = new DbContextOptionsBuilder<ServerDbContext>()
@@ -229,6 +229,51 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
         context.Points.Add(await db.Points
             .AsTracking()
             .SingleAsync());
+
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+    }
+
+    internal static async Task AddMapsAsync(ServerDbContext db, int mapCount)
+    {
+        var map = await db.RankedMaps.SingleAsync();
+        var difficulty = await db.SongDifficulties.SingleAsync();
+        var first = BLLeaderboardId.TryCreate("map1").Value;
+        var now = DateTimeOffset.UnixEpoch;
+
+        await db.SongDifficulties.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.BLLeaderboardId, first));
+
+        for (var id = 2; id <= mapCount; id++)
+        {
+            var songId = new Song.SongId(id);
+            var threadId = new MapRequestThreadId(id);
+            var difficultyId = new SongDifficulty.SongDifficultyId(id);
+            var mapId = new RankedMapId(id);
+
+            db.AddRange(
+                new Song
+                {
+                    Id = songId, Hash = SongHash.TryCreate(id.ToString("X40")).Value, UploadedAt = now,
+                    Info = new SongInfo($"Song {id}", "Fixture", "", "Author", "Mapper")
+                },
+                new SongDifficulty
+                {
+                    Id = difficultyId, SongId = songId, GameModeId = difficulty.GameModeId,
+                    Difficulty = difficulty.Difficulty, Stats = difficulty.Stats,
+                    BLLeaderboardId = BLLeaderboardId.TryCreate($"map{id}").Value
+                },
+                new MapRequestThread { Id = threadId, ContextId = map.ContextId, CreatedAt = now },
+                new RankedMap
+                {
+                    Id = mapId, ThreadId = threadId, ContextId = map.ContextId, GuildId = map.GuildId,
+                    Info = map.Info, Rating = map.Rating, Requirements = map.Requirements
+                },
+                new MapVersion
+                {
+                    RankedMapId = mapId, SongDifficultyId = difficultyId, SongId = songId,
+                    PlayModeId = new PlayMode.PlayModeId(1), AddedAt = now
+                });
+        }
 
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();

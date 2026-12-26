@@ -19,7 +19,7 @@ using EModifiers = GuildSaber.Database.Models.Server.Scores.AbstractScore.EModif
 namespace GuildSaber.Common.UnitTests.Features.PointCurves;
 
 [PublicAPI]
-public class PointCurveIngestionRegressionTests
+public partial class PointCurveIngestionRegressionTests
 {
     private static readonly RankedMapId _map = new(1);
     private static readonly Point.PointId _point = new(3);

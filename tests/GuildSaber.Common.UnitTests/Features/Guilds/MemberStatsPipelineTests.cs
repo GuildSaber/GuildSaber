@@ -175,16 +175,18 @@ public partial class MemberStatsPipelineTests
                                     """)
     };
 
-    private static ServiceProvider Services(PointCurveTestDatabase database, DbCommandInterceptor queries,
-                                            HttpClient? client = null)
+    private static ServiceProvider Services(
+        PointCurveTestDatabase database, DbCommandInterceptor queries,
+        HttpClient? client = null, IHeavyBackgroundTaskQueue? heavyQueue = null,
+        IBackgroundTaskQueue? queue = null)
         => new ServiceCollection()
             .AddLogging()
             .AddHybridCache()
             .Services
             .AddSingleton(TimeProvider.System)
-            .AddSingleton<IBackgroundTaskQueue>(new BackgroundTaskQueue(16))
+            .AddSingleton(queue ?? new BackgroundTaskQueue(16))
             .AddScoped<ScoreVerdictService>()
-            .AddSingleton<IHeavyBackgroundTaskQueue>(new UnusedQueue())
+            .AddSingleton(heavyQueue ?? new UnusedQueue())
             .AddSingleton(_ => client ?? new HttpClient())
             .AddTransient<BeatLeaderApi>()
             .AddTransient<ScoreSaberApi>()
