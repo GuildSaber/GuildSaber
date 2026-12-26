@@ -11,10 +11,10 @@ using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Mappers.BeatLeader;
 using GuildSaber.Database.Models.Mappers.ScoreSaber;
 using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
-using Microsoft.EntityFrameworkCore;
 
 namespace GuildSaber.Api.Features.RankedMaps.Pipelines;
 
+/// <summary>Imports leaderboard plays for a newly ranked difficulty across the players' contexts.</summary>
 public class AddRankedMapPipeline(
     ServerDbContext dbContext,
     PlatformPlayerLookup players,
@@ -25,32 +25,11 @@ public class AddRankedMapPipeline(
     ControllerResolverService controllerResolver,
     ILogger<AddRankedMapPipeline> logger)
 {
-    private const int ScoreBatchSize = 128;
-
     public async Task ExecuteAsync(SongDifficulty songDifficulty, CancellationToken token)
     {
         if (logger.IsEnabled(LogLevel.Information))
             logger.LogInformation("Executing added pipeline for ranked map with SongDifficultyId {SongDifficultyId}",
                 songDifficulty.Id);
-
-        var cursor = 0;
-        while (true)
-        {
-            var after = new ScoreId(cursor);
-            var scores = await dbContext.Scores
-                .Where(x => x.SongDifficultyId == songDifficulty.Id && x.Id > after)
-                .OrderBy(x => x.Id)
-                .Take(ScoreBatchSize)
-                .ToArrayAsync(token);
-
-            if (scores.Length == 0)
-                break;
-
-            foreach (var score in scores)
-                await scoreAddOrUpdatePipeline.ExecuteAsync(score, token: token);
-
-            cursor = scores[^1].Id.Value;
-        }
 
         if (songDifficulty.BLLeaderboardId is not null)
         {
@@ -74,6 +53,15 @@ public class AddRankedMapPipeline(
 
                 if (await players.FindByPlatformAsync(dbContext, platformId, token) is not { } playerId)
                     continue;
+
+                // A malformed timestamp must not block scoring stored plays or the synced context.
+                if (!long.TryParse(score.TimeSet, out var seconds)
+                    || seconds < DateTimeOffset.MinValue.ToUnixTimeSeconds()
+                    || seconds > DateTimeOffset.MaxValue.ToUnixTimeSeconds())
+                {
+                    logger.LogWarning("Skipping BeatLeader score {ScoreId} with an invalid timestamp", score.Id);
+                    continue;
+                }
 
                 var abstractScore = await score.MapAsync(playerId, songDifficulty.Id,
                     await beatLeaderApi.FetchStatisticsForImportAsync(score.Id, logger, token),

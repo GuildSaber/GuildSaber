@@ -399,6 +399,8 @@ public class PointCurveSelectionRegressionTests
 
         await pipeline.ExecuteAsync(_map, _point, regenerate: true, token: CancellationToken.None);
 
+        // All three players share one transaction per scoring pass.
+        commands.PlayerLockCommands.Should().Be(2);
         commands.Updates.Should().ContainSingle().Which.PointId.Should().Be(_point.Value);
 
         var selected = await db.PointGivingRankedScores

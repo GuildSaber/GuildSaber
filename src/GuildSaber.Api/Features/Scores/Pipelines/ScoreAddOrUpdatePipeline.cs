@@ -85,8 +85,28 @@ public sealed partial class ScoreAddOrUpdatePipeline(
                 state.playerId, state.difficultyIds, state.previous, state.guildId, state.refreshCurveBenchmarks,
                 state.refreshes, token), token);
 
-        foreach (var entry in refreshes)
-            await pointCurves.QueueRefreshAsync(entry.MapId, entry.PointId, token);
+        // A heavy import runs these jobs inline. Finish independent chunks even when one map fails.
+        List<Exception>? failures = null;
+
+        foreach (var point in refreshes.GroupBy(x => x.PointId, x => x.MapId))
+        foreach (var maps in point.Chunk(16))
+            try
+            {
+                await pointCurves.QueueRefreshAsync(maps, point.Key, token);
+            }
+            catch (Exception error) when (error is not OperationCanceledException && !token.IsCancellationRequested)
+            {
+                (failures ??= []).Add(error);
+            }
+
+        if (failures is not null)
+        {
+            // Ranking committed, but the caller will never receive these contexts for its normal refresh.
+            foreach (var context in result.RankedContexts)
+                await members.RefreshAsync(playerId, context, token);
+
+            throw new AggregateException(failures).Flatten();
+        }
 
         return result;
     }

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GuildSaber.Api.Features.PointCurves;
 
-/// <summary>Reuses normal scoring transforms for one map/point, in bounded player pages.</summary>
+/// <summary>Reuses normal scoring transforms for one context and point, in bounded player pages.</summary>
 public sealed class MapPointCurvePipeline(
     ServerDbContext db,
     ScoreAddOrUpdatePipeline scoreAddOrUpdatePipeline,
@@ -17,73 +17,116 @@ public sealed class MapPointCurvePipeline(
 {
     private const int PlayerBatchSize = 128;
 
-    public async Task ExecuteAsync(
+    public Task ExecuteAsync(
         RankedMapId mapId, Point.PointId pointId, bool regenerate,
         PlayerId? affectedPlayer = null, bool refreshMemberStats = true, CancellationToken token = default)
+        => ExecuteCoreAsync(null, [mapId], pointId, regenerate, affectedPlayer,
+            refreshMemberStats ? EMemberRefresh.Incremental : EMemberRefresh.None, token);
+
+    /// <summary>Applies an already published batch of curves for one context and point.</summary>
+    internal Task ExecuteBatchAsync(
+        ContextId contextId, RankedMapId[] mapIds, Point.PointId pointId, CancellationToken token)
+        => ExecuteCoreAsync(contextId, mapIds, pointId, false, null, EMemberRefresh.Incremental, token);
+
+    internal Task RetryAsync(RankedMapId mapId, Point.PointId pointId, CancellationToken token)
     {
-        var context = await db.Contexts
-            .Where(x =>
-                x.RankedMaps.Any(m => m.Id == mapId)
-                && x.Points.Any(p => p.Id == pointId))
-            .Include(x => x.Points.Where(p => p.Id == pointId))
+        // The first attempt may have committed passes before saving progress. A retry sees no pass change.
+        return ExecuteCoreAsync(null, [mapId], pointId, true, null, EMemberRefresh.Full, token);
+    }
+
+    private async Task ExecuteCoreAsync(
+        ContextId? contextId, RankedMapId[] requestedMaps, Point.PointId pointId, bool regenerate,
+        PlayerId? affectedPlayer, EMemberRefresh refresh, CancellationToken token)
+    {
+        var project = MemberStatsContext.Project(pointId);
+        var scope = await db.Contexts
+            .Where(x => contextId == null
+                ? x.RankedMaps.Any(m => ((IEnumerable<RankedMapId>)requestedMaps).Contains(m.Id))
+                : x.Id == contextId)
+            .Select(x => new
+            {
+                Context = project.Invoke(x),
+                MapIds = x.RankedMaps
+                    .Where(m => ((IEnumerable<RankedMapId>)requestedMaps).Contains(m.Id))
+                    .Select(m => m.Id)
+                    .ToArray()
+            })
+            .AsSingleQuery()
             .SingleOrDefaultAsync(token);
 
-        if (context is null)
+        if (scope is null || scope.Context.Points.Count == 0 || scope.MapIds.Length == 0)
             return;
 
-        var point = context.Points.Single(x => x.Id == pointId);
-        context.Points = [point];
+        var context = scope.Context;
+        var mapIds = scope.MapIds;
+        var members = db.ContextMembers.Where(x => x.GuildId == context.GuildId && x.ContextId == context.Id);
 
-        // Bootstrap the new point's own eligibility before deriving benchmarks. No approval is inherited.
-        await ScorePlayersAsync();
-
-        if (regenerate && await curves.RefreshAsync(mapId, pointId, token))
-            await ScorePlayersAsync();
-
-        await RankedScoreUpdateRankPipeline.UpdateRanksForRankedMapsAsync([mapId], db, pointId, token);
-
-        if (refreshMemberStats
-            && affectedPlayer is { } playerId
-            && await db.ContextMembers.AnyAsync(x => x.ContextId == context.Id && x.PlayerId == playerId, token))
+        try
         {
-            // Cascading deletion may have removed the previous selected pass before recalculation could compare it.
-            await achievements.ExecuteAsync(playerId, context.GuildId, context.Id, token);
-            db.ChangeTracker.Clear();
+            // A scoring pass can discover plays saved after the last benchmark read, including ties.
+            // Repeat only when the curve changed and applying it found another change in eligibility.
+            var eligibleScoresChanged = await ScorePlayersAsync();
+            var refreshCurve = regenerate || (contextId.HasValue && eligibleScoresChanged);
+
+            while (refreshCurve && (await curves.RefreshBatchAsync(mapIds, pointId, token)).Count > 0)
+                refreshCurve = await ScorePlayersAsync();
+        }
+        catch (Exception error) when (refresh == EMemberRefresh.Full
+                                      && error is not OperationCanceledException
+                                      && !token.IsCancellationRequested)
+        {
+            // The final retry may have committed passes before the curve failed again.
+            // Keep their ranks, points and XP consistent with the last published curve.
+            await RefreshStatsAsync();
+            throw;
         }
 
-        if (refreshMemberStats)
-            await memberStatsPipeline.ExecuteAsync(context, Players(), refreshAchievements: false, token: token);
-
+        await RefreshStatsAsync();
         return;
 
-        IQueryable<PlayerId> Players()
-            => db.Scores
-                .Where(x =>
-                    db.MapVersions.Any(v =>
-                        v.RankedMapId == mapId
-                        && v.SongDifficultyId == x.SongDifficultyId)
-                    && db.ContextMembers.Any(m =>
-                        m.ContextId == context.Id
-                        && m.PlayerId == x.PlayerId))
-                .Select(x => x.PlayerId)
-                .Concat(db.RankedScores
-                    .Where(x =>
-                        x.RankedMapId == mapId
-                        && x.PointId == pointId
-                        && db.ContextMembers.Any(m =>
-                            m.ContextId == context.Id
-                            && m.PlayerId == x.PlayerId))
-                    .Select(x => x.PlayerId))
-                .Concat(db.ContextMembers
-                    .Where(x =>
-                        x.ContextId == context.Id
-                        && x.PlayerId == affectedPlayer)
-                    .Select(x => x.PlayerId))
-                .Distinct();
+        async Task RefreshStatsAsync()
+        {
+            await RankedScoreUpdateRankPipeline.UpdateRanksForRankedMapsAsync(mapIds, db, pointId, token);
 
-        async Task ScorePlayersAsync()
+            if (refresh == EMemberRefresh.Incremental
+                && affectedPlayer is { } playerId
+                && await members.AnyAsync(x => x.PlayerId == playerId, token))
+            {
+                // Cascading deletion may have removed the previous selected pass before recalculation could compare it.
+                await achievements.ExecuteAsync(playerId, context.GuildId, context.Id, token);
+                db.ChangeTracker.Clear();
+            }
+
+            if (refresh != EMemberRefresh.None)
+                await memberStatsPipeline.ExecuteAsync(context, Players(),
+                    refreshAchievements: refresh == EMemberRefresh.Full, token: token);
+        }
+
+        IQueryable<PlayerId> Players()
+        {
+            // Joining members after the union can rescan both score sources once per member.
+            var played = db.Scores
+                .Where(x => members.Any(m => m.PlayerId == x.PlayerId)
+                            && db.MapVersions.Any(v =>
+                                ((IEnumerable<RankedMapId>)mapIds).Contains(v.RankedMapId)
+                                && v.SongDifficultyId == x.SongDifficultyId))
+                .Select(x => x.PlayerId);
+            var ranked = db.RankedScores
+                .Where(x => x.PointId == pointId
+                            && ((IEnumerable<RankedMapId>)mapIds).Contains(x.RankedMapId)
+                            && members.Any(m => m.PlayerId == x.PlayerId))
+                .Select(x => x.PlayerId);
+
+            return played
+                .Concat(ranked)
+                .Concat(members.Where(x => x.PlayerId == affectedPlayer).Select(x => x.PlayerId))
+                .Distinct();
+        }
+
+        async Task<bool> ScorePlayersAsync()
         {
             var after = 0;
+            var changedEligibility = false;
 
             while (true)
             {
@@ -98,21 +141,39 @@ public sealed class MapPointCurvePipeline(
                 if (players.Length == 0)
                     break;
 
-                foreach (var player in players)
+                var changes = await scoreAddOrUpdatePipeline.RecalculatePlayersForMapsAsync(
+                    context.Id, mapIds, pointId, players, updateRanks: false, token);
+
+                changedEligibility |= changes.EligibleScoresChanged;
+
+                if (refresh == EMemberRefresh.Incremental && changes.PlayersWithChangedPasses.Count != 0)
                 {
-                    var passChanged = await scoreAddOrUpdatePipeline.RecalculatePlayerScoresForMapAsync(
-                        mapId, pointId, player, updateRanks: false, token);
+                    // A deletion needs a refresh even if the pass was already gone. Handle it after rescoring.
+                    var changed = changes.PlayersWithChangedPasses
+                        .Where(x => x != affectedPlayer)
+                        .ToArray();
 
-                    if (!refreshMemberStats || !passChanged || player == affectedPlayer)
-                        continue;
-
-                    // Point-wide settings jobs refresh achievements once in their final member pass.
-                    await achievements.ExecuteAsync(player, context.GuildId, context.Id, token);
-                    db.ChangeTracker.Clear();
+                    if (changed.Length != 0)
+                    {
+                        await achievements.ExecuteBatchAsync(changed, context.GuildId, context.Id, token);
+                        db.ChangeTracker.Clear();
+                    }
                 }
+
+                if (players.Length < PlayerBatchSize)
+                    break;
 
                 after = players[^1].Value;
             }
+
+            return changedEligibility;
         }
+    }
+
+    private enum EMemberRefresh
+    {
+        None,
+        Incremental,
+        Full
     }
 }

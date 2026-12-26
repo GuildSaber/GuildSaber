@@ -427,13 +427,7 @@ public class LegacyGuildSaberMapImportPipeline(
         if (accepted.TargetContextId is { } targetContextId)
             affectedContexts.Add(targetContextId);
 
-        await applyPipeline.ExecuteAsync(accepted.RankedMapId, accepted.AddedDifficultyIds,
-            fetchLeaderboardScores: fetchLeaderboardScores, refreshMemberStats: false,
-            removedDifficulties: accepted.RemovedDifficulties, token: token);
-
-        if (accepted.TargetRankedMapId is { } targetId)
-            await applyPipeline.ExecuteAsync(targetId, [], fetchLeaderboardScores: false, refreshMemberStats: false,
-                removedDifficulties: accepted.RemovedDifficulties, token: token);
+        await applyPipeline.ApplyAcceptedAsync(accepted, fetchLeaderboardScores, refreshMemberStats: false, token);
     }
 
     internal async Task<(Dictionary<LegacyCategoryId, Category> Categories, Dictionary<LegacyLevelId, DifficultyStar>

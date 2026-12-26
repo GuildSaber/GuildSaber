@@ -105,17 +105,17 @@ public sealed class MapProposalReviewService(
     {
         var response = await ReviewAsync(contextId, proposalId, playerId, MapProposalStatus.Accepted, null,
             bypassVoteRequirements, token);
+
         if (response is ReviewResponse.Accepted accepted)
             await taskQueue.QueueBackgroundWorkItemAsync(async cancellationToken =>
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
                 var pipeline = scope.ServiceProvider.GetRequiredService<ApplyMapProposalPipeline>();
-                await pipeline.ExecuteAsync(accepted.RankedMapId, accepted.AddedDifficultyIds,
-                    removedDifficulties: accepted.RemovedDifficulties, token: cancellationToken);
-                if (accepted.TargetRankedMapId is { } targetId)
-                    await pipeline.ExecuteAsync(targetId, [], fetchLeaderboardScores: false,
-                        removedDifficulties: accepted.RemovedDifficulties, token: cancellationToken);
+
+                await pipeline.ApplyAcceptedAsync(accepted, fetchLeaderboardScores: true, refreshMemberStats: true,
+                    cancellationToken);
             });
+
         if (response is ReviewResponse.Unranked unranked)
             await taskQueue.QueueBackgroundWorkItemAsync(async cancellationToken =>
             {
