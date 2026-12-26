@@ -1,7 +1,9 @@
 using System.Data.Common;
 using System.Net;
 using AwesomeAssertions;
+using GuildSaber.Api.Features.Guilds.Points;
 using GuildSaber.Api.Features.MapRequests.Services;
+using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.RankedMaps.Pipelines;
 using GuildSaber.Common.Services.BeatLeader.Models.StrongTypes;
 using GuildSaber.Common.Services.ScoreSaber.Models.Responses;
@@ -16,6 +18,7 @@ using GuildSaber.Database.Models.Server.Guilds.Points;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals.Snapshots;
 using GuildSaber.Database.Models.Server.MapRequests.Proposals.Types;
+using GuildSaber.Database.Models.StrongTypes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,14 +31,17 @@ namespace GuildSaber.Common.UnitTests.Features.Guilds;
 
 public partial class MemberStatsPipelineTests
 {
-    private static HttpClient LeaderboardClient(LeaderboardResponse page)
-        => new(new ScoreHandler((uri, _) =>
+    private static HttpClient LeaderboardClient(
+        LeaderboardResponse page, Func<CancellationToken, Task>? beforeFirstPage = null)
+        => new(new ScoreHandler(async (uri, token) =>
         {
-            if (uri.Host == "cdn.scorestats.beatleader.com") return Task.FromResult(ScoreStatisticsResponse());
+            if (uri.Host == "cdn.scorestats.beatleader.com") return ScoreStatisticsResponse();
+            if (!uri.Query.StartsWith("?page=1&", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
 
-            return Task.FromResult(uri.Query.StartsWith("?page=1&", StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(page) }
-                : new HttpResponseMessage(HttpStatusCode.NotFound));
+            if (beforeFirstPage is not null) await beforeFirstPage(token);
+
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(page) };
         })) { BaseAddress = new Uri("https://beatleader.test/") };
 
     [Test]
@@ -169,7 +175,7 @@ public partial class MemberStatsPipelineTests
 
         var leaderboard = BLLeaderboardId.TryCreate("map1").Value;
         var incoming = PlayerScore(IngestionAccount(1), leaderboard, _ingestionTime, 102, 900, 1);
-        var failure = new FailFirstScoreInsert();
+        var failure = new FailScoreInsert(1);
         using var http = LeaderboardClient(new LeaderboardResponse
         {
             Id = leaderboard, Song = null, Difficulty = null, LeaderboardGroup = null, Scores = [incoming], Plays = 1
@@ -234,7 +240,58 @@ public partial class MemberStatsPipelineTests
     }
 
     [Test]
-    public async Task ProposalApplication_ShouldStillRankDownloadedPlaysInOtherContexts()
+    public async Task ProposalApplication_ShouldRefreshAPointAttachedDuringLeaderboardDownload()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+
+        await SeedIngestionAsync(database, 1, 1);
+
+        var db = database.Context;
+        var context = await db.Contexts.SingleAsync();
+        var original = await db.Points.SingleAsync(x => x.Id == _point);
+        var point = new Point
+        {
+            GuildId = context.GuildId, Info = PointInfo.TryCreate("NEW", "Late attachment").Value,
+            CurveSettings = original.CurveSettings with { MapCurvePolicy = PointCurvePolicy.Shared },
+            WeightingSettings = WeightingSettings.Default
+        };
+
+        db.Points.Add(point);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var leaderboard = BLLeaderboardId.TryCreate("map1").Value;
+        var score = PlayerScore(IngestionAccount(1), leaderboard, _ingestionTime, 102, 800, 1);
+        var page = new LeaderboardResponse
+        {
+            Id = leaderboard, Song = null, Difficulty = null, LeaderboardGroup = null, Scores = [score], Plays = 1
+        };
+        var queue = new CurveQueue();
+        await using var editor = Services(database, new StatsQueries(), heavyQueue: queue);
+        await using var editScope = editor.CreateAsyncScope();
+        var points = new PointService(db, editScope.ServiceProvider.GetRequiredService<PointCurveService>());
+        using var http = LeaderboardClient(page, async token =>
+        {
+            // Finish backfilling before the first play reaches the database.
+            (await points.AttachAsync(context.GuildId, point.Id, context.Id, token)).Should().BeTrue();
+            await queue.DrainAsync();
+        });
+        await using var provider = Services(database, new StatsQueries(), http);
+        await using var scope = provider.CreateAsyncScope();
+
+        await scope.ServiceProvider.GetRequiredService<ApplyMapProposalPipeline>()
+            .ExecuteAsync(_map, [new SongDifficultyId(1)]);
+
+        queue.Executed.Should().Be(1);
+        (await db.PointGivingRankedScores.SingleAsync(x => x.PointId == point.Id)).IsSelected.Should().BeTrue();
+        (await db.MemberPointStats.SingleOrDefaultAsync(x => x.PointId == point.Id))
+            .Should().BeEquivalentTo(new { PassCount = 1, Points = 120f });
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ProposalApplication_ShouldStillRankDownloadedPlaysInOtherContexts(bool failSecondInsert)
     {
         await using var database = await PointCurveTestDatabase.CreateAsync();
 
@@ -260,26 +317,45 @@ public partial class MemberStatsPipelineTests
         db.ChangeTracker.Clear();
         await ResetSeededRankingSequencesAsync(db);
 
-        var page = new ScoreCollection<Score>([score], new PaginationMetadata(1, 100, 1, 1));
+        Score[] plays = failSecondInsert ? [score, LiveScore(104, native, PlayOutcome.Clear).Score] : [score];
+        var page = new ScoreCollection<Score>(plays, new PaginationMetadata(1, 100, plays.Length, 1));
         using var http = new HttpClient(new ScoreHandler((uri, _) => Task.FromResult(uri.AbsolutePath switch
         {
             "/api/v2/leaderboards/123/scores" => new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(page)
             },
-            "/api/v2/scores/103/stats" => new HttpResponseMessage(HttpStatusCode.OK)
+            "/api/v2/scores/103/stats" or "/api/v2/scores/104/stats" => new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(statistics)
             },
             _ => throw new InvalidOperationException(uri.AbsolutePath)
         }))) { BaseAddress = new Uri("https://scoresaber.test/") };
-        await using var provider = Services(database, new StatsQueries(), http);
+        await using var provider = Services(database, new FailScoreInsert(2), http);
         await using var scope = provider.CreateAsyncScope();
         var copy = scope.ServiceProvider.GetRequiredService<CopyContextRankingsPipeline>();
 
         (await copy.ExecuteAsync(new ContextId(2), target, player, CancellationToken.None)).IsSuccess.Should().BeTrue();
-        await scope.ServiceProvider.GetRequiredService<ApplyMapProposalPipeline>()
-            .ExecuteAsync(_map, [new SongDifficultyId(1)]);
+
+        // The independent context awards its first pass when the 80% play replaces the existing 60% score.
+        var secondMap = await db.RankedMaps.AsTracking().SingleAsync(x => x.ContextId == target);
+        var passXp = Xp.TryCreate(10).Value;
+
+        secondMap.Requirements = secondMap.Requirements with { MinAccuracy = Accuracy.TryCreate(70).Value };
+        db.Achievements.Add(new DiffStarAchievement(default, target, new AchievementInfo("Pass XP", Color.White),
+            default, default, DifficultyStar.CreateUnsafe(0), 1) { PerPassXp = passXp });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await copy.RefreshScoresAsync(target, CancellationToken.None);
+        (await db.MemberPointStats.SingleAsync(x => x.ContextId == target)).PassCount.Should().Be(0);
+
+        var pipeline = scope.ServiceProvider.GetRequiredService<ApplyMapProposalPipeline>();
+
+        if (failSecondInsert)
+            await pipeline.Invoking(x => x.ExecuteAsync(_map, [new SongDifficultyId(1)]))
+                .Should().ThrowAsync<DbUpdateException>();
+        else
+            await pipeline.ExecuteAsync(_map, [new SongDifficultyId(1)]);
 
         var imported = await db.ScoreSaberScores.SingleAsync();
         var selected = await db.PointGivingRankedScores.Where(x => x.IsSelected).ToArrayAsync();
@@ -288,9 +364,12 @@ public partial class MemberStatsPipelineTests
         selected.Should().HaveCount(2).And.OnlyContain(x => x.ScoreId == imported.Id);
         selected.Select(x => x.ContextId).Should().BeEquivalentTo([new ContextId(2), target]);
         (await db.MemberPointStats.SingleAsync(x => x.ContextId == new ContextId(2))).Points.Should().Be(120);
+        (await db.MemberPointStats.SingleAsync(x => x.ContextId == target))
+            .Should().BeEquivalentTo(new { PassCount = 1, Points = 120f });
+        (await db.ContextMembers.SingleAsync(x => x.ContextId == target)).Xp.Should().Be(passXp);
     }
 
-    private sealed class FailFirstScoreInsert : DbCommandInterceptor
+    private sealed class FailScoreInsert(int failOnAttempt) : DbCommandInterceptor
     {
         public int Attempts { get; private set; }
 
@@ -298,7 +377,8 @@ public partial class MemberStatsPipelineTests
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("INSERT INTO \"Scores\"", StringComparison.Ordinal) && ++Attempts == 1)
+            if (command.CommandText.Contains("INSERT INTO \"Scores\"", StringComparison.Ordinal)
+                && ++Attempts == failOnAttempt)
                 throw new DbUpdateException("Simulated leaderboard play insert failure.");
 
             return ValueTask.FromResult(result);

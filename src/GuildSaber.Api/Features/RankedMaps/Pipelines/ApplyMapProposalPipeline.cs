@@ -19,8 +19,8 @@ public sealed class ApplyMapProposalPipeline(
     {
         try
         {
-            await ExecuteAsync(accepted.RankedMapId, accepted.AddedDifficultyIds,
-                fetchLeaderboardScores, refreshMemberStats, accepted.RemovedDifficulties, token);
+            await ExecuteCoreAsync(accepted.RankedMapId, accepted.AddedDifficultyIds, fetchLeaderboardScores,
+                refreshMemberStats, accepted.RemovedDifficulties, accepted.TargetContextId, token);
         }
         finally
         {
@@ -36,17 +36,22 @@ public sealed class ApplyMapProposalPipeline(
         }
     }
 
-    public async Task ExecuteAsync(
+    public Task ExecuteAsync(
         RankedMapId rankedMapId, SongDifficultyId[] addedDifficultyIds, bool fetchLeaderboardScores = true,
         bool refreshMemberStats = true, bool removedDifficulties = false, CancellationToken token = default)
+        => ExecuteCoreAsync(rankedMapId, addedDifficultyIds, fetchLeaderboardScores, refreshMemberStats,
+            removedDifficulties, null, token);
+
+    private async Task ExecuteCoreAsync(
+        RankedMapId rankedMapId, SongDifficultyId[] addedDifficultyIds, bool fetchLeaderboardScores,
+        bool refreshMemberStats, bool removedDifficulties, ContextId? targetContextId, CancellationToken token)
     {
-        var context = await dbContext.RankedMaps
+        var contextId = await dbContext.RankedMaps
             .Where(x => x.Id == rankedMapId)
-            .Select(x => x.Context)
-            .Select(MemberStatsContext.Project())
+            .Select(x => (ContextId?)x.ContextId)
             .SingleOrDefaultAsync(token);
 
-        if (context is null)
+        if (contextId is null)
             return;
 
         // A scorer may have committed while review waited for the map lock, after its serializable snapshot.
@@ -62,10 +67,12 @@ public sealed class ApplyMapProposalPipeline(
                     await transaction.CommitAsync(token);
                 }, token);
 
+        var affected = new Dictionary<ContextId, HashSet<PlayerId>>();
+
         try
         {
             if (fetchLeaderboardScores)
-                await ImportLeaderboardScoresAsync(rankedMapId, addedDifficultyIds, token);
+                await ImportLeaderboardScoresAsync(rankedMapId, addedDifficultyIds, RecordMember, token);
         }
         finally
         {
@@ -75,15 +82,30 @@ public sealed class ApplyMapProposalPipeline(
                 await editRankedMapPipeline.ExecuteAsync(rankedMapId, false, token);
 
                 if (refreshMemberStats)
-                    await RefreshMembersAsync(context, token);
+                    await RefreshMembersAsync(contextId.Value, null, token);
+
+                foreach (var (id, players) in affected)
+                    await RefreshMembersAsync(id, players.ToArray(), token);
             }
         }
 
         token.ThrowIfCancellationRequested();
+
+        void RecordMember(ContextId id, PlayerId playerId)
+        {
+            // The proposal or its enclosing legacy import already refreshes both sides of a sync.
+            if (id == contextId || id == targetContextId) return;
+
+            if (!affected.TryGetValue(id, out var players))
+                affected[id] = players = [];
+
+            players.Add(playerId);
+        }
     }
 
     private async Task ImportLeaderboardScoresAsync(
-        RankedMapId rankedMapId, SongDifficultyId[] addedDifficultyIds, CancellationToken token)
+        RankedMapId rankedMapId, SongDifficultyId[] addedDifficultyIds, Action<ContextId, PlayerId> recordMember,
+        CancellationToken token)
     {
         // Another proposal may have been accepted while this work waited in the queue.
         var addedDifficulties = await dbContext.SongDifficulties
@@ -95,7 +117,7 @@ public sealed class ApplyMapProposalPipeline(
             .ToArrayAsync(token);
 
         foreach (var difficulty in addedDifficulties)
-            await addRankedMapPipeline.ExecuteAsync(difficulty, token);
+            await addRankedMapPipeline.ExecuteAsync(difficulty, recordMember, token);
     }
 
     internal static Task<int> DeleteObsoleteScoresAsync(
@@ -108,24 +130,28 @@ public sealed class ApplyMapProposalPipeline(
                     && version.SongDifficultyId == score.SongDifficultyId))
             .ExecuteDeleteAsync(token);
 
-    public async Task ExecuteUnrankingAsync(ContextId contextId, CancellationToken token)
+    public Task ExecuteUnrankingAsync(ContextId contextId, CancellationToken token)
+        => RefreshMembersAsync(contextId, null, token);
+
+    private async Task RefreshMembersAsync(ContextId contextId, IEnumerable<PlayerId>? affected,
+                                           CancellationToken token)
     {
+        // A newly attached point may have finished its backfill while we were downloading leaderboard plays.
         var context = await dbContext.Contexts
             .Where(x => x.Id == contextId)
             .Select(MemberStatsContext.Project())
             .SingleOrDefaultAsync(token);
 
-        if (context is not null)
-            await RefreshMembersAsync(context, token);
-    }
+        if (context is null) return;
 
-    private Task RefreshMembersAsync(MemberStatsContext context, CancellationToken token)
-    {
         // Removed versions and changed achievement/category membership can affect players without a remaining score.
         var players = dbContext.ContextMembers
-            .Where(x => x.ContextId == context.Id)
+            .Where(x => x.ContextId == contextId)
             .Select(x => x.PlayerId);
 
-        return memberStatsPipeline.ExecuteAsync(context, players, token: token);
+        if (affected is not null)
+            players = players.Where(player => affected.Contains(player));
+
+        await memberStatsPipeline.ExecuteAsync(context, players, token: token);
     }
 }

@@ -10,6 +10,7 @@ using GuildSaber.Common.Services.ScoreSaber.Models.Responses;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Mappers.BeatLeader;
 using GuildSaber.Database.Models.Mappers.ScoreSaber;
+using GuildSaber.Database.Models.Server.Scores;
 using GuildSaber.Database.Models.Server.Songs.SongDifficulties;
 
 namespace GuildSaber.Api.Features.RankedMaps.Pipelines;
@@ -25,7 +26,11 @@ public class AddRankedMapPipeline(
     ControllerResolverService controllerResolver,
     ILogger<AddRankedMapPipeline> logger)
 {
-    public async Task ExecuteAsync(SongDifficulty songDifficulty, CancellationToken token)
+    public Task ExecuteAsync(SongDifficulty songDifficulty, CancellationToken token)
+        => ExecuteAsync(songDifficulty, null, token);
+
+    internal async Task ExecuteAsync(
+        SongDifficulty songDifficulty, Action<ContextId, PlayerId>? recordMember, CancellationToken token)
     {
         if (logger.IsEnabled(LogLevel.Information))
             logger.LogInformation("Executing added pipeline for ranked map with SongDifficultyId {SongDifficultyId}",
@@ -67,7 +72,7 @@ public class AddRankedMapPipeline(
                     await beatLeaderApi.FetchStatisticsForImportAsync(score.Id, logger, token),
                     hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync, token);
 
-                await scoreAddOrUpdatePipeline.ImportAsync(abstractScore, platformId, token);
+                await ImportAsync(abstractScore, platformId);
             }
         }
 
@@ -113,7 +118,7 @@ public class AddRankedMapPipeline(
                     var play = await score.MapAsync(playerId, songDifficulty.Id, statistics,
                         hmdResolver.ResolveHmdIdAsync, controllerResolver.ResolveControllerIdAsync, token);
 
-                    await scoreAddOrUpdatePipeline.ImportAsync(play, platformId, token);
+                    await ImportAsync(play, platformId);
                 }
             }
         }
@@ -121,5 +126,19 @@ public class AddRankedMapPipeline(
         if (logger.IsEnabled(LogLevel.Information))
             logger.LogInformation("Completed added pipeline for ranked map with SongDifficultyId {SongDifficultyId}",
                 songDifficulty.Id);
+
+        async Task ImportAsync(AbstractScore score, PlatformAccountId platformId)
+        {
+            if (recordMember is null)
+            {
+                await scoreAddOrUpdatePipeline.ImportLiveAsync(score, platformId, token);
+                return;
+            }
+
+            if (await scoreAddOrUpdatePipeline.ImportAsync(score, platformId, token) is not { } result) return;
+
+            foreach (var context in result.RankedContexts)
+                recordMember(context.Id, score.PlayerId);
+        }
     }
 }
