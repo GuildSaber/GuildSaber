@@ -1,4 +1,3 @@
-using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.Players;
 using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.Scores.Pipelines;
@@ -23,15 +22,12 @@ public class BeatLeaderScoreSyncWorker(
     protected override async Task ExecuteAsync(CancellationToken token)
     {
         await using var scope = serviceScopeFactory.CreateAsyncScope();
-        var (dbContext, players, hmdResolver, controllerResolver, scoreAddOrUpdatePipeline, memberPointStatsPipeline,
-            memberAchievementStatsPipeline) = (
+        var (dbContext, players, hmdResolver, controllerResolver, scoreAddOrUpdatePipeline) = (
             scope.ServiceProvider.GetRequiredService<ServerDbContext>(),
             scope.ServiceProvider.GetRequiredService<PlatformPlayerLookup>(),
             scope.ServiceProvider.GetRequiredService<HmdResolverService>(),
             scope.ServiceProvider.GetRequiredService<ControllerResolverService>(),
-            scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>(),
-            scope.ServiceProvider.GetRequiredService<MemberPointStatsPipeline>(),
-            scope.ServiceProvider.GetRequiredService<MemberAchievementStatsPipeline>()
+            scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>()
         );
 
         do
@@ -75,15 +71,7 @@ public class BeatLeaderScoreSyncWorker(
                         $"Unknown message type received from BeatLeader: {response.GetType().Name}")
                 };
 
-                if (await scoreAddOrUpdatePipeline.ImportAsync(dbScore, platformId, token)
-                    is not { } pipelineResult)
-                    continue;
-
-                foreach (var context in pipelineResult.ImpactedContextsWithPoints)
-                {
-                    await memberPointStatsPipeline.ExecuteAsync(playerId, context, token);
-                    await memberAchievementStatsPipeline.ExecuteAsync(playerId, context.GuildId, context.Id, token);
-                }
+                await scoreAddOrUpdatePipeline.ImportLiveAsync(dbScore, platformId, token);
             }
 
             await Task.Delay(_reconnectAfter, token);

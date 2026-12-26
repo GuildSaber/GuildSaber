@@ -12,7 +12,6 @@ using GuildSaber.Common.Services.ScoreSaber.Models.Responses;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Mappers.BeatLeader;
 using GuildSaber.Database.Models.Mappers.ScoreSaber;
-using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Scores;
 using Microsoft.EntityFrameworkCore;
 using ScoreStatistics = GuildSaber.Common.Services.BeatLeader.Models.Responses.ScoreStatistics;
@@ -27,8 +26,7 @@ public sealed class PlayerScoresPipeline(
     HmdResolverService hmdResolver,
     ControllerResolverService controllerResolver,
     ScoreAddOrUpdatePipeline addOrUpdatePipeline,
-    MemberPointStatsPipeline memberPointStatsPipeline,
-    MemberAchievementStatsPipeline memberAchievementStatsPipeline,
+    MemberStatsPipeline members,
     ILogger<PlayerScoresPipeline> logger)
 {
     private const int ScoreBatchSize = 128;
@@ -76,7 +74,7 @@ public sealed class PlayerScoresPipeline(
                 .Where(x => x.Id > boundary && x.ContextMembers.Any(member => member.PlayerId == playerId))
                 .OrderBy(x => x.Id)
                 .Take(ContextBatchSize)
-                .Include(x => x.Points)
+                .Select(MemberStatsContext.Project())
                 .ToArrayAsync(token);
 
             await RefreshMemberStatsAsync(playerId, contexts, token);
@@ -237,7 +235,7 @@ public sealed class PlayerScoresPipeline(
         CancellationToken token)
     {
         var count = 0;
-        var contexts = new Dictionary<ContextId, Context>();
+        var contexts = new Dictionary<ContextId, MemberStatsContext>();
         var batch = new List<AbstractScore>(ScoreBatchSize);
         var platform = account;
 
@@ -289,7 +287,7 @@ public sealed class PlayerScoresPipeline(
             count += pending.Count;
             foreach (var context in result.Value.ImpactedContextsWithPoints)
                 if (!contexts.ContainsKey(context.Id))
-                    contexts.Add(context.Id, context);
+                    contexts.Add(context.Id, MemberStatsContext.From(context));
 
             return true;
         }
@@ -365,14 +363,11 @@ public sealed class PlayerScoresPipeline(
         }
     }
 
-    private async Task RefreshMemberStatsAsync(PlayerId playerId, IEnumerable<Context> contexts,
-                                               CancellationToken token)
+    private async Task RefreshMemberStatsAsync(PlayerId playerId, IEnumerable<MemberStatsContext> contexts,
+        CancellationToken token)
     {
         foreach (var context in contexts)
-        {
-            await memberPointStatsPipeline.ExecuteAsync(playerId, context, token);
-            await memberAchievementStatsPipeline.ExecuteAsync(playerId, context.GuildId, context.Id, token);
-        }
+            await members.RefreshAsync(playerId, context, token);
     }
 
     internal static async Task<Dictionary<SSLeaderboardId, SongDifficultyId>> ResolveSongDifficultyIdsAsync(

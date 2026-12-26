@@ -2,7 +2,6 @@ using System.Data.Common;
 using System.Diagnostics;
 using System.Net;
 using AwesomeAssertions;
-using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.Players.Pipelines;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Common.Services.BeatLeader.Models.StrongTypes;
@@ -145,8 +144,6 @@ public partial class MemberStatsPipelineTests
         var services = scope.ServiceProvider;
         var history = services.GetRequiredService<PlayerScoresPipeline>();
         var scores = services.GetRequiredService<ScoreAddOrUpdatePipeline>();
-        var points = services.GetRequiredService<MemberPointStatsPipeline>();
-        var achievements = services.GetRequiredService<MemberAchievementStatsPipeline>();
 
         await MeasureAsync("history", () => history.ImportBeatLeaderScoresAsync(player, linked, default));
         await VerifyIngestionAsync(db, player, count, 120);
@@ -167,15 +164,7 @@ public partial class MemberStatsPipelineTests
         await MeasureAsync("live", async () =>
         {
             foreach (var play in plays)
-            {
-                var result = await scores.ImportAsync(play, live.PlatformAccountId, default);
-
-                foreach (var impacted in result!.Value.ImpactedContextsWithPoints)
-                {
-                    await points.ExecuteAsync(livePlayer, impacted);
-                    await achievements.ExecuteAsync(livePlayer, impacted.GuildId, impacted.Id);
-                }
-            }
+                await scores.ImportLiveAsync(play, live.PlatformAccountId, default);
         });
         await VerifyIngestionAsync(db, livePlayer, count, 122.5);
 

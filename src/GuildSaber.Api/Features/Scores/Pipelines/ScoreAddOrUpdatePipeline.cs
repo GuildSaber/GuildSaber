@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Linq.Expressions;
+using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.PointCurves;
 using GuildSaber.Api.Features.RankedScores.Pipelines;
 using GuildSaber.Api.Features.Scores.Calculations;
@@ -20,7 +21,8 @@ public sealed partial class ScoreAddOrUpdatePipeline(
     ServerDbContext dbContext,
     IServiceScopeFactory scopeFactory,
     HybridCache cache,
-    PointCurveService pointCurves)
+    PointCurveService pointCurves,
+    MemberStatsPipeline members)
 {
     internal const string PlayerContextsCacheTag = "ScoringPlayerContexts";
 

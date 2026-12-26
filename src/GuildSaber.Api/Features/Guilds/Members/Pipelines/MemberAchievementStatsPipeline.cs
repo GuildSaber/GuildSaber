@@ -1,7 +1,9 @@
 using System.Data;
+using System.Runtime.CompilerServices;
 using GuildSaber.Api.Features.Guilds.Achievements;
 using GuildSaber.Api.Features.RankedScores;
 using GuildSaber.Database.Contexts.Server;
+using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Achievements.Types;
 using GuildSaber.Database.Models.Server.Guilds.Members;
 using Microsoft.EntityFrameworkCore;
@@ -12,124 +14,228 @@ public sealed class MemberAchievementStatsPipeline(
     ServerDbContext dbContext,
     ILogger<MemberAchievementStatsPipeline> logger)
 {
-    private sealed record ProgressionRule(
-        AchievementId Id,
-        Xp CompletionXp,
-        CategoryId? CompletionXpCategoryId,
-        PrerequisiteGroup[] PrerequisiteGroups,
-        Xp? PerPassXp,
-        Xp? RequiredXp,
-        CategoryId? RequiredXpCategoryId,
-        uint? RequiredPassCount,
-        int PassCount);
-
-    private sealed record PrerequisiteGroup(int RequiredCount, AchievementId[] AchievementIds);
+    // Refresh only this page's progress. The two sets of deletes are disjoint from the upserts.
+    // Always advance the member version. A concurrent batch can have an older snapshot even if
+    // this refresh finds unchanged totals, for example when a pass disappears and is restored.
+    private const string SaveProgressionSql = $$"""
+                                                WITH stats AS (
+                                                    SELECT * FROM unnest({4}, {5}, {6}, {7}) AS rows(player_id, achievement_id, pass_count, is_earned)
+                                                ), balances AS (
+                                                    SELECT * FROM unnest({8}, {9}, {10}) AS rows(player_id, category_id, xp)
+                                                ), updated_stats AS (
+                                                    MERGE INTO "{{nameof(ServerDbContext.MemberAchievementStats)}}" s USING stats i
+                                                    ON s."{{nameof(MemberAchievementStat.GuildId)}}" = {0} AND s."{{nameof(MemberAchievementStat.ContextId)}}" = {1}
+                                                        AND s."{{nameof(MemberAchievementStat.PlayerId)}}" = i.player_id
+                                                        AND s."{{nameof(MemberAchievementStat.AchievementId)}}" = i.achievement_id
+                                                    WHEN MATCHED AND (s."{{nameof(MemberAchievementStat.PassCount)}}", s."{{nameof(MemberAchievementStat.IsEarned)}}")
+                                                        IS DISTINCT FROM (i.pass_count, i.is_earned)
+                                                        THEN UPDATE SET "{{nameof(MemberAchievementStat.PassCount)}}" = i.pass_count,
+                                                                        "{{nameof(MemberAchievementStat.IsEarned)}}" = i.is_earned
+                                                    WHEN NOT MATCHED THEN INSERT (
+                                                        "{{nameof(MemberAchievementStat.GuildId)}}", "{{nameof(MemberAchievementStat.ContextId)}}",
+                                                        "{{nameof(MemberAchievementStat.PlayerId)}}", "{{nameof(MemberAchievementStat.AchievementId)}}",
+                                                        "{{nameof(MemberAchievementStat.PassCount)}}", "{{nameof(MemberAchievementStat.IsEarned)}}")
+                                                        VALUES ({0}, {1}, i.player_id, i.achievement_id, i.pass_count, i.is_earned)
+                                                ), removed_stats AS (
+                                                    DELETE FROM "{{nameof(ServerDbContext.MemberAchievementStats)}}" s
+                                                    WHERE s."{{nameof(MemberAchievementStat.GuildId)}}" = {0} AND s."{{nameof(MemberAchievementStat.ContextId)}}" = {1}
+                                                        AND s."{{nameof(MemberAchievementStat.PlayerId)}}" = ANY({2})
+                                                        AND NOT EXISTS (SELECT FROM stats WHERE player_id = s."{{nameof(MemberAchievementStat.PlayerId)}}"
+                                                            AND achievement_id = s."{{nameof(MemberAchievementStat.AchievementId)}}")
+                                                ), updated_balances AS (
+                                                    MERGE INTO "{{nameof(ServerDbContext.MemberCategoryXp)}}" b USING balances i
+                                                    ON b."{{nameof(MemberCategoryXp.GuildId)}}" = {0} AND b."{{nameof(MemberCategoryXp.ContextId)}}" = {1}
+                                                        AND b."{{nameof(MemberCategoryXp.PlayerId)}}" = i.player_id
+                                                        AND b."{{nameof(MemberCategoryXp.CategoryId)}}" = i.category_id
+                                                    WHEN MATCHED AND b."{{nameof(MemberCategoryXp.Xp)}}" IS DISTINCT FROM i.xp
+                                                        THEN UPDATE SET "{{nameof(MemberCategoryXp.Xp)}}" = i.xp
+                                                    WHEN NOT MATCHED THEN INSERT (
+                                                        "{{nameof(MemberCategoryXp.GuildId)}}", "{{nameof(MemberCategoryXp.ContextId)}}",
+                                                        "{{nameof(MemberCategoryXp.PlayerId)}}", "{{nameof(MemberCategoryXp.CategoryId)}}", "{{nameof(MemberCategoryXp.Xp)}}")
+                                                        VALUES ({0}, {1}, i.player_id, i.category_id, i.xp)
+                                                ), removed_balances AS (
+                                                    DELETE FROM "{{nameof(ServerDbContext.MemberCategoryXp)}}" b
+                                                    WHERE b."{{nameof(MemberCategoryXp.GuildId)}}" = {0} AND b."{{nameof(MemberCategoryXp.ContextId)}}" = {1}
+                                                        AND b."{{nameof(MemberCategoryXp.PlayerId)}}" = ANY({2})
+                                                        AND NOT EXISTS (SELECT FROM balances WHERE player_id = b."{{nameof(MemberCategoryXp.PlayerId)}}"
+                                                            AND category_id = b."{{nameof(MemberCategoryXp.CategoryId)}}")
+                                                )
+                                                UPDATE "{{nameof(ServerDbContext.ContextMembers)}}" m SET "{{nameof(ContextMember.Xp)}}" = input.xp
+                                                FROM unnest({2}, {3}) AS input(player_id, xp)
+                                                WHERE m."{{nameof(ContextMember.GuildId)}}" = {0} AND m."{{nameof(ContextMember.ContextId)}}" = {1}
+                                                    AND m."{{nameof(ContextMember.PlayerId)}}" = input.player_id
+                                                """;
 
     public Task ExecuteAsync(
         PlayerId playerId, GuildId guildId, ContextId contextId, CancellationToken token = default)
-        => dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
-            (pipeline: this, playerId, guildId, contextId),
-            static (state, token) => state.pipeline.RecalculateAsync(
-                state.playerId, state.guildId, state.contextId, token), token);
+        => ExecuteBatchAsync([playerId], guildId, contextId, token);
 
-    private async Task RecalculateAsync(PlayerId playerId, GuildId guildId, ContextId contextId,
-                                        CancellationToken token)
+    internal Task ExecuteBatchAsync(
+        PlayerId[] playerIds, GuildId guildId, ContextId contextId, CancellationToken token)
+        => dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
+            (pipeline: this, playerIds, guildId, contextId),
+            static (state, token) => state.pipeline.RecalculateAsync(
+                state.playerIds, state.guildId, state.contextId, token), token);
+
+    private async Task RecalculateAsync(
+        PlayerId[] playerIds, GuildId guildId, ContextId contextId, CancellationToken token)
     {
         if (logger.IsEnabled(LogLevel.Debug))
-            logger.LogDebug("Recalculating progression for player {PlayerId} in context {ContextId}", playerId,
+            logger.LogDebug("Recalculating progression for {Count} players in context {ContextId}", playerIds.Length,
                 contextId);
 
         await using var transaction =
             await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+
         dbContext.ChangeTracker.Clear();
-        await MemberStatsPipeline.LockMemberAsync(dbContext, guildId, contextId, playerId, token);
+        var locked = await MemberStatsPipeline.LockMembersAsync(dbContext, guildId, contextId, playerIds, token);
 
-        var member = await dbContext.ContextMembers
-            .AsTracking()
-            .Include(x => x.CategoryXp)
-            .SingleOrDefaultAsync(x => x.GuildId == guildId && x.ContextId == contextId && x.PlayerId == playerId,
-                token);
-        if (member is null)
-            return;
+        await RecalculateLockedAsync(locked, guildId, contextId, token);
+        await transaction.CommitAsync(token);
+    }
 
-        // Several scores or point types can qualify the same map. Read its ID once across all achievement pools.
-        var passedMapIds = await dbContext.RankedScores
-            .Where(RankedScoreExtensions.IsValidPassesExpression)
-            .Where(x => x.ContextId == contextId && x.PlayerId == playerId)
-            .Select(x => x.RankedMapId)
-            .Distinct()
-            .ToArrayAsync(token);
-        var passedMaps = dbContext.RankedMaps
-            .Where(map => map.ContextId == contextId && ((IEnumerable<RankedMapId>)passedMapIds).Contains(map.Id));
-        var contextAchievements = dbContext.Achievements.Where(x => x.ContextId == contextId);
+    // The caller holds the member row locks in a repeatable-read transaction.
+    internal async Task RecalculateLockedAsync(
+        PlayerId[] members, GuildId guildId, ContextId contextId, CancellationToken token)
+    {
+        if (members.Length == 0) return;
 
-        var matchedPasses =
-            from achievement in contextAchievements.OfType<PassAchievement>()
-            from map in passedMaps.Where(map => AchievementMapPool.Matches.Invoke(achievement, map))
-            select new { Achievement = achievement, Map = map };
-        var passCounts = matchedPasses
-            .GroupBy(pass => pass.Achievement.Id)
-            .Select(passes => new { AchievementId = passes.Key, Count = (int?)passes.Count() });
-
-        // Prerequisites are nested within their groups, with no sibling collections to multiply the rows.
-        var achievements = await contextAchievements
-            .LeftJoin(passCounts, achievement => achievement.Id, count => count.AchievementId,
-                (achievement, count) => new { Achievement = achievement, PassCount = count!.Count ?? 0 })
-            .OrderBy(x => x.Achievement.Id)
+        var achievements = await dbContext.Achievements
+            .Where(x => x.ContextId == contextId)
+            .OrderBy(x => x.Id)
             .Select(x => new ProgressionRule(
-                x.Achievement.Id, x.Achievement.CompletionXp, x.Achievement.CompletionXpCategoryId,
-                x.Achievement.PrerequisiteGroups
+                x.Id, x.CompletionXp, x.CompletionXpCategoryId,
+                x.PrerequisiteGroups
                     .Select(g => new PrerequisiteGroup(g.RequiredCount, g.Prerequisites
                         .Select(prerequisite => prerequisite.RequiredAchievementId)
                         .ToArray()))
                     .ToArray(),
-                x.Achievement is PassAchievement ? ((PassAchievement)x.Achievement).PerPassXp : null,
-                x.Achievement is XpThresholdAchievement ? ((XpThresholdAchievement)x.Achievement).RequiredXp : null,
-                x.Achievement is XpThresholdAchievement
-                    ? ((XpThresholdAchievement)x.Achievement).RequiredXpCategoryId
+                x is PassAchievement ? ((PassAchievement)x).PerPassXp : null,
+                x is XpThresholdAchievement ? ((XpThresholdAchievement)x).RequiredXp : null,
+                x is XpThresholdAchievement
+                    ? ((XpThresholdAchievement)x).RequiredXpCategoryId
                     : null,
-                x.Achievement is PassAchievement ? ((PassAchievement)x.Achievement).RequiredPassCount : null,
-                x.PassCount))
+                x is PassAchievement ? ((PassAchievement)x).RequiredPassCount : null))
             .AsSingleQuery()
             .ToArrayAsync(token);
 
-        var stats = await dbContext.MemberAchievementStats.AsTracking()
-            .Where(x => x.ContextId == contextId && x.PlayerId == playerId)
-            .ToDictionaryAsync(x => x.AchievementId, token);
+        var passes = achievements.Any(achievement => achievement.RequiredPassCount.HasValue)
+            ? await CountPassesAsync(members, contextId, token)
+            : [];
+        var hasXp = achievements.Any(achievement =>
+            achievement.PerPassXp.HasValue
+            || achievement.CompletionXp > default(Xp)
+            || achievement.RequiredXp.HasValue);
+        var stats = new List<Progress>();
+        var balances = new List<Balance>();
+        var xp = Array.ConvertAll(members, playerId => (float?)CalculateProgression(playerId, achievements,
+            passes, hasXp, stats, balances, token));
 
-        var rewardedCategories =
-            achievements.Any(achievement => achievement is { PerPassXp: not null, PassCount: > 0 })
-                ? await (
-                        from pass in matchedPasses
-                        where pass.Achievement.PerPassXp != null
-                        from category in pass.Map.Categories.Where(category =>
-                            AchievementMapPool.RewardsCategory.Invoke(pass.Achievement, category))
-                        group category by new { AchievementId = pass.Achievement.Id, CategoryId = category.Id }
-                        into passes
-                        select new { passes.Key.AchievementId, passes.Key.CategoryId, PassCount = passes.Count() })
-                    .ToArrayAsync(token)
-                : [];
-        var categoriesByAchievement = rewardedCategories.ToLookup(reward => reward.AchievementId);
+        await dbContext.Database.ExecuteSqlAsync(FormattableStringFactory.Create(SaveProgressionSql,
+            guildId.Value, contextId.Value, Array.ConvertAll(members, static id => id.Value), xp,
+            stats.Select(x => x.PlayerId.Value).ToArray(), stats.Select(x => x.Id.Value).ToArray(),
+            stats.Select(x => x.PassCount).ToArray(), stats.Select(x => x.IsEarned).ToArray(),
+            balances.Select(x => x.PlayerId.Value).ToArray(), balances.Select(x => x.Id.Value).ToArray(),
+            balances.Select(x => (float)x.Amount).ToArray()), token);
+    }
 
+    private async Task<Dictionary<(PlayerId, AchievementId), PassCounts>> CountPassesAsync(
+        PlayerId[] playerIds, ContextId contextId, CancellationToken token)
+    {
+        // A pass page holds at most 128 distinct player IDs per map. Read more of these compact
+        // groups per scan, but keep the potentially much larger pool/category join in small batches.
+        const int passPageSize = 16_384;
+        const int matchBatchSize = 512;
+        var counts = new Dictionary<(PlayerId, AchievementId), PassCounts>();
+        var cursor = new RankedMapId(0);
+
+        while (true)
+        {
+            // Map eligibility depends only on the context. Match each map once for all players in this batch.
+            var boundary = cursor;
+            var passes = await dbContext.RankedScores
+                .Where(RankedScoreExtensions.IsValidPassesExpression)
+                .Where(x =>
+                    x.ContextId == contextId
+                    && x.RankedMapId > boundary
+                    && ((IEnumerable<PlayerId>)playerIds).Contains(x.PlayerId))
+                .GroupBy(x => x.RankedMapId)
+                .OrderBy(group => group.Key)
+                .Take(passPageSize)
+                .Select(group => new
+                {
+                    MapId = group.Key,
+                    // Read PostgreSQL integer arrays directly, avoiding a value converter per element.
+                    Players = EF.Functions.ArrayAgg(group.Select(x => (int)x.PlayerId).Distinct())
+                })
+                .ToArrayAsync(token);
+
+            if (passes.Length == 0) break;
+
+            foreach (var batch in passes.Chunk(matchBatchSize))
+            {
+                var players = batch.ToDictionary(x => x.MapId,
+                    x => Array.ConvertAll(x.Players, static id => new PlayerId(id)));
+                var mapIds = players.Keys.ToArray();
+                var matches =
+                    from map in dbContext.RankedMaps
+                    from achievement in dbContext.Achievements.OfType<PassAchievement>()
+                    where map.ContextId == contextId
+                          && ((IEnumerable<RankedMapId>)mapIds).Contains(map.Id)
+                          && achievement.ContextId == contextId
+                          && AchievementMapPool.Matches.Invoke(achievement, map)
+                    select new
+                    {
+                        MapId = map.Id, AchievementId = achievement.Id,
+                        Categories = map.Categories
+                            .Where(category => achievement.PerPassXp != null
+                                               && AchievementMapPool.RewardsCategory.Invoke(achievement, category))
+                            .Select(category => category.Id)
+                            .ToArray()
+                    };
+
+                await foreach (var match in matches.AsSingleQuery().AsAsyncEnumerable().WithCancellation(token))
+                foreach (var player in players[match.MapId])
+                {
+                    var key = (player, match.AchievementId);
+
+                    if (!counts.TryGetValue(key, out var count))
+                        counts[key] = count = new PassCounts();
+
+                    count.Total++;
+                    foreach (var category in match.Categories)
+                        count.Categories[category] = count.Categories.GetValueOrDefault(category) + 1;
+                }
+            }
+
+            if (passes.Length < passPageSize) break;
+            cursor = passes[^1].MapId;
+        }
+
+        return counts;
+    }
+
+    private static Xp? CalculateProgression(
+        PlayerId playerId, ProgressionRule[] achievements, Dictionary<(PlayerId, AchievementId), PassCounts> passes,
+        bool hasXp, List<Progress> stats, List<Balance> balances, CancellationToken token)
+    {
         var categoryXp = new Dictionary<CategoryId, double>();
         var earned = new HashSet<AchievementId>();
         double contextXp = 0;
-        var hasXp = achievements.Any(achievement =>
-            achievement.PerPassXp.HasValue || achievement.CompletionXp > default(Xp) ||
-            achievement.RequiredXp.HasValue);
 
         foreach (var achievement in achievements)
         {
             if (achievement.RequiredXpCategoryId is { } categoryId)
                 categoryXp.TryAdd(categoryId, 0);
 
-            if (achievement.PerPassXp is not { } perPassXp) continue;
+            if (achievement.PerPassXp is not { } perPassXp
+                || !passes.TryGetValue((playerId, achievement.Id), out var counts)) continue;
 
             var amount = (double)(float)perPassXp;
-            contextXp += amount * achievement.PassCount;
-            foreach (var reward in categoriesByAchievement[achievement.Id])
-                categoryXp[reward.CategoryId] =
-                    categoryXp.GetValueOrDefault(reward.CategoryId) + amount * reward.PassCount;
+
+            contextXp += amount * counts.Total;
+            foreach (var (category, count) in counts.Categories)
+                categoryXp[category] = categoryXp.GetValueOrDefault(category) + amount * count;
         }
 
         // Start from pass rewards. A completion bonus can unlock further achievements, and each contributes once.
@@ -160,64 +266,53 @@ public sealed class MemberAchievementStatsPipeline(
 
         foreach (var achievement in achievements)
         {
+            var count = PassCount(achievement);
             var isEarned = earned.Contains(achievement.Id);
-            stats.TryGetValue(achievement.Id, out var stat);
-            if (!isEarned && achievement.PassCount == 0)
-            {
-                if (stat is not null)
-                    dbContext.MemberAchievementStats.Remove(stat);
 
-                continue;
-            }
-
-            if (stat is null)
-            {
-                stat = new MemberAchievementStat
-                {
-                    GuildId = guildId, ContextId = contextId, PlayerId = playerId, AchievementId = achievement.Id
-                };
-                dbContext.MemberAchievementStats.Add(stat);
-            }
-
-            stat.PassCount = achievement.PassCount > 0 ? achievement.PassCount : null;
-            stat.IsEarned = isEarned;
+            if (isEarned || count > 0)
+                stats.Add(new Progress(playerId, achievement.Id, count > 0 ? count : null, isEarned));
         }
 
-        member.Xp = hasXp ? ToXp(contextXp) : null;
-        var existingBalances = member.CategoryXp.ToDictionary(balance => balance.CategoryId);
-        foreach (var balance in existingBalances.Values)
-            if (!categoryXp.ContainsKey(balance.CategoryId))
-                dbContext.MemberCategoryXp.Remove(balance);
+        foreach (var (category, amount) in categoryXp)
+            balances.Add(new Balance(playerId, category, ToXp(amount)));
 
-        foreach (var (categoryId, total) in categoryXp)
-            if (existingBalances.TryGetValue(categoryId, out var balance))
-                balance.Xp = ToXp(total);
-            else
-                dbContext.MemberCategoryXp.Add(new MemberCategoryXp
-                {
-                    GuildId = guildId, ContextId = contextId, PlayerId = playerId, CategoryId = categoryId,
-                    Xp = ToXp(total)
-                });
+        return hasXp ? ToXp(contextXp) : null;
 
-        if (dbContext.ChangeTracker.HasChanges())
-        {
-            // Give waiting refreshes a new row version to retry against, even when only child stats changed.
-            dbContext.Entry(member).Property(x => x.Xp).IsModified = true;
-            await dbContext.SaveChangesAsync(token);
-        }
+        int PassCount(ProgressionRule achievement)
+            => passes.GetValueOrDefault((playerId, achievement.Id))?.Total ?? 0;
 
-        await transaction.CommitAsync(token);
-        return;
-
-        bool MeetsRequirement(ProgressionRule achievement) => achievement switch
-        {
-            { RequiredXp: { } xp } => ToXp(achievement.RequiredXpCategoryId is { } category
-                ? categoryXp.GetValueOrDefault(category)
-                : contextXp) >= xp,
-            { RequiredPassCount: { } count } => achievement.PassCount >= count,
-            _ => true
-        };
+        bool MeetsRequirement(ProgressionRule achievement)
+            => achievement switch
+            {
+                { RequiredXp: { } xp } => ToXp(achievement.RequiredXpCategoryId is { } category
+                    ? categoryXp.GetValueOrDefault(category)
+                    : contextXp) >= xp,
+                { RequiredPassCount: { } count } => PassCount(achievement) >= count,
+                _ => true
+            };
     }
 
     private static Xp ToXp(double amount) => Xp.CreateUnsafe((float)Math.Min(amount, Xp.MaxValue)).Value;
+
+    private sealed record ProgressionRule(
+        AchievementId Id,
+        Xp CompletionXp,
+        CategoryId? CompletionXpCategoryId,
+        PrerequisiteGroup[] PrerequisiteGroups,
+        Xp? PerPassXp,
+        Xp? RequiredXp,
+        CategoryId? RequiredXpCategoryId,
+        uint? RequiredPassCount);
+
+    private sealed record PrerequisiteGroup(int RequiredCount, AchievementId[] AchievementIds);
+
+    private readonly record struct Progress(PlayerId PlayerId, AchievementId Id, int? PassCount, bool IsEarned);
+
+    private readonly record struct Balance(PlayerId PlayerId, CategoryId Id, Xp Amount);
+
+    private sealed class PassCounts
+    {
+        public int Total { get; set; }
+        public Dictionary<CategoryId, int> Categories { get; } = [];
+    }
 }

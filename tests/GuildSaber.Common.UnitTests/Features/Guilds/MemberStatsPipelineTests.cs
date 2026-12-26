@@ -68,10 +68,11 @@ public partial class MemberStatsPipelineTests
 
     private sealed class StatsQueries : DbCommandInterceptor
     {
+        public string? PointSettingsRead { get; private set; }
         public int PointStatUpdates { get; private set; }
-        public int AchievementReads { get; private set; }
+        public int AchievementDefinitionReads { get; private set; }
 
-        public void Reset() => (PointStatUpdates, AchievementReads) = (0, 0);
+        public void Reset() => (PointStatUpdates, AchievementDefinitionReads) = (0, 0);
 
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
@@ -87,8 +88,13 @@ public partial class MemberStatsPipelineTests
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("FROM \"Achievements\"", StringComparison.Ordinal))
-                AchievementReads++;
+            if (command.CommandText.Contains("WeightingSettings_Multiplier", StringComparison.Ordinal))
+                PointSettingsRead = command.CommandText;
+
+            // The grouped pass counts also use the achievement table. Only definitions load prerequisite groups.
+            if (command.CommandText.Contains("FROM \"Achievements\"", StringComparison.Ordinal)
+                && command.CommandText.Contains("\"AchievementPrerequisiteGroups\"", StringComparison.Ordinal))
+                AchievementDefinitionReads++;
 
             return ValueTask.FromResult(result);
         }
@@ -99,8 +105,8 @@ public partial class MemberStatsPipelineTests
         public TaskCompletionSource<int> Backend { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource LockAcquired { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
             if (command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal)
@@ -110,8 +116,8 @@ public partial class MemberStatsPipelineTests
             return ValueTask.FromResult(result);
         }
 
-        public override async ValueTask<int> NonQueryExecutedAsync(
-            DbCommand command, CommandExecutedEventData eventData, int result,
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
             CancellationToken cancellationToken = default)
         {
             if (pauseAfterLock is not null && command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal))
@@ -508,9 +514,9 @@ public partial class MemberStatsPipelineTests
             .ExecuteAsync(_map, addedVersion ? [new SongDifficultyId(1)] : [],
                 fetchLeaderboardScores: fetchLeaderboardScores);
 
-        // Each member refresh updates all categories in one statement and reads achievements once.
-        queries.PointStatUpdates.Should().Be(2);
-        queries.AchievementReads.Should().Be(2);
+        // Both members share one point update and one read of the achievement definitions.
+        queries.PointStatUpdates.Should().Be(1);
+        queries.AchievementDefinitionReads.Should().Be(1);
 
         var stats = await database.Context.MemberPointStats
             .OrderBy(x => x.PlayerId)
@@ -610,6 +616,114 @@ public partial class MemberStatsPipelineTests
     }
 
     [Test]
+    public async Task PointRefresh_ShouldKeepSinglePrecisionForUnweightedTotals()
+    {
+        const int maps = 6;
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+
+        await SeedIngestionAsync(database, maps, 1);
+        var point = await db.Points.AsTracking().SingleAsync(x => x.Id == _point);
+
+        point.WeightingSettings = default;
+        await db.SaveChangesAsync();
+
+        using var http = IngestionClient(maps, 812);
+        await using var provider = Services(database, new StatsQueries(), http);
+        await using var scope = provider.CreateAsyncScope();
+        var history = scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>();
+
+        await history.ImportBeatLeaderScoresAsync(new PlayerId(1), IngestionAccount(1), default);
+
+        // The unweighted SQL sum accumulates six 120.3f values in the column's original precision.
+        var total = await db.MemberPointStats.SingleAsync(x => x.PointId == _point);
+
+        total.Points.Should().Be(721.8f);
+        await VerifyUnweightedTotalsAsync(db, maps);
+    }
+
+    private static async Task VerifyUnweightedTotalsAsync(ServerDbContext db, int expectedPasses)
+    {
+        var totals = await db.MemberPointStats
+            .Where(x => x.PointId == _point && x.CategoryId == null)
+            .ToDictionaryAsync(x => x.PlayerId);
+        var results = await db.PointGivingRankedScores
+            .Where(x => x.PointId == _point && x.IsSelected)
+            .GroupBy(x => x.PlayerId)
+            .Select(group => new
+            {
+                Player = group.Key,
+                Rewards = EF.Functions.ArrayAgg(group.Select(x => (float)x.RawPoints))
+            })
+            .ToArrayAsync();
+
+        results.Should().HaveCount(totals.Count);
+        results.Sum(x => x.Rewards.Length).Should().Be(expectedPasses);
+        foreach (var row in results)
+        {
+            // Sum(float) uses a double internally. Reproduce the real accumulator in descending reward order.
+            var expected = row.Rewards.OrderDescending().Aggregate(0f, (sum, reward) => sum + reward);
+
+            totals[row.Player].PassCount.Should().Be(row.Rewards.Length);
+            totals[row.Player].Points.Should().Be(expected);
+        }
+    }
+
+    [Test]
+    public async Task PointRefresh_ShouldBatchWeightedAndUnweightedPointsForMembersWithAndWithoutPasses()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+
+        await PointCurveTestDatabase.AddMapsAsync(db, 2);
+        await database.AddPlayerAsync(2);
+        await database.AddScoreAsync(1, 800);
+        var second = await database.AddScoreAsync(2, 600);
+
+        await db.Scores
+            .Where(x => x.Id == second.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SongDifficultyId, new SongDifficultyId(2)));
+
+        var context = await db.Contexts
+            .AsTracking()
+            .Include(x => x.Points)
+            .SingleAsync();
+        var cap = context.Points.Single();
+        var fixedPoint = new Point
+        {
+            GuildId = context.GuildId, Info = PointInfo.TryCreate("CPP", "Pass points").Value,
+            CurveSettings = cap.CurveSettings with { AccuracyBonusRatio = 0 }
+        };
+
+        cap.WeightingSettings = WeightingSettings.Default;
+        context.Points.Add(fixedPoint);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var queries = new StatsQueries();
+        await using var provider = Services(database, queries);
+        await using var scope = provider.CreateAsyncScope();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+        var members = scope.ServiceProvider.GetRequiredService<MemberStatsPipeline>();
+        var candidates = db.ContextMembers.Select(x => x.PlayerId);
+
+        foreach (var play in await db.Scores.ToArrayAsync())
+            await scores.ExecuteAsync(play);
+
+        await members.ExecuteAsync(context, candidates, refreshAchievements: false);
+
+        queries.PointStatUpdates.Should().Be(1);
+        queries.AchievementDefinitionReads.Should().Be(0);
+        var stats = await db.MemberPointStats.ToArrayAsync();
+
+        stats.Should().HaveCount(4);
+        stats.Where(x => x.PlayerId == new PlayerId(2)).Should().HaveCount(2)
+            .And.OnlyContain(x => x.PassCount == 0 && x.Points == 0);
+        stats.Should().ContainSingle(x => x.PointId == cap.Id && x.PassCount == 2 && x.Points == 229.25f);
+        stats.Should().ContainSingle(x => x.PointId == fixedPoint.Id && x.PassCount == 2 && x.Points == 200);
+    }
+
+    [Test]
     public async Task PointRefresh_ShouldCountASharedPassOnceOverallAndOnceInEachMatchingCategory()
     {
         await using var database = await PointCurveTestDatabase.CreateAsync();
@@ -704,7 +818,7 @@ public partial class MemberStatsPipelineTests
             .RecalculateForPointAsync(_point, CancellationToken.None);
 
         queries.PointStatUpdates.Should().Be(1);
-        queries.AchievementReads.Should().Be(1);
+        queries.AchievementDefinitionReads.Should().Be(1);
 
         var stats = await database.Context.MemberPointStats.SingleAsync();
 
@@ -1075,7 +1189,7 @@ public partial class MemberStatsPipelineTests
 
         requests.Should().Equal("/101.json", "/102.json", "/103.json", "/105.json");
         queries.PointStatUpdates.Should().Be(1);
-        queries.AchievementReads.Should().Be(1);
+        queries.AchievementDefinitionReads.Should().Be(1);
         (await db.BeatLeaderScores.Where(x => x.StatisticsRetry.HasValue).Select(x => x.Id).ToArrayAsync())
             .Should().Equal(new ScoreId(101));
         (await db.BeatLeaderScores.SingleAsync(x => x.Id == new ScoreId(103))).Statistics!
@@ -1145,8 +1259,8 @@ public partial class MemberStatsPipelineTests
                 .RawPoints)
             .Should().Be(120);
         (await runnerUpStats.SingleAsync()).Points.Should().Be(120);
-        queries.PointStatUpdates.Should().Be(2);
-        queries.AchievementReads.Should().Be(2);
+        queries.PointStatUpdates.Should().Be(1);
+        queries.AchievementDefinitionReads.Should().Be(1);
         (await db.BeatLeaderScores.AnyAsync(x => x.StatisticsRetry.HasValue)).Should().BeFalse();
     }
 
@@ -1160,11 +1274,15 @@ public partial class MemberStatsPipelineTests
             new AchievementInfo("First XP level", Color.White), default, default, default));
         await database.Context.SaveChangesAsync();
 
-        await using var provider = Services(database, new StatsQueries());
+        var queries = new StatsQueries();
+        await using var provider = Services(database, queries);
         await using var scope = provider.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<PlayerScoresPipeline>()
             .RecalculatePlayerScoresAsync(new PlayerId(1), CancellationToken.None);
 
         (await database.Context.MemberAchievementStats.SingleAsync()).IsEarned.Should().BeTrue();
+        queries.PointSettingsRead.Should().NotBeNull()
+            .And.NotContain("CurveSettings_")
+            .And.NotContain("ModifierValues_");
     }
 }

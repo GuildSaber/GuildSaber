@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using AwesomeAssertions;
-using GuildSaber.Api.Features.Guilds.Members.Pipelines;
 using GuildSaber.Api.Features.Scores.Pipelines;
 using GuildSaber.Common.Services.BeatLeader.Models.StrongTypes;
 using GuildSaber.Common.StrongTypes;
@@ -37,8 +36,6 @@ public partial class PointCurveIngestionRegressionTests
             await using var provider = Services(database, queue, new Commands());
             await using var scope = provider.CreateAsyncScope();
             var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
-            var points = scope.ServiceProvider.GetRequiredService<MemberPointStatsPipeline>();
-            var achievements = scope.ServiceProvider.GetRequiredService<MemberAchievementStatsPipeline>();
             var timer = Stopwatch.StartNew();
 
             for (var player = 1; player <= players; player++)
@@ -54,15 +51,8 @@ public partial class PointCurveIngestionRegressionTests
                     SetAt = DateTimeOffset.UnixEpoch.AddMinutes(id), Modifiers = default,
                     MaxCombo = null, IsFullCombo = false, MissedNotes = 0, BadCuts = 0, Statistics = null
                 };
-                var result = await scores.ImportAsync(score, Account(player), CancellationToken.None)
-                             ?? throw new InvalidOperationException("The player's account was not linked.");
 
-                foreach (var context in result.ImpactedContextsWithPoints)
-                {
-                    await points.ExecuteAsync(score.PlayerId, context);
-                    await achievements.ExecuteAsync(score.PlayerId, context.GuildId, context.Id);
-                }
-
+                await scores.ImportLiveAsync(score, Account(player), CancellationToken.None);
                 await queue.DrainAsync();
             }
 

@@ -237,6 +237,7 @@ public partial class CubeCommunitySignInTests
                     .AddScoped<ControllerResolverService>()
                     .AddScoped<PointCurveService>()
                     .AddTransient<ScoreAddOrUpdatePipeline>()
+                    .AddTransient<MemberStatsPipeline>()
                     .AddTransient<MemberPointStatsPipeline>()
                     .AddTransient<MemberAchievementStatsPipeline>()
                     .AddTransient<BeatLeaderProfilePipeline>()

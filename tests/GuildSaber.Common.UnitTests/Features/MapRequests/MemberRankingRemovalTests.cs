@@ -67,6 +67,8 @@ public partial class MapProposalServiceTests
                 .AddScoped(_ => database.CreateContext())
                 .AddScoped<PointCurveService>()
                 .AddTransient<ScoreAddOrUpdatePipeline>()
+                .AddTransient<MemberStatsPipeline>()
+                .AddTransient<MemberAchievementStatsPipeline>()
                 .AddTransient<MemberPointStatsPipeline>()
                 .BuildServiceProvider();
             await using var scope = worker.CreateAsyncScope();

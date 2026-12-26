@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+using System.Data;
 using GuildSaber.Database.Contexts.Server;
 using GuildSaber.Database.Models.Server.Guilds;
 using GuildSaber.Database.Models.Server.Guilds.Points;
@@ -14,22 +14,63 @@ public sealed class MemberStatsPipeline(
     private const int PlayerBatchSize = 128;
     private const int ContextBatchSize = 128;
 
-    private const string LockMemberSql = $$"""
-                                           SELECT 1 FROM "{{nameof(ServerDbContext.ContextMembers)}}"
-                                           WHERE "{{nameof(ContextMember.GuildId)}}" = {0}
-                                             AND "{{nameof(ContextMember.ContextId)}}" = {1}
-                                             AND "{{nameof(ContextMember.PlayerId)}}" = {2}
-                                           FOR UPDATE
-                                           """;
+    private const string LockMembersSql = $$"""
+                                            SELECT "{{nameof(ContextMember.PlayerId)}}" FROM "{{nameof(ServerDbContext.ContextMembers)}}"
+                                            WHERE "{{nameof(ContextMember.GuildId)}}" = {0}
+                                              AND "{{nameof(ContextMember.ContextId)}}" = {1}
+                                              AND "{{nameof(ContextMember.PlayerId)}}" = ANY({2})
+                                            ORDER BY "{{nameof(ContextMember.PlayerId)}}"
+                                            FOR UPDATE
+                                            """;
 
-    internal static Task LockMemberAsync(
-        ServerDbContext dbContext, GuildId guildId, ContextId contextId, PlayerId playerId, CancellationToken token)
-        => dbContext.Database.ExecuteSqlAsync(
-            FormattableStringFactory.Create(LockMemberSql, guildId.Value, contextId.Value, playerId.Value), token);
+    // Overlapping refreshes must lock the same member rows in the same order.
+    internal static Task<PlayerId[]> LockMembersAsync(
+        ServerDbContext dbContext, GuildId guildId, ContextId contextId, PlayerId[] playerIds, CancellationToken token)
+        => dbContext.ContextMembers
+            .FromSqlRaw(LockMembersSql, guildId.Value, contextId.Value,
+                Array.ConvertAll(playerIds, static id => id.Value))
+            .Select(x => x.PlayerId)
+            .ToArrayAsync(token);
 
-    public async Task ExecuteAsync(
+    internal Task RefreshAsync(PlayerId playerId, Context context, CancellationToken token)
+        => RefreshAsync(playerId, MemberStatsContext.From(context), token);
+
+    internal Task RefreshAsync(PlayerId playerId, MemberStatsContext context, CancellationToken token)
+        => RefreshAsync([playerId], context, token);
+
+    // One locked, consistent snapshot for the player's weighted totals, passes and XP.
+    private Task RefreshAsync(PlayerId[] players, MemberStatsContext context, CancellationToken token)
+    {
+        return dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
+            (dbContext, players, context, pointStatsPipeline, achievementStatsPipeline), static async (state, token) =>
+            {
+                var (db, players, context, points, achievements) = state;
+
+                await using var transaction =
+                    await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+                var locked = await LockMembersAsync(db, context.GuildId, context.Id, players, token);
+
+                if (locked.Length == 0) return;
+                await points.RecalculateLockedAsync(locked, context, false, token);
+                await achievements.RecalculateLockedAsync(locked, context.GuildId, context.Id, token);
+                await transaction.CommitAsync(token);
+            }, token);
+    }
+
+    public Task ExecuteAsync(
         Context context, IQueryable<PlayerId> candidates, bool refreshAchievements = true, bool refreshPoints = true,
         CancellationToken token = default)
+    {
+        var scope = refreshPoints
+            ? MemberStatsContext.From(context)
+            : new MemberStatsContext(context.GuildId, context.Id, []);
+
+        return ExecuteAsync(scope, candidates, refreshAchievements, refreshPoints, token);
+    }
+
+    internal async Task ExecuteAsync(
+        MemberStatsContext context, IQueryable<PlayerId> candidates, bool refreshAchievements = true,
+        bool refreshPoints = true, CancellationToken token = default)
     {
         var cursor = 0;
 
@@ -46,17 +87,16 @@ public sealed class MemberStatsPipeline(
             if (players.Length == 0)
                 break;
 
-            foreach (var player in players)
-            {
-                if (refreshPoints)
-                    await pointStatsPipeline.ExecuteAsync(player, context, token);
+            if (refreshPoints && refreshAchievements)
+                await RefreshAsync(players, context, token);
+            else if (refreshPoints)
+                await pointStatsPipeline.ExecuteBatchAsync(players, context, token);
+            else if (refreshAchievements)
+                await achievementStatsPipeline.ExecuteBatchAsync(players, context.GuildId, context.Id, token);
 
-                if (refreshAchievements)
-                    await achievementStatsPipeline.ExecuteAsync(player, context.GuildId, context.Id, token);
+            dbContext.ChangeTracker.Clear();
 
-                dbContext.ChangeTracker.Clear();
-            }
-
+            if (players.Length < PlayerBatchSize) break;
             cursor = players[^1].Value;
         }
     }
@@ -73,9 +113,9 @@ public sealed class MemberStatsPipeline(
                 .Where(x =>
                     x.Id > boundary
                     && x.Points.Any(p => p.Id == pointId))
-                .Include(x => x.Points.Where(p => p.Id == pointId))
                 .OrderBy(x => x.Id)
                 .Take(ContextBatchSize)
+                .Select(MemberStatsContext.Project(pointId))
                 .ToArrayAsync(token);
 
             if (contexts.Length == 0)
@@ -99,6 +139,7 @@ public sealed class MemberStatsPipeline(
                 await ExecuteAsync(context, players, token: token);
             }
 
+            if (contexts.Length < ContextBatchSize) break;
             cursor = contexts[^1].Id.Value;
         }
     }

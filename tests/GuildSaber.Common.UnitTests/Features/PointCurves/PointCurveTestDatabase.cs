@@ -44,7 +44,7 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
         }
     }
 
-    public ServerDbContext CreateContext(DbCommandInterceptor? interceptor = null, bool retry = false)
+    public ServerDbContext CreateContext(IInterceptor? interceptor = null, bool retry = false)
     {
         var builder = new DbContextOptionsBuilder<ServerDbContext>(options);
 
@@ -234,7 +234,7 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
         db.ChangeTracker.Clear();
     }
 
-    internal static async Task AddMapsAsync(ServerDbContext db, int mapCount)
+    internal static async Task AddMapsAsync(ServerDbContext db, int mapCount, int unranked = 0)
     {
         var map = await db.RankedMaps.SingleAsync();
         var difficulty = await db.SongDifficulties.SingleAsync();
@@ -243,8 +243,14 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
 
         await db.SongDifficulties.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.BLLeaderboardId, first));
 
-        for (var id = 2; id <= mapCount; id++)
+        for (var id = 2; id <= mapCount + unranked; id++)
         {
+            if (id % 500 == 0)
+            {
+                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+            }
+
             var songId = new Song.SongId(id);
             var threadId = new MapRequestThreadId(id);
             var difficultyId = new SongDifficulty.SongDifficultyId(id);
@@ -261,7 +267,11 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
                     Id = difficultyId, SongId = songId, GameModeId = difficulty.GameModeId,
                     Difficulty = difficulty.Difficulty, Stats = difficulty.Stats,
                     BLLeaderboardId = BLLeaderboardId.TryCreate($"map{id}").Value
-                },
+                });
+
+            if (id > mapCount) continue;
+
+            db.AddRange(
                 new MapRequestThread { Id = threadId, ContextId = map.ContextId, CreatedAt = now },
                 new RankedMap
                 {
@@ -280,6 +290,13 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
     }
 
     public async Task AddPlayerAsync(int id)
+    {
+        AddPlayer(id);
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+    }
+
+    internal void AddPlayer(int id)
     {
         var now = DateTimeOffset.UtcNow;
 
@@ -306,9 +323,6 @@ internal sealed class PointCurveTestDatabase(DbContextOptions<ServerDbContext> o
             ContextId = new ContextId(2),
             PlayerId = new PlayerId(id)
         });
-
-        await Context.SaveChangesAsync();
-        Context.ChangeTracker.Clear();
     }
 
     public async Task<AbstractScore> AddScoreAsync(

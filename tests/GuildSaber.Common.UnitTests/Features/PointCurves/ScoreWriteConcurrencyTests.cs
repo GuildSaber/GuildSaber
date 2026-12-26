@@ -144,8 +144,24 @@ public class ScoreWriteConcurrencyTests
         }
     }
 
+    private sealed class LostRankingCommit : DbTransactionInterceptor
+    {
+        public bool FailNextRankingCommit { get; set; }
+
+        public override Task TransactionCommittedAsync(
+            DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            // Ignore the earlier raw-score commit. PostgreSQL has already persisted the ranked candidate here.
+            if (!FailNextRankingCommit || eventData.Context?.ChangeTracker.Entries<RankedScore>().Any() != true)
+                return Task.CompletedTask;
+
+            FailNextRankingCommit = false;
+            throw new TimeoutException("Lost the response to the ranking commit.");
+        }
+    }
+
     private static ServiceProvider Services(
-        PointCurveTestDatabase database, DbCommandInterceptor? interceptor = null, bool retry = false,
+        PointCurveTestDatabase database, IInterceptor? interceptor = null, bool retry = false,
         IHeavyBackgroundTaskQueue? queue = null)
         => new ServiceCollection()
             .AddLogging()
@@ -435,6 +451,107 @@ public class ScoreWriteConcurrencyTests
         selected.Rank.Should().Be(1);
         (await database.Context.Scores.CountAsync()).Should().Be(1);
         scope.ServiceProvider.GetRequiredService<ServerDbContext>().ChangeTracker.HasChanges().Should().BeFalse();
+    }
+
+    [Test]
+    [UsedImplicitly(Reason = "TUnit invokes this method on a test instance.")]
+    public async Task LostRankingCommitResponse_ShouldStillRefreshAnExistingCurveForTheNewLeader()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var fault = new LostRankingCommit();
+        await using var provider = Services(database, fault, retry: true, queue: new InlineQueue());
+        await using var scope = provider.CreateAsyncScope();
+        var curves = scope.ServiceProvider.GetRequiredService<PointCurveService>();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+        var linked = SteamId.TryCreate(76561198126131670).Value;
+
+        await database.AddScoreAsync(1, 800);
+        await database.AddPlayerAsync(2);
+        (await curves.UpdateSettingsAsync(new GuildId(2), _point, new PointCurveRequests.UpdateSettings(
+                [new PointCurveRequests.Sample(0, 100), new PointCurveRequests.Sample(32, 100)],
+                [new PointCurveRequests.Sample(0, 0), new PointCurveRequests.Sample(1, 1)], 0.25,
+                new PointCurveRequests.Policy.ScoreDerivedMapCurve([0.8])), CancellationToken.None))
+            .IsSuccess.Should().BeTrue();
+        (await db.RankedMapPointCurves.SingleAsync()).BenchmarkAccuracies.Should().Equal(0.8);
+
+        var leader = await database.AddScoreAsync(2, 900, playerId: 2);
+
+        await db.Scores.Where(x => x.Id == leader.Id).ExecuteDeleteAsync();
+        await db.Players.Where(x => x.Id == leader.PlayerId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LinkedAccounts.SteamId, linked));
+        fault.FailNextRankingCommit = true;
+        await scores.ImportLiveAsync(leader, linked, CancellationToken.None);
+
+        fault.FailNextRankingCommit.Should().BeFalse();
+        (await db.RankedMapPointCurves.SingleAsync()).BenchmarkAccuracies.Should().Equal(0.9, 0.8);
+        var ranked = await db.PointGivingRankedScores.OrderBy(x => x.Rank).ToArrayAsync();
+
+        ranked.Select(x => x.ScoreId).Should().Equal(leader.Id, new ScoreId(1));
+        ranked.Select(x => (float)x.RawPoints).Should().Equal(125f, 120f);
+        (await db.MemberPointStats.SingleAsync(x => x.PlayerId == new PlayerId(1))).Points.Should().Be(120);
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task LiveScore_ShouldKeepRawPlayOnFailureAndRetryWithoutDuplicateRanks(bool retry)
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var raw = await database.AddScoreAsync(1, 600);
+        var linked = SteamId.TryCreate(76561198126131670).Value;
+
+        await db.Scores.ExecuteDeleteAsync();
+        await db.Players.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LinkedAccounts.SteamId, linked));
+        raw.Id = default;
+
+        var failure =
+            new RankFailure(retry ? PostgresErrorCodes.SerializationFailure : PostgresErrorCodes.RaiseException);
+        await using var provider = Services(database, failure, retry);
+        await using var scope = provider.CreateAsyncScope();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+        Func<Task> import = () => scores.ImportLiveAsync(raw, linked, CancellationToken.None);
+
+        if (!retry)
+        {
+            await import.Should().ThrowAsync<PostgresException>();
+            (await db.Scores.CountAsync()).Should().Be(1);
+            (await db.RankedScores.AnyAsync()).Should().BeFalse();
+            (await db.MemberPointStats.AnyAsync()).Should().BeFalse();
+        }
+
+        await import();
+
+        failure.Attempts.Should().Be(2);
+        (await db.Scores.CountAsync()).Should().Be(1);
+        (await db.PointGivingRankedScores.SingleAsync()).Rank.Should().Be(1);
+        (await db.MemberPointStats.SingleAsync()).PassCount.Should().Be(1);
+    }
+
+    [Test]
+    public async Task LiveScore_ShouldIgnoreUnownedPlaysAndSkipProgressForUnrankedMaps()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var raw = await database.AddScoreAsync(1, 600);
+        var linked = SteamId.TryCreate(76561198126131670).Value;
+
+        await db.Scores.ExecuteDeleteAsync();
+        await using var provider = Services(database);
+        await using var scope = provider.CreateAsyncScope();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+
+        await scores.ImportLiveAsync(raw, linked, CancellationToken.None);
+        (await db.Scores.AnyAsync()).Should().BeFalse();
+
+        await db.Players.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LinkedAccounts.SteamId, linked));
+        await db.MapVersions.ExecuteDeleteAsync();
+        await scores.ImportLiveAsync(raw, linked, CancellationToken.None);
+
+        (await db.Scores.CountAsync()).Should().Be(1);
+        (await db.RankedScores.AnyAsync()).Should().BeFalse();
+        (await db.MemberPointStats.AnyAsync()).Should().BeFalse();
     }
 
     [Test]

@@ -56,6 +56,14 @@ public sealed partial class ScoreAddOrUpdatePipeline
         AbstractScore score, PlatformAccountId platformId, CancellationToken token)
         => ImportAsync([score], platformId, token);
 
+    internal async Task ImportLiveAsync(AbstractScore score, PlatformAccountId platformId, CancellationToken token)
+    {
+        if (await ImportAsync(score, platformId, token) is not { } result) return;
+
+        foreach (var context in result.RankedContexts)
+            await members.RefreshAsync(score.PlayerId, context, token);
+    }
+
     /// <summary>Import consecutive, distinct plays from a single player's account.</summary>
     internal async Task<PipelineResult?> ImportAsync(
         IReadOnlyList<AbstractScore> scores, PlatformAccountId platformId, CancellationToken token)
