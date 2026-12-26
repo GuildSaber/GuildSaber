@@ -53,8 +53,9 @@ public partial class PointCurveIngestionRegressionTests
         public int Writes { get; private set; }
         public int BenchmarkReads { get; private set; }
         public int RankUpdates { get; private set; }
+        public string? RankingRead { get; private set; }
 
-        public void Reset() => (Writes, BenchmarkReads, RankUpdates) = (0, 0, 0);
+        public void Reset() => (Writes, BenchmarkReads, RankUpdates, RankingRead) = (0, 0, 0, null);
 
         // SaveChanges can write through a reader, and advisory lock SELECTs run as non-queries.
         private void CountWrites(DbCommand command)
@@ -70,6 +71,9 @@ public partial class PointCurveIngestionRegressionTests
             CancellationToken cancellationToken = default)
         {
             CountWrites(command);
+
+            if (command.CommandText.Contains("FROM \"Scores\"", StringComparison.Ordinal))
+                RankingRead = command.CommandText;
 
             if (command.CommandText.Contains("ROW_NUMBER() OVER", StringComparison.Ordinal)
                 && command.CommandText.Contains("PARTITION BY ranked.\"PlayerId\"", StringComparison.Ordinal))
@@ -174,6 +178,53 @@ public partial class PointCurveIngestionRegressionTests
         (await database.Context.Scores.CountAsync()).Should().Be(2);
         (await database.Context.AcceptedRankedScores.SingleAsync()).ScoreId.Should().Be(original.Id);
         (await database.Context.ValidRankedScores.SingleAsync()).ScoreId.Should().Be(later.Id);
+    }
+
+    [Test]
+    public async Task TiedPlays_ShouldMatchLoadedScoreOrderingWithoutReadingTheGraphs()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var db = database.Context;
+        var commands = new Commands();
+        await using var provider = Services(database, new Queue(), commands);
+        await using var scope = provider.CreateAsyncScope();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+
+        await database.AddScoreAsync(1, 600, isWin: true);
+        await database.AddScoreAsync(2, 600);
+        await database.AddScoreAsync(3, 600, beatLeader: false);
+
+        // A BeatLeader upload with no leaderboard ID still beats the later ScoreSaber play.
+        await db.BeatLeaderScores.ExecuteUpdateAsync(setters =>
+            setters.SetProperty(x => x.BeatLeaderScoreId, (BeatLeaderScoreId?)null));
+        await CheckWinnerAsync(2);
+
+        await db.BeatLeaderScores
+            .Where(x => x.Id == new ScoreId(1))
+            .ExecuteUpdateAsync(setters =>
+                setters.SetProperty(x => x.BeatLeaderScoreId, BeatLeaderScoreId.CreateUnsafe(8)));
+        await CheckWinnerAsync(1);
+
+        await db.BeatLeaderScores
+            .Where(x => x.Id == new ScoreId(2))
+            .ExecuteUpdateAsync(setters =>
+                setters.SetProperty(x => x.BeatLeaderScoreId, BeatLeaderScoreId.CreateUnsafe(7)));
+        await CheckWinnerAsync(1);
+
+        async Task CheckWinnerAsync(int expected)
+        {
+            commands.Reset();
+            await scores.RecalculatePlayerScoresForMapAsync(_map, _point, new PlayerId(1));
+
+            var ranked = await db.RankedScores
+                .Include(x => x.Score)
+                .ToArrayAsync();
+
+            ranked.Max()!.ScoreId.Should().Be(new ScoreId(expected));
+            ranked.Single(x => x.IsSelected).ScoreId.Should().Be(new ScoreId(expected));
+            commands.RankingRead.Should().Contain("GuildScoreVerdicts")
+                .And.NotContain("ScoreGraphTracker").And.NotContain("AccuracyTracker");
+        }
     }
 
     [Test]
@@ -357,6 +408,51 @@ public partial class PointCurveIngestionRegressionTests
             .SingleAsync(x => x.PlayerId == new PlayerId(player) && x.IsSelected)).RawPoints;
 
         reward.Should().Be(player == 1 ? 125 : 110);
+    }
+
+    [Test]
+    public async Task Replay_ShouldRecoverWhenANewLeaderWasCommittedWithoutUpdatingAnExistingCurve()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var queue = new Queue();
+        await using var provider = Services(database, queue, new Commands());
+        await using var scope = provider.CreateAsyncScope();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+
+        await SeedAsync(database, scope.ServiceProvider);
+        var leader = await database.AddScoreAsync(6, 850);
+
+        await scores.ExecuteAsync(leader);
+        // Simulate losing the queued work after the ranked score committed.
+        await queue.DequeueAsync(CancellationToken.None);
+        await scores.ExecuteAsync(leader);
+        await queue.DrainAsync();
+
+        var curve = await database.Context.RankedMapPointCurves.SingleAsync();
+
+        curve.BenchmarkAccuracies.Should().Equal(0.85, 0.7, 0.6, 0.5);
+    }
+
+    [Test]
+    public async Task Recalculation_ShouldRecoverATiedLeaderWhenTheQueuedRefreshWasLost()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var queue = new Queue();
+        await using var provider = Services(database, queue, new Commands());
+        await using var scope = provider.CreateAsyncScope();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+
+        await SeedAsync(database, scope.ServiceProvider);
+        var tie = await database.AddScoreAsync(6, 800, playerId: 2);
+
+        await scores.ExecuteAsync(tie);
+        await queue.DequeueAsync(CancellationToken.None);
+        await scores.RecalculateAsync(tie, null, CancellationToken.None);
+        await queue.DrainAsync();
+
+        var curve = await database.Context.RankedMapPointCurves.SingleAsync();
+
+        curve.BenchmarkAccuracies.Should().Equal(0.8, 0.8, 0.6, 0.5);
     }
 
     [Test]

@@ -61,6 +61,7 @@ public class PointCurveSelectionRegressionTests
     private sealed class RankCommands : DbCommandInterceptor
     {
         public List<Update> Updates { get; } = [];
+        public int PlayerLockCommands { get; private set; }
         public bool Capture { get; set; }
         public sealed record Update(int? PointId);
 
@@ -70,6 +71,9 @@ public class PointCurveSelectionRegressionTests
             InterceptionResult<int> result,
             CancellationToken cancellationToken = default)
         {
+            if (Capture && command.CommandText.Contains("pg_advisory_xact_lock_shared", StringComparison.Ordinal))
+                PlayerLockCommands++;
+
             if (!Capture || !command.CommandText.Contains("DENSE_RANK()", StringComparison.Ordinal))
                 return ValueTask.FromResult(result);
 
@@ -297,6 +301,40 @@ public class PointCurveSelectionRegressionTests
                         new PointCurveRequests.PutCurve(Samples(points)), CancellationToken.None))
                     .IsSuccess.Should().BeTrue();
         }
+    }
+
+    [Test]
+    public async Task MapPage_ShouldRecheckMembershipAndReportPassChangesOncePerPlayer()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+
+        await database.AddPlayerAsync(2);
+        await database.AddPlayerAsync(3);
+        var db = database.Context;
+        var first = await database.AddScoreAsync(1, 700);
+        var second = await database.AddScoreAsync(2, 650, playerId: 2);
+        var best = await database.AddScoreAsync(3, 900, playerId: 2);
+        var former = await database.AddScoreAsync(4, 950, playerId: 3);
+        var page = new[] { first.PlayerId, second.PlayerId, former.PlayerId };
+        await using var provider = Services(database, new Queue());
+        await using var scope = provider.CreateAsyncScope();
+        var scores = scope.ServiceProvider.GetRequiredService<ScoreAddOrUpdatePipeline>();
+
+        await scores.RecalculatePlayerScoresForMapAsync(_map, _point, first.PlayerId);
+        await db.ContextMembers.Where(x => x.PlayerId == former.PlayerId).ExecuteDeleteAsync();
+        await db.RankedMaps.ExecuteUpdateAsync(setters
+            => setters.SetProperty(x => x.Requirements.NeedConfirmation, true));
+        await database.AddVerdictAsync(second.Id);
+        await database.AddVerdictAsync(best.Id);
+
+        var changed = await scores.RecalculatePlayersForMapAsync(_map, _point, page, true, CancellationToken.None);
+
+        changed.Should().BeEquivalentTo(new[] { first.PlayerId, second.PlayerId });
+        (await db.RankedScores.AnyAsync(x => x.PlayerId == former.PlayerId)).Should().BeFalse();
+        (await db.PendingRankedScores.SingleAsync()).ScoreId.Should().Be(first.Id);
+        (await db.AcceptedRankedScores.SingleAsync(x => x.IsSelected)).ScoreId.Should().Be(best.Id);
+        (await scores.RecalculatePlayersForMapAsync(_map, _point, page, true, CancellationToken.None))
+            .Should().BeEmpty();
     }
 
     [Test]

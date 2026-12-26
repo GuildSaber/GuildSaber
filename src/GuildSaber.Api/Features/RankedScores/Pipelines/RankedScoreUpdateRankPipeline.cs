@@ -20,7 +20,7 @@ public static class RankedScoreUpdateRankPipeline
                       ORDER BY "{{nameof(ScoredRankedScore.RawPoints)}}" DESC, "{{nameof(RankedScore.EffectiveScore)}}" DESC
                   ) AS "NewRank"
               FROM "{{nameof(ServerDbContext.RankedScores)}}"
-              WHERE "{{nameof(RankedScore.RankedMapId)}}" = {0}
+              WHERE "{{nameof(RankedScore.RankedMapId)}}" = ANY({0})
                   AND ({1} = 0 OR "{{nameof(RankedScore.PointId)}}" = {1})
                   AND "{{nameof(RankedScore.IsSelected)}}"
                   AND "{{nameof(RankedScore.Type)}}" IN ({{(int)RankedScore.ERankedScoreType.Valid}}, {{(int)RankedScore.ERankedScoreType.Accepted}})
@@ -30,13 +30,13 @@ public static class RankedScoreUpdateRankPipeline
           """;
 
     /// <summary>
-    /// Updates the ranks for all allowed ranked scores on given ranked maps.
+    ///     Updates the ranks for all allowed ranked scores on given ranked maps.
     /// </summary>
     /// <param name="rankedMapIds">
-    /// The ranked map IDs to update the ranks for.
+    ///     The ranked map IDs to update the ranks for.
     /// </param>
     /// <param name="dbContext">
-    /// The database context to use for the operation.
+    ///     The database context to use for the operation.
     /// </param>
     /// <param name="pointId">Limits the rank update to one point when supplied.</param>
     /// <param name="token">Cancels lock acquisition and rank updates.</param>
@@ -44,17 +44,22 @@ public static class RankedScoreUpdateRankPipeline
         IEnumerable<RankedMapId> rankedMapIds,
         ServerDbContext dbContext, Point.PointId? pointId = null, CancellationToken token = default)
     {
-        foreach (var rankedMapId in rankedMapIds.Distinct().OrderBy(x => x.Value))
+        var batches = rankedMapIds
+            .Distinct()
+            .OrderBy(x => x.Value)
+            .Chunk(16);
+
+        foreach (var batch in batches)
             await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
-                (dbContext, rankedMapId, pointId),
+                (dbContext, batch, pointId),
                 static async (state, cancellationToken) =>
                 {
                     await using var transaction = await state.dbContext.Database
                         .BeginTransactionAsync(cancellationToken);
 
-                    await LockMapsAsync([state.rankedMapId], state.dbContext, cancellationToken);
+                    await LockMapsAsync(state.batch, state.dbContext, cancellationToken);
                     await UpdateLockedMapRanksAsync(
-                        [state.rankedMapId], state.dbContext, state.pointId, cancellationToken);
+                        state.batch, state.dbContext, state.pointId, cancellationToken);
 
                     await transaction.CommitAsync(cancellationToken);
                 }, token);
@@ -62,8 +67,8 @@ public static class RankedScoreUpdateRankPipeline
 
     /// <summary>Exclude a membership removal while scoring, including a player's first score on a map.</summary>
     /// <remarks>
-    /// Take this lock before any map locks. Scorers share it. Removal needs exclusive access to discover every
-    /// affected map. PostgreSQL's two-integer keys are separate from the bigint keys used for map locks.
+    ///     Take this lock before any map locks. Scorers share it. Removal needs exclusive access to discover every
+    ///     affected map. PostgreSQL's two-integer keys are separate from the bigint keys used for map locks.
     /// </remarks>
     internal static Task LockPlayerAsync(
         PlayerId playerId, ServerDbContext dbContext, bool exclusive, CancellationToken token)
@@ -76,28 +81,68 @@ public static class RankedScoreUpdateRankPipeline
             : dbContext.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock_shared(0, {playerId.Value})", token);
     }
 
+    internal static Task LockPlayerAndMapsAsync(
+        PlayerId playerId, RankedMapId[] mapIds, ServerDbContext dbContext, CancellationToken token)
+    {
+        if (dbContext.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Score locks require an active transaction.");
+
+        var ids = Array.ConvertAll(mapIds, static id => id.Value);
+
+        return dbContext.Database.ExecuteSqlAsync($"""
+                                                   SELECT pg_advisory_xact_lock_shared(0, {playerId.Value});
+                                                   SELECT pg_advisory_xact_lock(-id) FROM unnest({ids}) AS maps(id) ORDER BY id
+                                                   """, token);
+    }
+
+    internal static Task LockPlayersAsync(
+        IEnumerable<PlayerId> playerIds, ServerDbContext dbContext, CancellationToken token)
+    {
+        if (dbContext.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Player score locks require an active transaction.");
+
+        var ids = playerIds
+            .Select(id => id.Value)
+            .Distinct()
+            .Order()
+            .ToArray();
+
+        return dbContext.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock_shared(0, id) FROM unnest({ids}) AS players(id) ORDER BY id", token);
+    }
+
     /// <summary>Serializes score reads and writes per map across workers and API instances.</summary>
     /// <remarks>Acquire every affected map in the same order, before reading candidate scores.</remarks>
-    internal static async Task LockMapsAsync(
+    internal static Task LockMapsAsync(
         IEnumerable<RankedMapId> rankedMapIds, ServerDbContext dbContext, CancellationToken token)
     {
         if (dbContext.Database.CurrentTransaction is null)
             throw new InvalidOperationException("Map score locks require an active transaction.");
 
-        foreach (var rankedMapId in rankedMapIds.Distinct().OrderBy(x => x.Value))
-            // Map IDs are positive bigint values; reserve negative advisory keys for their score writes.
-            await dbContext.Database.ExecuteSqlAsync(
-                $"SELECT pg_advisory_xact_lock({-rankedMapId.Value})", token);
+        var ids = rankedMapIds
+            .Select(id => id.Value)
+            .Distinct()
+            .ToArray();
+
+        // Map IDs are positive bigint values. Reserve negative advisory keys for their score writes.
+        return ids.Length == 0
+            ? Task.CompletedTask
+            : dbContext.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock(-id) FROM unnest({ids}) AS maps(id) ORDER BY id", token);
     }
 
-    internal static async Task UpdateLockedMapRanksAsync(
+    internal static Task UpdateLockedMapRanksAsync(
         IEnumerable<RankedMapId> rankedMapIds, ServerDbContext dbContext, Point.PointId? pointId,
         CancellationToken token)
     {
-        foreach (var rankedMapId in rankedMapIds)
-            await dbContext.Database.ExecuteSqlAsync(FormattableStringFactory.Create(
-                _updateAllowedRankedScoresRankFormattableString,
-                rankedMapId.Value, pointId?.Value ?? 0
-            ), token);
+        var ids = rankedMapIds
+            .Select(id => id.Value)
+            .ToArray();
+
+        return ids.Length == 0
+            ? Task.CompletedTask
+            : dbContext.Database.ExecuteSqlAsync(
+                FormattableStringFactory.Create(_updateAllowedRankedScoresRankFormattableString,
+                    ids, pointId?.Value ?? 0), token);
     }
 }

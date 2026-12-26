@@ -153,9 +153,7 @@ public sealed class RetryBeatLeaderScoreStatisticsJob(
                 var players = map.Select(x => x.PlayerId).Distinct().ToArray();
                 foreach (var point in context.Points)
                 {
-                    foreach (var player in players)
-                        await scores.RecalculatePlayerScoresForMapAsync(map.Key, point.Id, player, updateRanks: false,
-                            token);
+                    await scores.RecalculatePlayersForMapAsync(map.Key, point.Id, players, updateRanks: false, token);
 
                     // A previous attempt may have saved the new curve before it finished reranking other players.
                     if (point.CurveSettings is

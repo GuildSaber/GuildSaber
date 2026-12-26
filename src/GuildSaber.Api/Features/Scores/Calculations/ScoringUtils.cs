@@ -47,14 +47,28 @@ public static class ScoringUtils
                 var adder => EffectiveScore.CreateUnsafe((int)(baseScore * adder)).Value
             };
 
+    internal readonly record struct ScoreInput(
+        BaseScore BaseScore, EModifiers Modifiers, bool IsFullCombo, float? TotalPauseDurationSec);
+
     public static RankedScore.ERankedScoreType RecalculateRankedScoreType(
         ScoreVerdictDecision? verdict,
         AbstractScore score,
         RankedMapRequirements requirements,
         SongDifficultyStats songDifficultyStats,
         out EInvalidReason invalidReason)
+        => RecalculateRankedScoreType(verdict,
+            new ScoreInput(score.BaseScore, score.Modifiers, score.IsFullCombo,
+                score.Statistics?.WinTracker.PauseStatistics?.TotalPauseDuration),
+            requirements, songDifficultyStats.MaxScore, out invalidReason);
+
+    internal static RankedScore.ERankedScoreType RecalculateRankedScoreType(
+        ScoreVerdictDecision? verdict,
+        ScoreInput score,
+        RankedMapRequirements requirements,
+        MaxScore maxScore,
+        out EInvalidReason invalidReason)
     {
-        invalidReason = CalculateInvalidReason(score, requirements, songDifficultyStats);
+        invalidReason = CalculateInvalidReason(score, requirements, maxScore);
 
         if (invalidReason != EInvalidReason.Unspecified)
             return RankedScore.ERankedScoreType.Invalid;
@@ -69,7 +83,7 @@ public static class ScoringUtils
     }
 
     private static EInvalidReason CalculateInvalidReason(
-        AbstractScore score, RankedMapRequirements requirements, SongDifficultyStats songDifficultyStats)
+        ScoreInput score, RankedMapRequirements requirements, MaxScore maxScore)
     {
         var invalidReason = EInvalidReason.Unspecified;
 
@@ -78,14 +92,14 @@ public static class ScoringUtils
 
         if (requirements.MaxPauseDurationSec is not null)
         {
-            if (score.Statistics?.WinTracker.PauseStatistics is not { } pauses)
+            if (score.TotalPauseDurationSec is not { } duration)
                 invalidReason |= EInvalidReason.MissingPauseStatistics;
-            else if (pauses.TotalPauseDuration > requirements.MaxPauseDurationSec)
+            else if (duration > requirements.MaxPauseDurationSec)
                 invalidReason |= EInvalidReason.PausedTooMuch;
         }
 
         if (requirements.MinAccuracy is { } minimumAccuracy
-            && (!Accuracy.From(score.BaseScore, songDifficultyStats.MaxScore).TryGetValue(out var accuracy)
+            && (!Accuracy.From(score.BaseScore, maxScore).TryGetValue(out var accuracy)
                 || accuracy < minimumAccuracy))
             invalidReason |= EInvalidReason.MinAccuracyRequirements;
 
@@ -106,16 +120,21 @@ public static class ScoringUtils
         Point point,
         RankedMapRating rating,
         CustomCurve? mapAccuracyCurve = null)
-    {
-        var basePoints = point.CurveSettings.Difficulty.ProjectValue(rating.DiffStar);
+        => CalculateRawPoints(baseScore, maxScore, point.CurveSettings, rating.DiffStar, mapAccuracyCurve);
 
-        if (point.CurveSettings.AccuracyBonusRatio == 0 || !Accuracy.From(baseScore, maxScore)
+    internal static RawPoints CalculateRawPoints(
+        BaseScore baseScore, MaxScore maxScore, CurveSettings settings, DifficultyStar difficulty,
+        CustomCurve? mapAccuracyCurve)
+    {
+        var basePoints = settings.Difficulty.ProjectValue(difficulty);
+
+        if (settings.AccuracyBonusRatio == 0 || !Accuracy.From(baseScore, maxScore)
                 .TryGetValue(out var accuracy))
             return RawPoints.TryCreate((float)basePoints).Unwrap();
 
         return AccuracyCurveMath.Calculate(
-                basePoints, point.CurveSettings.AccuracyBonusRatio, accuracy,
-                mapAccuracyCurve ?? point.CurveSettings.Accuracy)
+                basePoints, settings.AccuracyBonusRatio, accuracy,
+                mapAccuracyCurve ?? settings.Accuracy)
             .Unwrap();
     }
 

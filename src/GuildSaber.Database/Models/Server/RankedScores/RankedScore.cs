@@ -41,7 +41,17 @@ public abstract class RankedScore : IComparable<RankedScore>
 
     public enum ERankedScoreType : byte { Valid = 0, Invalid = 1, Pending = 2, Accepted = 3, Refused = 4 }
 
-    public int CompareTo(RankedScore? other) => other switch
+    public int CompareTo(RankedScore? other)
+        => CompareTo(other, static rank => (rank.Score?.Type == AbstractScore.EScoreType.BeatLeader,
+            (rank.Score as BeatLeaderScore)?.BeatLeaderScoreId));
+
+    /// <summary>Use the same ordering when only the fields needed to break ties were loaded.</summary>
+    public static IComparer<RankedScore> CreateComparer(
+        Func<RankedScore, (bool IsBeatLeader, BeatLeaderScoreId? Id)> getSource)
+        => Comparer<RankedScore>.Create((left, right) => left?.CompareTo(right, getSource) ?? (right is null ? 0 : -1));
+
+    private int CompareTo(
+        RankedScore? other, Func<RankedScore, (bool IsBeatLeader, BeatLeaderScoreId? Id)> getSource) => other switch
     {
         // Surely this score is better than a non-existing one.
         null => 1,
@@ -55,7 +65,7 @@ public abstract class RankedScore : IComparable<RankedScore>
                 {
                     0 => EffectiveScore.CompareTo(otherRankedScore.EffectiveScore) switch
                     {
-                        0 => PreferBlScore(otherRankedScore),
+                        0 => PreferBlScore(otherRankedScore, getSource(this), getSource(otherRankedScore)),
                         var effectiveScoreComparison => effectiveScoreComparison
                     },
                     var rawPointsComparison => rawPointsComparison
@@ -76,7 +86,7 @@ public abstract class RankedScore : IComparable<RankedScore>
                 // We make sure to prioritize scores that are inclined to giving points.
                 0 => IsGivingPointOrPending().CompareTo(other.IsGivingPointOrPending()) switch
                 {
-                    0 => PreferBlScore(other),
+                    0 => PreferBlScore(other, getSource(this), getSource(other)),
                     var x => x
                 },
                 var x => x
@@ -93,26 +103,20 @@ public abstract class RankedScore : IComparable<RankedScore>
     /// 1 if this score should be preferred over the other, -1 if the other should be preferred, 0 if they are equal in terms
     /// of preference.
     /// </returns>
-    private int PreferBlScore(RankedScore other) => Score switch
+    private int PreferBlScore(RankedScore other,
+        (bool IsBeatLeader, BeatLeaderScoreId? Id) left, (bool IsBeatLeader, BeatLeaderScoreId? Id) right)
     {
-        { Type: AbstractScore.EScoreType.BeatLeader } => other.Score switch
+        if (left.IsBeatLeader != right.IsBeatLeader) return left.IsBeatLeader ? 1 : -1;
+        if (!left.IsBeatLeader) return ScoreId.Value.CompareTo(other.ScoreId.Value);
+
+        return (left.Id, right.Id) switch
         {
-            { Type: AbstractScore.EScoreType.BeatLeader } => (((BeatLeaderScore)Score).BeatLeaderScoreId,
-                    ((BeatLeaderScore)other.Score).BeatLeaderScoreId) switch
-                {
-                    (null, null) => ScoreId.Value.CompareTo(other.ScoreId.Value),
-                    (not null, null) => 1,
-                    (null, not null) => -1,
-                    ({ } blId, { } otherBlId) => ((int)blId).CompareTo(otherBlId)
-                },
-            _ => 1
-        },
-        _ => other.Score switch
-        {
-            { Type: AbstractScore.EScoreType.BeatLeader } => -1,
-            _ => ScoreId.Value.CompareTo(other.ScoreId.Value)
-        }
-    };
+            (null, null) => ScoreId.Value.CompareTo(other.ScoreId.Value),
+            (not null, null) => 1,
+            (null, not null) => -1,
+            ({ } blId, { } otherBlId) => ((int)blId).CompareTo(otherBlId)
+        };
+    }
 
     private bool IsGivingPointOrPending() => this is PointGivingRankedScore or PendingRankedScore;
 }
