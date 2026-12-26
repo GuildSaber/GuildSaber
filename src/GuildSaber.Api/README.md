@@ -103,11 +103,12 @@ separate origin access controls to require Cloudflare.
 The API groups addresses by IPv4 or IPv6 /64. Each address may have 48 outstanding requests, including
 queued reads. Each instance runs at most 128 requests at a time. Both limits apply before authentication.
 
-Common mod and website GETs marked with `WithPlayerReadQueue()` can run up to 96 at once, leaving room
-for edits and sign-ins. Up to 10,000 more can wait in arrival order for up to 20 seconds. Waiting callers
-hold an address slot and consume their normal request budget. They do not hold a process slot or a database
-connection. Disconnecting cancels the wait. Excess requests and expired waits receive HTTP 429. Unmarked
-routes still reject immediately when the process is full.
+Common mod and website GETs marked with `WithPlayerReadQueue()` share 96 slots, including both player
+and context-wide ranked score lists. This leaves room for edits and sign-ins. Up to 10,000 more requests
+can wait in arrival order for up to 20 seconds. Waiting callers hold an address slot and consume their
+normal request budget. They do not hold a process slot or a database connection. Disconnecting cancels
+the wait. Excess requests and expired waits receive HTTP 429. Unmarked routes still reject immediately
+when the process is full.
 
 Achievement playlist downloads have a separate queue across all achievements, callers and filters.
 Up to 16 downloads can run at once per instance, enough for two Discord batches. Another 128 can wait
@@ -122,7 +123,7 @@ Each of the following buckets starts full and replenishes once per second up to 
 | General traffic before authentication | Address | 180 | 20 | `RequestBurst`, `RequestsPerSecond` |
 | Sign-in, linking and callbacks, separate from general traffic | Address | 30 | 2 | `SignInBurst`, `SignInsPerSecond` |
 | Ordinary writes | Player or fallback address | 60 | 10 | `WriteBurst`, `WritesPerSecond` |
-| Costly operations such as uploads, provider lookups, point creation and sync | Player or fallback address | 15 | 1 | `ExpensiveBurst`, `ExpensivePerSecond` |
+| Costly operations such as uploads, provider lookups, achievement definition writes, point creation and sync | Player or fallback address | 15 | 1 | `ExpensiveBurst`, `ExpensivePerSecond` |
 
 Use positive integers in API configuration, for example `RateLimits__WritesPerSecond=10`.
 With Compose, add any overrides to the `api` service's `environment` block.

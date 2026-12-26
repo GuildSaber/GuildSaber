@@ -40,6 +40,8 @@ namespace GuildSaber.Common.UnitTests.Features.PointCurves;
 [PublicAPI]
 public class PointCurveHttpTests
 {
+    private static readonly PointId _pointId = new(3);
+
     private sealed class TestAuthentication(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
@@ -216,33 +218,33 @@ public class PointCurveHttpTests
 
         var put = new ClientRequests.PutCurve([new Sample(0, 0), new Sample(0.6, 0.4), new Sample(1, 1)]);
 
-        (await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), 3, put))
+        (await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), _pointId, put))
             .Error.Should().Contain("401");
 
         AsPlayer(http, "2");
 
-        (await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), 3, put))
+        (await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), _pointId, put))
             .Error.Should().Contain("403");
 
         AsPlayer(http, "1");
         http.DefaultRequestHeaders.Remove(SessionCookieDefaults.RequestVerificationHeaderName);
 
-        (await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), 3, put))
+        (await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), _pointId, put))
             .Error.Should().Contain("403");
 
         http.DefaultRequestHeaders.Add(
             SessionCookieDefaults.RequestVerificationHeaderName,
             SessionCookieDefaults.RequestVerificationHeaderValue);
 
-        (await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), 3, put))
+        (await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), _pointId, put))
             .IsSuccess.Should().BeTrue();
         host.Queue.Count.Should().Be(1);
 
         AsPlayer(http, null);
 
-        (await client.PointCurves.GetCurveAsync(new ContextId(2), new RankedMapId(1), 3))
+        (await client.PointCurves.GetCurveAsync(new ContextId(2), new RankedMapId(1), _pointId))
             .IsSuccess.Should().BeTrue();
-        (await client.PointCurves.PreviewAsync(new ContextId(2), new RankedMapId(1), 3,
+        (await client.PointCurves.PreviewAsync(new ContextId(2), new RankedMapId(1), _pointId,
                 new ClientRequests.Preview(Accuracies: [0.6])))
             .Value.Values.Single().RawPoints.Should().Be(110);
     }
@@ -259,14 +261,15 @@ public class PointCurveHttpTests
 
         (await database.Context.Members.SingleAsync()).Permissions.Should().Be(Member.EPermission.GuildLeader);
 
-        (await client.PointCurves.UpdateSettingsAsync(new GuildId(2), 3, Settings(new ClientPolicy.EditableMapCurve())))
+        (await client.PointCurves.UpdateSettingsAsync(new GuildId(2), _pointId,
+                Settings(new ClientPolicy.EditableMapCurve())))
             .IsSuccess.Should().BeTrue();
 
-        (await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), 3,
+        (await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), _pointId,
                 new ClientRequests.PutCurve([new Sample(0, 0), new Sample(0.6, 0.4), new Sample(1, 1)])))
             .Value.IsMapOverride.Should().BeTrue();
 
-        (await client.PointCurves.DeleteCurveAsync(new ContextId(2), new RankedMapId(1), 3))
+        (await client.PointCurves.DeleteCurveAsync(new ContextId(2), new RankedMapId(1), _pointId))
             .Value.IsMapOverride.Should().BeFalse();
     }
 
@@ -281,15 +284,15 @@ public class PointCurveHttpTests
         using var client = new Client::GuildSaber.CSharpClient.GuildSaberClient(http, http.BaseAddress!, null);
         var api = client.PointCurves;
 
-        var settings = await api.GetSettingsAsync(new GuildId(2), 3);
+        var settings = await api.GetSettingsAsync(new GuildId(2), _pointId);
 
         settings.Value!.Policy.Should().BeOfType<ClientPolicy.EditableMapCurve>();
         settings.Value.AccuracyBonusRatio.Should().Be(0.25);
 
-        (await api.GetCurveAsync(new ContextId(2), new RankedMapId(1), 3))
+        (await api.GetCurveAsync(new ContextId(2), new RankedMapId(1), _pointId))
             .Value!.IsMapOverride.Should().BeFalse();
 
-        var stored = await api.PutCurveAsync(new ContextId(2), new RankedMapId(1), 3,
+        var stored = await api.PutCurveAsync(new ContextId(2), new RankedMapId(1), _pointId,
             new ClientRequests.PutCurve([new Sample(0, 0), new Sample(0.6, 0.4), new Sample(1, 1)]));
 
         stored.Value.IsMapOverride.Should().BeTrue();
@@ -299,19 +302,19 @@ public class PointCurveHttpTests
             new Sample(0, 0));
         stored.Value.UpdatedAt.Should().NotBeNull();
 
-        var preview = await api.PreviewAsync(new ContextId(2), new RankedMapId(1), 3,
+        var preview = await api.PreviewAsync(new ContextId(2), new RankedMapId(1), _pointId,
             new ClientRequests.Preview([new Sample(0, 0), new Sample(0.6, 0.8), new Sample(1, 1)], [0.6]));
 
         preview.Value.BasePoints.Should().Be(100);
         preview.Value.MaximumAdditionalPoints.Should().Be(25);
         preview.Value.Values.Single().RawPoints.Should().Be(120);
-        (await api.GetCurveAsync(new ContextId(2), new RankedMapId(1), 3))
+        (await api.GetCurveAsync(new ContextId(2), new RankedMapId(1), _pointId))
             .Value!.Points.Should().Equal(stored.Value.Points);
         host.Queue.Count.Should().Be(1, "preview must not queue a score refresh");
 
         var duplicateRequest = new ClientRequests.PutCurve(
             [new Sample(0, 0), new Sample(0.6, 0.2), new Sample(0.6, 0.7), new Sample(1, 1)]);
-        var duplicate = await api.PutCurveAsync(new ContextId(2), new RankedMapId(1), 3, duplicateRequest);
+        var duplicate = await api.PutCurveAsync(new ContextId(2), new RankedMapId(1), _pointId, duplicateRequest);
 
         duplicate.Error.Should().Contain("400");
 
@@ -328,7 +331,7 @@ public class PointCurveHttpTests
             .Should().BeTrue();
 
         var invalidAccuracyRequest = new ClientRequests.Preview(Accuracies: [60]);
-        var invalidAccuracy = await api.PreviewAsync(new ContextId(2), new RankedMapId(1), 3,
+        var invalidAccuracy = await api.PreviewAsync(new ContextId(2), new RankedMapId(1), _pointId,
             invalidAccuracyRequest);
 
         invalidAccuracy.Error.Should().Contain("400");
@@ -350,9 +353,9 @@ public class PointCurveHttpTests
 
         missing.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        (await api.DeleteCurveAsync(new ContextId(2), new RankedMapId(1), 3))
+        (await api.DeleteCurveAsync(new ContextId(2), new RankedMapId(1), _pointId))
             .Value.IsMapOverride.Should().BeFalse();
-        (await api.DeleteCurveAsync(new ContextId(2), new RankedMapId(1), 3))
+        (await api.DeleteCurveAsync(new ContextId(2), new RankedMapId(1), _pointId))
             .Value.IsMapOverride.Should().BeFalse();
     }
 
@@ -372,27 +375,28 @@ public class PointCurveHttpTests
             DefaultAccuracyCurve = []
         };
 
-        (await api.UpdateSettingsAsync(new GuildId(2), 3, settings)).Value.DefaultAccuracyCurve.Should().BeEmpty();
-        (await api.GetSettingsAsync(new GuildId(2), 3)).Value!.DefaultAccuracyCurve.Should().BeEmpty();
-        (await api.GetCurveAsync(new ContextId(2), new RankedMapId(1), 3)).Value!.Points.Should().BeEmpty();
+        (await api.UpdateSettingsAsync(new GuildId(2), _pointId, settings)).Value.DefaultAccuracyCurve.Should()
+            .BeEmpty();
+        (await api.GetSettingsAsync(new GuildId(2), _pointId)).Value!.DefaultAccuracyCurve.Should().BeEmpty();
+        (await api.GetCurveAsync(new ContextId(2), new RankedMapId(1), _pointId)).Value!.Points.Should().BeEmpty();
 
-        var preview = await api.PreviewAsync(new ContextId(2), new RankedMapId(1), 3,
+        var preview = await api.PreviewAsync(new ContextId(2), new RankedMapId(1), _pointId,
             new ClientRequests.Preview(Accuracies: [0.6, 1]));
 
         preview.Value.Curve.Points.Should().BeEmpty();
         preview.Value.MaximumAdditionalPoints.Should().Be(0);
         preview.Value.Values.Should().OnlyContain(x => x.RawPoints.Equals(100f) && x.BonusFraction.Equals(0d));
 
-        (await api.UpdateSettingsAsync(new GuildId(2), 3, settings with { AccuracyBonusRatio = 0.25 }))
+        (await api.UpdateSettingsAsync(new GuildId(2), _pointId, settings with { AccuracyBonusRatio = 0.25 }))
             .Error.Should().Contain("400");
 
-        (await api.UpdateSettingsAsync(new GuildId(2), 3, settings with
+        (await api.UpdateSettingsAsync(new GuildId(2), _pointId, settings with
         {
             AccuracyBonusRatio = 0.25,
             DefaultAccuracyCurve = [new Sample(0, 0), new Sample(1, 1)]
         })).IsSuccess.Should().BeTrue();
 
-        (await api.PreviewAsync(new ContextId(2), new RankedMapId(1), 3,
+        (await api.PreviewAsync(new ContextId(2), new RankedMapId(1), _pointId,
                 new ClientRequests.Preview(Accuracies: [0.6])))
             .Value.Values.Single().RawPoints.Should().Be(115);
     }
@@ -413,13 +417,13 @@ public class PointCurveHttpTests
             ? new ClientPolicy.ScoreDerivedMapCurve([0.9, 0.8, 0.7])
             : new ClientPolicy.Shared();
 
-        (await client.PointCurves.UpdateSettingsAsync(new GuildId(2), 3, Settings(policy)))
+        (await client.PointCurves.UpdateSettingsAsync(new GuildId(2), _pointId, Settings(policy)))
             .IsSuccess.Should().BeTrue();
-        (await client.PointCurves.GetCurveAsync(new ContextId(2), new RankedMapId(1), 3))
+        (await client.PointCurves.GetCurveAsync(new ContextId(2), new RankedMapId(1), _pointId))
             .Value!.Editable.Should().BeFalse();
 
         var putRequest = new ClientRequests.PutCurve([new Sample(0, 0), new Sample(1, 1)]);
-        var put = await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), 3, putRequest);
+        var put = await client.PointCurves.PutCurveAsync(new ContextId(2), new RankedMapId(1), _pointId, putRequest);
 
         put.Error.Should().Contain("409");
 
@@ -435,7 +439,7 @@ public class PointCurveHttpTests
             .GetString()
             .Should().Be("curve_read_only");
 
-        var delete = await client.PointCurves.DeleteCurveAsync(new ContextId(2), new RankedMapId(1), 3);
+        var delete = await client.PointCurves.DeleteCurveAsync(new ContextId(2), new RankedMapId(1), _pointId);
 
         delete.Error.Should().Contain("409");
 
@@ -457,6 +461,8 @@ public class PointCurveHttpTests
     public async Task HttpResources_ShouldMatchRouteContextAndRequireThePointToBeAttached()
     {
         await using var database = await PointCurveTestDatabase.CreateAsync();
+        var unattachedPointId = new PointId(4);
+
         database.Context.AddRange(
             new Context
             {
@@ -466,7 +472,7 @@ public class PointCurveHttpTests
             },
             new Point
             {
-                Id = new PointId(4),
+                Id = unattachedPointId,
                 GuildId = new GuildId(2),
                 Info = PointInfo.TryCreate("Other", "Other point").Value,
                 CurveSettings = new CurveSettings
@@ -488,17 +494,17 @@ public class PointCurveHttpTests
         using var client = new Client::GuildSaber.CSharpClient.GuildSaberClient(http, http.BaseAddress!, null);
         var api = client.PointCurves;
 
-        (await api.GetSettingsAsync(new GuildId(2), 4)).Value.Should().NotBeNull();
-        (await api.GetSettingsAsync(new GuildId(3), 3)).Value.Should().BeNull();
+        (await api.GetSettingsAsync(new GuildId(2), unattachedPointId)).Value.Should().NotBeNull();
+        (await api.GetSettingsAsync(new GuildId(3), _pointId)).Value.Should().BeNull();
 
-        (await api.GetCurveAsync(new ContextId(3), new RankedMapId(1), 3)).Value.Should().BeNull();
-        (await api.GetCurveAsync(new ContextId(2), new RankedMapId(1), 4)).Value.Should().BeNull();
+        (await api.GetCurveAsync(new ContextId(3), new RankedMapId(1), _pointId)).Value.Should().BeNull();
+        (await api.GetCurveAsync(new ContextId(2), new RankedMapId(1), unattachedPointId)).Value.Should().BeNull();
 
         var shape = new ClientRequests.PutCurve([new Sample(0, 0), new Sample(1, 1)]);
 
-        (await api.PutCurveAsync(new ContextId(3), new RankedMapId(1), 3, shape))
+        (await api.PutCurveAsync(new ContextId(3), new RankedMapId(1), _pointId, shape))
             .Error.Should().Contain("404");
-        (await api.PutCurveAsync(new ContextId(2), new RankedMapId(1), 4, shape))
+        (await api.PutCurveAsync(new ContextId(2), new RankedMapId(1), unattachedPointId, shape))
             .Error.Should().Contain("404");
     }
 }

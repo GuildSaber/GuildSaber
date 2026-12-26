@@ -28,6 +28,8 @@ public class GuildService(ServerDbContext dbContext, TimeProvider timeProvider, 
         public record TooManyGuildsAsLeader(int CurrentCount, int MaxCount) : CreateResponse;
     }
 
+    public readonly record struct PatchPermissions(bool CanChangeStatus, bool CanTransferDiscordServer);
+
     public closed record PatchError
     {
         public sealed record NotFound : PatchError;
@@ -92,14 +94,15 @@ public class GuildService(ServerDbContext dbContext, TimeProvider timeProvider, 
     }
 
     public async Task<Result<GuildResponses.Guild, PatchError>> PatchAsync(
-        GuildId guildId, JsonPatchDocument<GuildResponses.Guild> patch, bool manager, CancellationToken token)
+        GuildId guildId, JsonPatchDocument<GuildResponses.Guild> patch, PatchPermissions permissions,
+        CancellationToken token)
     {
         try
         {
             return await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(
-                (service: this, guildId, patch, manager),
+                (service: this, guildId, patch, permissions),
                 static (state, token) => state.service.ApplyPatchAsync(
-                    state.guildId, state.patch, state.manager, token), token);
+                    state.guildId, state.patch, state.permissions, token), token);
         }
         catch (Exception exception) when (exception.GetBaseException() is PostgresException { SqlState: var code }
                                           && code is PostgresErrorCodes.SerializationFailure
@@ -110,7 +113,8 @@ public class GuildService(ServerDbContext dbContext, TimeProvider timeProvider, 
     }
 
     private async Task<Result<GuildResponses.Guild, PatchError>> ApplyPatchAsync(
-        GuildId guildId, JsonPatchDocument<GuildResponses.Guild> patch, bool manager, CancellationToken token)
+        GuildId guildId, JsonPatchDocument<GuildResponses.Guild> patch, PatchPermissions permissions,
+        CancellationToken token)
     {
         // Keep the patch snapshot and any transfer of a Discord server in one transaction.
         dbContext.ChangeTracker.Clear();
@@ -143,7 +147,8 @@ public class GuildService(ServerDbContext dbContext, TimeProvider timeProvider, 
         if (updated.Id != guildId) return Invalid("id", "Guild ID is read-only.");
         if (updated.Info.CreatedAt != createdAt) return Invalid("info.createdAt", "Creation time is read-only.");
         if (!Enum.IsDefined(updated.Status)) return Invalid("status", "Unknown guild status.");
-        if (updated.Status != status && !manager) return Invalid("status", "Only managers can modify guild status.");
+        if (updated.Status != status && !permissions.CanChangeStatus)
+            return Invalid("status", "Only managers can modify guild status.");
 
         if (!ValidateGuildRequest(updated.Info, updated.Requirements, updated.DiscordInfo.InviteCode,
                 createdAt).TryGetValue(out var validated, out var validationErrors))
@@ -157,7 +162,7 @@ public class GuildService(ServerDbContext dbContext, TimeProvider timeProvider, 
             var otherGuilds = dbContext.Guilds
                 .Where(x => x.Id != guildId && x.DiscordInfo.MainDiscordGuildId == newDiscordId);
 
-            if (manager)
+            if (permissions.CanTransferDiscordServer)
                 await otherGuilds.ExecuteUpdateAsync(
                     setters => setters.SetProperty(x => x.DiscordInfo, default(GuildDiscordInfo)), token);
             else if (await otherGuilds.AnyAsync(token))

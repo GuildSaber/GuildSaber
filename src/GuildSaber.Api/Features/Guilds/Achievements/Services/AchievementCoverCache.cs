@@ -13,13 +13,21 @@ public sealed class AchievementCoverCache(
     IOptions<LinkSettings> links,
     HybridCache cache) : IDisposable
 {
+    private const int CoverCacheSizeBytes = 32 * 1024 * 1024;
+
+    // Charge a small entry even for a missing image so repeated 404s cannot fill the cache without a bound.
+    private const int MissingCoverSizeBytes = 128;
+    private static readonly TimeSpan _downloadTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _missingCoverLifetime = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _coverLifetime = TimeSpan.FromMinutes(1);
+
     // Let HybridCache share in-flight downloads and cancellation, but give encoded covers their own byte limit.
     private static readonly HybridCacheEntryOptions _downloadOptions = new()
     {
         Flags = HybridCacheEntryFlags.DisableLocalCache | HybridCacheEntryFlags.DisableDistributedCache
     };
 
-    private readonly MemoryCache _covers = new(new MemoryCacheOptions { SizeLimit = 32 * 1024 * 1024 });
+    private readonly MemoryCache _covers = new(new MemoryCacheOptions { SizeLimit = CoverCacheSizeBytes });
     private readonly Lock _gate = new();
     private long _revision;
 
@@ -56,11 +64,12 @@ public sealed class AchievementCoverCache(
         string? image;
 
         // The cover is optional. Don't spend the playlist client's timeout on CDN retries.
-        client.Timeout = TimeSpan.FromSeconds(2);
+        client.Timeout = _downloadTimeout;
         client.MaxResponseContentBufferSize = ImageUploadLimits.MaxBytes;
         try
         {
             var bytes = await client.GetByteArrayAsync(uri, token);
+
             if (bytes.Length == 0) return null;
 
             image = $"data:image/png;base64,{Convert.ToBase64String(bytes)}";
@@ -82,8 +91,8 @@ public sealed class AchievementCoverCache(
             if (revision == _revision)
                 _covers.Set(achievementId, image, new MemoryCacheEntryOptions
                 {
-                    Size = image is null ? 128 : image.Length * sizeof(char),
-                    AbsoluteExpirationRelativeToNow = image is null ? TimeSpan.FromSeconds(10) : TimeSpan.FromMinutes(1)
+                    Size = image is null ? MissingCoverSizeBytes : image.Length * sizeof(char),
+                    AbsoluteExpirationRelativeToNow = image is null ? _missingCoverLifetime : _coverLifetime
                 });
         }
 

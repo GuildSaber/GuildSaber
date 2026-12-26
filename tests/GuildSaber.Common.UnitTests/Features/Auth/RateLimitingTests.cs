@@ -6,6 +6,8 @@ using System.Text.Json;
 using AwesomeAssertions;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth;
+using GuildSaber.Api.Features.Guilds;
+using GuildSaber.Api.Features.Guilds.Achievements.Http;
 using GuildSaber.Api.Features.RankedScores.Http;
 using GuildSaber.Api.Setup;
 using GuildSaber.Database.Contexts.Server;
@@ -261,11 +263,13 @@ public class RateLimitingTests
     }
 
     [Test]
-    public async Task ProviderRequests_ShouldStopBeforeStartingWorkAndLeaveOrdinaryEditsAvailable()
+    public async Task ExpensiveRequests_ShouldLimitLookupsAndAchievementWritesButAllowOrdinaryEdits()
     {
+        const string achievements = "/contexts/2/achievements";
         var calls = 0;
         await using var app = CreateHost("ExpensiveBurst");
 
+        AchievementEndpoints.MapEndpoints(app);
         app.MapPost("/lookup", () => Interlocked.Increment(ref calls)).WithExpensiveRequestLimit();
         await app.StartAsync();
 
@@ -273,6 +277,9 @@ public class RateLimitingTests
 
         await ExpectStatusAsync(client.PostAsync("/lookup", null), HttpStatusCode.OK);
         await ExpectStatusAsync(client.PostAsync("/lookup", null), HttpStatusCode.TooManyRequests);
+        await ExpectStatusAsync(client.PostAsync(achievements, null), HttpStatusCode.TooManyRequests);
+        await ExpectStatusAsync(client.PutAsync($"{achievements}/1", null), HttpStatusCode.TooManyRequests);
+        await ExpectStatusAsync(client.DeleteAsync($"{achievements}/1"), HttpStatusCode.TooManyRequests);
         await ExpectStatusAsync(client.PutAsync("/maps/1", null), HttpStatusCode.OK);
         calls.Should().Be(1);
     }
@@ -441,6 +448,10 @@ public class RateLimitingTests
             response.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
             response.Headers.RetryAfter!.Delta.Should().Be(TimeSpan.FromSeconds(1));
             response.Headers.CacheControl!.NoStore.Should().BeTrue();
+
+            await ExpectStatusAsync(first.GetAsync("/contexts/2/ranked-scores", token),
+                HttpStatusCode.TooManyRequests);
+
             // A profile issues these reads alongside its stats. They must not take the remaining edit slot.
             foreach (var player in new[] { "1", "@me" })
             {
@@ -535,6 +546,7 @@ public class RateLimitingTests
             policy.WithOrigins("https://website.test").AllowCredentials().AllowAnyMethod().AllowAnyHeader()));
         builder.Services.AddOutputCache();
         builder.Services.AddDbContext<ServerDbContext>();
+        builder.Services.AddGuildsFeature();
         builder.AddTrustedProxies().AddRequestLimits();
 
         var app = builder.Build();

@@ -8,6 +8,7 @@ namespace GuildSaber.Api.Setup;
 
 public static class ForwardedHeadersSetup
 {
+    private const int OriginSecretHexLength = 64;
     private const string OriginSecretKey = "ReverseProxy:CloudflareOriginSecret";
     private const string OriginHeader = "X-GuildSaber-Origin";
 
@@ -30,8 +31,8 @@ public static class ForwardedHeadersSetup
             .PostConfigure(options => Configure(options, proxies))
             .Validate(options => string.IsNullOrEmpty(secret)
                                  || options.ForwardedHeaders != ForwardedHeaders.None
-                                 && secret.Length == 64 && secret.All(char.IsAsciiHexDigit),
-                "ReverseProxy:CloudflareOriginSecret requires a trusted proxy and 64 hexadecimal characters.");
+                                 && secret.Length == OriginSecretHexLength && secret.All(char.IsAsciiHexDigit),
+                $"{OriginSecretKey} requires a trusted proxy and {OriginSecretHexLength} hexadecimal characters.");
 
         return builder;
     }

@@ -9,6 +9,9 @@ namespace GuildSaber.Api.Setup;
 
 public static class ApiDefaultsSetup
 {
+    private const int OutputCacheSizeBytes = 32 * 1024 * 1024;
+    private const int MaxCachedResponseBytes = 1024 * 1024;
+
     public static WebApplicationBuilder AddApiDefaults(this WebApplicationBuilder builder)
     {
         builder.Services.ConfigureHttpJsonOptions(options =>
@@ -32,8 +35,8 @@ public static class ApiDefaultsSetup
 
         builder.Services.AddOutputCache(options =>
         {
-            options.SizeLimit = 32 * 1024 * 1024;
-            options.MaximumBodySize = 1024 * 1024;
+            options.SizeLimit = OutputCacheSizeBytes;
+            options.MaximumBodySize = MaxCachedResponseBytes;
         });
         builder.Services.AddOpenApi(options =>
         {

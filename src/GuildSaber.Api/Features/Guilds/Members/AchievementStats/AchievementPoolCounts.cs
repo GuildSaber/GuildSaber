@@ -8,9 +8,12 @@ namespace GuildSaber.Api.Features.Guilds.Members.AchievementStats;
 
 internal sealed class AchievementPoolCounts : IDisposable
 {
+    private const int MaxSnapshots = 128;
     private const int MaxPoolsPerSnapshot = 1024;
+    private static readonly TimeSpan _snapshotLifetime = TimeSpan.FromSeconds(10);
+
     private readonly Lock _gate = new();
-    private readonly MemoryCache _snapshots = new(new MemoryCacheOptions { SizeLimit = 128 });
+    private readonly MemoryCache _snapshots = new(new MemoryCacheOptions { SizeLimit = MaxSnapshots });
 
     private sealed class Snapshot
     {
@@ -39,7 +42,7 @@ internal sealed class AchievementPoolCounts : IDisposable
             entry = _snapshots.GetOrCreate(key, static item =>
             {
                 item.Size = 1;
-                item.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(10);
+                item.AbsoluteExpirationRelativeToNow = _snapshotLifetime;
                 return new Snapshot();
             })!;
         }

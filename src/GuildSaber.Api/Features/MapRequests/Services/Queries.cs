@@ -247,7 +247,7 @@ public static class MapRequestQueryExtensions
                         : query.Where(_ => false);
                 case >= BeatSaverKey.BsrPrefixLength and <= BeatSaverKey.BsrPrefixLength + BeatSaverKey.MaxLength
                     when search.StartsWith("!bsr "):
-                    search = search[5..];
+                    search = search[BeatSaverKey.BsrPrefixLength..];
                     return query.WhereVersionMatches(version => version.SongDifficulty.Song.BeatSaverKey == search);
                 default:
                     return query.WhereVersionMatches(version =>

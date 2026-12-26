@@ -109,14 +109,10 @@ public sealed class AchievementProfileService(ServerDbContext dbContext, Achieve
                 .SingleOrDefaultAsync(token) switch
             {
                 null => null,
-                { IsCustom: true } profile => new AchievementProfileResponses.MemberProfile(false,
-                    profile.CustomItems
-                        .Select(item => item.ToItem())
-                        .ToArray()),
-                var profile => new AchievementProfileResponses.MemberProfile(true,
-                    profile.DefaultItems
-                        .Select(item => item.ToItem())
-                        .ToArray())
+                var profile => new AchievementProfileResponses.MemberProfile(!profile.IsCustom,
+                    (profile.IsCustom ? profile.CustomItems : profile.DefaultItems)
+                    .Select(item => item.ToItem())
+                    .ToArray())
             };
     }
 

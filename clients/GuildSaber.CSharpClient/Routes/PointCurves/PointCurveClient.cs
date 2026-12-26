@@ -15,15 +15,15 @@ public sealed class PointCurveClient(
     AuthenticationHeaderValue? authenticationHeader,
     JsonSerializerOptions jsonOptions)
 {
-    private static string SettingsUrl(GuildId guildId, int pointId)
+    private static string SettingsUrl(GuildId guildId, PointId pointId)
         => $"guilds/{guildId}/points/{pointId}/curve-settings";
 
-    private static string CurveUrl(ContextId contextId, RankedMapId rankedMapId, int pointId)
+    private static string CurveUrl(ContextId contextId, RankedMapId rankedMapId, PointId pointId)
         => $"contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve";
 
     /// <summary>Gets shared curves, the bonus ratio and map-curve policy. Returns null if the point was not found.</summary>
     public async Task<Result<Settings?>> GetSettingsAsync(
-        GuildId guildId, int pointId, CancellationToken token = default)
+        GuildId guildId, PointId pointId, CancellationToken token = default)
         => await httpClient.SendAsync(new HttpRequestMessage(HttpMethod.Get, SettingsUrl(guildId, pointId))
             {
                 Headers = { Authorization = authenticationHeader }
@@ -41,7 +41,7 @@ public sealed class PointCurveClient(
 
     /// <summary>Replaces the point's shared curve settings and schedules affected scores for refresh.</summary>
     public async Task<Result<Settings>> UpdateSettingsAsync(
-        GuildId guildId, int pointId, PointCurveRequests.UpdateSettings request, CancellationToken token = default)
+        GuildId guildId, PointId pointId, PointCurveRequests.UpdateSettings request, CancellationToken token = default)
         => await httpClient.SendAsync(new HttpRequestMessage(HttpMethod.Put, SettingsUrl(guildId, pointId))
             {
                 Headers = { Authorization = authenticationHeader },
@@ -59,7 +59,7 @@ public sealed class PointCurveClient(
 
     /// <summary>Gets the effective normalized shape, including shared fallback.</summary>
     public async Task<Result<Curve?>> GetCurveAsync(
-        ContextId contextId, RankedMapId rankedMapId, int pointId, CancellationToken token = default)
+        ContextId contextId, RankedMapId rankedMapId, PointId pointId, CancellationToken token = default)
         => await httpClient.SendAsync(
                 new HttpRequestMessage(HttpMethod.Get, CurveUrl(contextId, rankedMapId, pointId))
                 {
@@ -78,7 +78,7 @@ public sealed class PointCurveClient(
 
     /// <summary>Publishes normalized accuracy/bonus-fraction samples for an editable map curve.</summary>
     public async Task<Result<Curve>> PutCurveAsync(
-        ContextId contextId, RankedMapId rankedMapId, int pointId,
+        ContextId contextId, RankedMapId rankedMapId, PointId pointId,
         PointCurveRequests.PutCurve request, CancellationToken token = default)
         => await httpClient.SendAsync(
                 new HttpRequestMessage(HttpMethod.Put, CurveUrl(contextId, rankedMapId, pointId))
@@ -98,7 +98,7 @@ public sealed class PointCurveClient(
 
     /// <summary>Removes an editable override and schedules scores to use the shared fallback.</summary>
     public async Task<Result<Curve>> DeleteCurveAsync(
-        ContextId contextId, RankedMapId rankedMapId, int pointId, CancellationToken token = default)
+        ContextId contextId, RankedMapId rankedMapId, PointId pointId, CancellationToken token = default)
         => await httpClient.SendAsync(
                 new HttpRequestMessage(HttpMethod.Delete, CurveUrl(contextId, rankedMapId, pointId))
                 {
@@ -116,7 +116,7 @@ public sealed class PointCurveClient(
 
     /// <summary>Previews a shape and resulting base-plus-bonus rewards without publishing.</summary>
     public async Task<Result<Preview>> PreviewAsync(
-        ContextId contextId, RankedMapId rankedMapId, int pointId,
+        ContextId contextId, RankedMapId rankedMapId, PointId pointId,
         PointCurveRequests.Preview request, CancellationToken token = default)
         => await httpClient.SendAsync(
                 new HttpRequestMessage(HttpMethod.Post, $"{CurveUrl(contextId, rankedMapId, pointId)}/preview")

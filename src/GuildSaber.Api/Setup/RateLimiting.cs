@@ -11,6 +11,9 @@ namespace GuildSaber.Api.Setup;
 
 public static class RateLimitingSetup
 {
+    // Leave time for the query and response within the mod's 30-second request timeout.
+    private static readonly TimeSpan _readQueueTimeout = TimeSpan.FromSeconds(20);
+
     private sealed class SignIn;
     private sealed class ExpensiveRequest;
     private sealed class PlayerRead;
@@ -176,9 +179,8 @@ public static class RateLimitingSetup
 
         if (lease.IsAcquired) return lease;
 
-        // Leave time for the query and response within the mod's 30-second request timeout.
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        timeout.CancelAfter(_readQueueTimeout);
         try
         {
             return await reads.AcquireAsync(1, timeout.Token);
@@ -204,11 +206,13 @@ public static class RateLimitingSetup
         if (address.IsIPv4MappedToIPv6) return address.MapToIPv4();
         if (address.AddressFamily == AddressFamily.InterNetwork) return address;
 
-        // Rotating the interface identifier on one IPv6 network should not create fresh buckets.
-        Span<byte> bytes = stackalloc byte[16];
+        // Use the /64 network so rotating an IPv6 interface identifier doesn't create fresh buckets.
+        const int networkBytes = 8;
+        const int addressBytes = 16;
+        Span<byte> bytes = stackalloc byte[addressBytes];
 
         address.TryWriteBytes(bytes, out _);
-        bytes[8..].Clear();
+        bytes[networkBytes..].Clear();
 
         return new IPAddress(bytes);
     }

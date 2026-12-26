@@ -26,7 +26,9 @@ public sealed class PointCurveService(
     IHostApplicationLifetime? lifetime = null)
 {
     private const int RankedMapBatchSize = 128;
+    private const int MaxPreviewAccuracies = 256;
     public const double SamplingTolerance = 0.001;
+    private static readonly double[] _defaultPreviewAccuracies = [0, 0.5, 0.9, 1];
     private static readonly ConditionalWeakTable<HybridCache, StrongBox<long>> _settingsVersions = new();
 
     private readonly StrongBox<long> _settingsVersion =
@@ -42,8 +44,10 @@ public sealed class PointCurveService(
     public async Task<Result<PointCurveResponses.Settings, PointCurveError>> GetSettingsAsync(
         GuildId guildId, PointId pointId, CancellationToken token)
         => await db.Points
-            .SingleOrDefaultAsync(x => x.Id == pointId && x.GuildId == guildId, token) is { } point
-            ? point.CurveSettings.Map()
+            .Where(x => x.Id == pointId && x.GuildId == guildId)
+            .Select(x => x.CurveSettings.Map())
+            .SingleOrDefaultAsync(token) is { } settings
+            ? settings
             : Failure<PointCurveResponses.Settings, PointCurveError>(new PointCurveError.NotFound());
 
     public async Task<Result<PointCurveResponses.Settings, PointCurveError>> UpdateSettingsAsync(
@@ -208,9 +212,10 @@ public sealed class PointCurveService(
         if (scope is null)
             return Failure<PointCurveResponses.Preview, PointCurveError>(new PointCurveError.NotFound());
 
-        if (request.Accuracies is { Length: > 256 })
+        if (request.Accuracies is { Length: > MaxPreviewAccuracies })
             return Failure<PointCurveResponses.Preview, PointCurveError>(
-                new PointCurveError.Validation("accuracies", "At most 256 accuracies are allowed."));
+                new PointCurveError.Validation("accuracies",
+                    $"At most {MaxPreviewAccuracies} accuracies are allowed."));
 
         if (request.Points is { Length: < 2 or > AccuracyCurveMath.MaximumPoints })
             return Failure<PointCurveResponses.Preview, PointCurveError>(
@@ -228,7 +233,7 @@ public sealed class PointCurveService(
         var ratio = scope.Point.CurveSettings.AccuracyBonusRatio;
         var values = new List<PointCurveResponses.PreviewValue>();
 
-        foreach (var fraction in request.Accuracies ?? [0, 0.5, 0.9, 1])
+        foreach (var fraction in request.Accuracies ?? _defaultPreviewAccuracies)
         {
             if (!Accuracy.TryCreate(fraction * 100d).TryGetValue(out var accuracy, out var accuracyError))
                 return Failure<PointCurveResponses.Preview, PointCurveError>(
@@ -437,8 +442,7 @@ public sealed class PointCurveService(
 
     internal static Result<CurveSettings> ValidateSettings(PointCurveRequests.UpdateSettings request)
     {
-        if (request.Policy is not (PointCurveRequests.Policy.Shared or PointCurveRequests.Policy.EditableMapCurve
-                                                                    or PointCurveRequests.Policy.ScoreDerivedMapCurve)
+        if (request.Policy is null
             || request.DifficultyCurve is not { Length: >= 2 and <= AccuracyCurveMath.MaximumPoints })
             return Failure<CurveSettings>("A policy and 2..256 difficulty samples are required.");
 
@@ -492,7 +496,7 @@ public sealed class PointCurveService(
             {
                 PointCurveRequests.Policy.Shared => PointCurvePolicy.Shared,
                 PointCurveRequests.Policy.EditableMapCurve => PointCurvePolicy.EditableMapCurve,
-                _ => PointCurvePolicy.ScoreDerivedMapCurve
+                PointCurveRequests.Policy.ScoreDerivedMapCurve => PointCurvePolicy.ScoreDerivedMapCurve
             },
             RunnerUpRewardFractions = (double[])fractions.Clone()
         };

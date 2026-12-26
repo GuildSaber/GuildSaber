@@ -24,6 +24,7 @@ public class RankedScoreEndpoints : IEndpoints
             .WithTag("Context.RankedScores", description: "Endpoints for managing guild context ranked scores.");
 
         group.MapGet("/", GetRankedScoresAsync)
+            .WithPlayerReadQueue()
             .WithOptionalAuthentication()
             .WithName("GetRankedScores")
             .WithSummary("Get all ranked scores paginated")

@@ -516,8 +516,12 @@ public class GuildEndpoints : IEndpoints
     private static async Task<Results<Ok<Guild>, NotFound, ValidationProblem, ProblemHttpResult>> PatchGuildAsync(
         GuildId guildId, [FromBody] JsonPatchDocument<Guild> patch, GuildService service, ClaimsPrincipal claims,
         CancellationToken token)
-        => (await service.PatchAsync(guildId, patch, claims.IsManager(), token)).TryGetValue(out var guild,
-            out var error)
+    {
+        var manager = claims.IsManager();
+        var permissions =
+            new GuildService.PatchPermissions(CanChangeStatus: manager, CanTransferDiscordServer: manager);
+
+        return (await service.PatchAsync(guildId, patch, permissions, token)).TryGetValue(out var guild, out var error)
             ? TypedResults.Ok(guild)
             : error switch
             {
@@ -526,6 +530,7 @@ public class GuildEndpoints : IEndpoints
                 GuildService.PatchError.Conflict(var detail) => TypedResults.Problem(
                     detail, statusCode: StatusCodes.Status409Conflict)
             };
+    }
 }
 
 public static class GuildExtensions

@@ -95,12 +95,14 @@ internal sealed class MemberAchievementProgressService(
         var selectedIds = pins.Concat(lines.SelectMany(line =>
         {
             var current = currentIndices[line.Id];
+
             return line.AchievementIds.Skip(Math.Max(0, current)).Take(current < 0 ? 1 : 2);
         })).Distinct().ToArray();
 
         var definitions = await ReadDefinitionsAsync(contextId, viewer, selectedIds, token);
         var (progress, trophies) = await MapProgressAsync(contextId, definitions, stats, member, viewer, token);
         var lineProgress = new Dictionary<AchievementLineId, LineProgress>(lines.Length);
+
         foreach (var line in lines)
         {
             var current = currentIndices[line.Id];
@@ -111,11 +113,13 @@ internal sealed class MemberAchievementProgressService(
                           next is CheckpointProgress.Visible { Requirement: RequirementProgress.XpThreshold xp }
                 ? await ReadXpStartAsync(contextId, line.AchievementIds, current, stats, xp, viewer, token)
                 : null;
+
             lineProgress.Add(line.Id, new LineProgress(line.Id, line.Name,
                 current < 0 ? null : GetCheckpoint(line.AchievementIds[current], progress), next, startXp));
         }
 
         var items = new List<ProfileItemProgress>(profile.Items.Length);
+
         foreach (var item in profile.Items)
             switch (item)
             {
@@ -138,6 +142,7 @@ internal sealed class MemberAchievementProgressService(
         await using var snapshot =
             await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var member = await ReadMemberAsync(contextId, playerId, token);
+
         if (member is null)
             return null;
 
@@ -145,12 +150,14 @@ internal sealed class MemberAchievementProgressService(
             .Where(x => x.ContextId == contextId && x.Id == lineId)
             .Select(x => x.Map())
             .SingleOrDefaultAsync(token);
+
         if (line is null)
             return null;
 
         var definitions = await ReadDefinitionsAsync(contextId, viewer, line.AchievementIds, token);
         var stats = await ReadStatsAsync(contextId, playerId, definitions.Select(x => x.Id).ToArray(), token);
         var (progress, _) = await MapProgressAsync(contextId, definitions, stats, member, viewer, token);
+
         return new LineProgressDetail(line.Id, line.Name,
             line.AchievementIds.Select(id => GetCheckpoint(id, progress)).ToArray());
     }
@@ -162,6 +169,7 @@ internal sealed class MemberAchievementProgressService(
         await using var snapshot =
             await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var member = await ReadMemberAsync(contextId, playerId, token);
+
         if (member is null)
             return null;
 
@@ -169,6 +177,7 @@ internal sealed class MemberAchievementProgressService(
             achievementId is { } id ? [id] : null, token);
         var stats = await ReadStatsAsync(contextId, playerId, definitions.Select(x => x.Id).ToArray(), token);
         var (progress, _) = await MapProgressAsync(contextId, definitions, stats, member, viewer, token);
+
         return definitions.Select(definition => progress[definition.Id]).ToArray();
     }
 

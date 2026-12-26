@@ -5,6 +5,9 @@ namespace GuildSaber.Api.Features.Guilds.Http;
 
 public static class GuildRequests
 {
+    private const int MaxContextNameLength = 64;
+    private const int MaxContextDescriptionLength = 128;
+
     /// <param name="Expected">The requirements shown when editing started. A stale selection returns 409.</param>
     /// <param name="Requirements">New rules for future joins and applications. Omit an optional limit to clear it.</param>
     public sealed record SetGuildAdmission(
@@ -15,22 +18,23 @@ public static class GuildRequests
     /// <param name="Name">Display name of the new context, up to 64 characters.</param>
     /// <param name="Description">Optional description of up to 128 characters. Defaults to empty.</param>
     public sealed record CreateContext(
-        [property: Required, JsonRequired, StringLength(64, MinimumLength = 1),
+        [property: Required, JsonRequired, StringLength(MaxContextNameLength, MinimumLength = 1),
                    RegularExpression(@"[^\x00]*")] string Name,
-        [property: MaxLength(128), RegularExpression(@"[^\x00]*")] string? Description = null
+        [property: MaxLength(MaxContextDescriptionLength), RegularExpression(@"[^\x00]*")] string? Description = null
     );
 
     /// <param name="Name">Replacement display name, up to 64 characters.</param>
     /// <param name="Description">Replacement description, up to 128 characters. Omit or send null to clear it.</param>
     public sealed record UpdateContext(
-        [property: Required, JsonRequired, StringLength(64, MinimumLength = 1),
+        [property: Required, JsonRequired, StringLength(MaxContextNameLength, MinimumLength = 1),
                    RegularExpression(@"[^\x00]*")] string Name,
-        [property: MaxLength(128), RegularExpression(@"[^\x00]*")] string? Description = null
+        [property: MaxLength(MaxContextDescriptionLength), RegularExpression(@"[^\x00]*")] string? Description = null
     );
 
     /// <param name="ConfirmName">The exact, case-sensitive context name entered to confirm permanent deletion.</param>
     public record struct DeleteContextOptions(
-        [property: FromQuery(Name = "confirmName"), Required, StringLength(64, MinimumLength = 1)] string ConfirmName
+        [property: FromQuery(Name = "confirmName"), Required, StringLength(MaxContextNameLength, MinimumLength = 1)]
+        string ConfirmName
     );
 
     /// <param name="SourceContextId">The guild context whose categories and rankings remain editable.</param>

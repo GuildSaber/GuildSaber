@@ -2037,6 +2037,7 @@
         "tags": [
           "PointCurves"
         ],
+        "summary": "Get a point's shared curves, bonus ratio and map curve policy.",
         "operationId": "GetPointCurveSettings",
         "parameters": [
           {
@@ -2067,6 +2068,23 @@
               }
             }
           },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET guilds/{guildId}/points/{pointId}/curve-settings/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/RateLimit"
           }
@@ -2076,6 +2094,8 @@
         "tags": [
           "PointCurves"
         ],
+        "summary": "Replace a guild point's curve settings.",
+        "description": "Applies to all contexts using this point and queues a score refresh. Changing the policy or runner-up rewards clears existing map overrides.",
         "operationId": "UpdatePointCurveSettings",
         "parameters": [
           {
@@ -2116,6 +2136,46 @@
               }
             }
           },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT guilds/{guildId}/points/{pointId}/curve-settings/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT guilds/{guildId}/points/{pointId}/curve-settings/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/RateLimit"
           }
@@ -2136,6 +2196,8 @@
         "tags": [
           "PointCurves"
         ],
+        "summary": "Get the effective accuracy bonus curve for a ranked map.",
+        "description": "Returns the shared curve when the map has no override.",
         "operationId": "GetMapPointCurve",
         "parameters": [
           {
@@ -2174,6 +2236,23 @@
               }
             }
           },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "GET contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/RateLimit"
           }
@@ -2183,6 +2262,8 @@
         "tags": [
           "PointCurves"
         ],
+        "summary": "Publish an accuracy bonus curve for a ranked map.",
+        "description": "A changed override queues a score refresh. A read-only policy returns 409 with code curve_read_only.",
         "operationId": "PutMapPointCurve",
         "parameters": [
           {
@@ -2231,6 +2312,64 @@
               }
             }
           },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "PUT contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "PUT contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "PUT contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/RateLimit"
           }
@@ -2249,6 +2388,8 @@
         "tags": [
           "PointCurves"
         ],
+        "summary": "Remove a map override and return the shared curve.",
+        "description": "Removing an override queues a score refresh. A read-only policy returns 409 with code curve_read_only.",
         "operationId": "DeleteMapPointCurve",
         "parameters": [
           {
@@ -2287,6 +2428,41 @@
               }
             }
           },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "DELETE contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": null,
+                  "instance": "DELETE contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/RateLimit"
           }
@@ -2307,6 +2483,7 @@
         "tags": [
           "PointCurves"
         ],
+        "summary": "Preview accuracy bonuses and raw points without publishing a curve.",
         "operationId": "PreviewMapPointCurve",
         "parameters": [
           {
@@ -2351,6 +2528,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                  "title": "One or more validation errors occurred.",
+                  "status": 400,
+                  "detail": null,
+                  "instance": "POST contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/preview",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00",
+                  "errors": {
+                    "propertyName": [
+                      "Error message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "example": {
+                  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                  "title": "Not Found",
+                  "status": 404,
+                  "instance": "POST contexts/{contextId}/ranked-maps/{rankedMapId}/points/{pointId}/curve/preview",
+                  "traceId": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-00"
                 }
               }
             }
@@ -18475,7 +18692,8 @@
                 "string"
               ],
               "format": "double"
-            }
+            },
+            "description": "Up to ten fractions from zero to one in non-increasing order, starting with the second-best benchmark."
           }
         }
       },
@@ -19298,7 +19516,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Sample"
-            }
+            },
+            "description": "Bonus fractions ordered by accuracy, including both zero and one."
           }
         }
       },
@@ -19667,12 +19886,7 @@
             "$ref": "#/components/schemas/PlayerId"
           },
           "pointId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "$ref": "#/components/schemas/PointId"
           },
           "rankedMapId": {
             "$ref": "#/components/schemas/RankedMapId"
@@ -19744,12 +19958,7 @@
             "$ref": "#/components/schemas/PlayerId"
           },
           "pointId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "$ref": "#/components/schemas/PointId"
           },
           "rankedMapId": {
             "$ref": "#/components/schemas/RankedMapId"
@@ -19820,12 +20029,7 @@
             "$ref": "#/components/schemas/PlayerId"
           },
           "pointId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "$ref": "#/components/schemas/PointId"
           },
           "rankedMapId": {
             "$ref": "#/components/schemas/RankedMapId"
@@ -19896,12 +20100,7 @@
             "$ref": "#/components/schemas/PlayerId"
           },
           "pointId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "$ref": "#/components/schemas/PointId"
           },
           "rankedMapId": {
             "$ref": "#/components/schemas/RankedMapId"
@@ -19981,12 +20180,7 @@
             "$ref": "#/components/schemas/PlayerId"
           },
           "pointId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "$ref": "#/components/schemas/PointId"
           },
           "rankedMapId": {
             "$ref": "#/components/schemas/RankedMapId"
@@ -20557,6 +20751,7 @@
               "number",
               "string"
             ],
+            "description": "Difficulty stars or an accuracy fraction from zero to one, depending on the curve.",
             "format": "double"
           },
           "y": {
@@ -20565,6 +20760,7 @@
               "number",
               "string"
             ],
+            "description": "Base points for difficulty or the fraction of the accuracy bonus awarded.",
             "format": "double"
           }
         }
@@ -21091,12 +21287,7 @@
         "type": "object",
         "properties": {
           "pointId": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "$ref": "#/components/schemas/PointId"
           },
           "categoryId": {
             "type": [
@@ -21873,13 +22064,15 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Sample"
-            }
+            },
+            "description": "Base points by difficulty, with samples strictly ordered by stars."
           },
           "defaultAccuracyCurve": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Sample"
-            }
+            },
+            "description": "Shared accuracy bonus fractions, ordered by accuracy from zero to one or in reverse.\nAn empty array is allowed when the bonus ratio is zero."
           },
           "accuracyBonusRatio": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
@@ -21887,9 +22080,11 @@
               "number",
               "string"
             ],
+            "description": "Maximum accuracy bonus as a nonnegative fraction of base points.",
             "format": "double"
           },
           "policy": {
+            "description": "Use the shared curve, allow editable map overrides or derive overrides from scores.",
             "$ref": "#/components/schemas/Policy"
           }
         }
@@ -22288,7 +22483,8 @@
       "description": "Endpoints for managing players' ranked scores."
     },
     {
-      "name": "PointCurves"
+      "name": "PointCurves",
+      "description": "Guild point settings and accuracy bonus curves for ranked maps."
     },
     {
       "name": "RankedMaps",

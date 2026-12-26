@@ -175,6 +175,8 @@ public class GuildSaberClient : IDisposable
 
     private sealed class RateLimitHandler(Uri api, HttpMessageHandler inner) : DelegatingHandler(inner)
     {
+        private const int MaxRetryDelaySeconds = 5;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
                                                                      CancellationToken token)
         {
@@ -185,7 +187,7 @@ public class GuildSaberClient : IDisposable
             var response = await base.SendAsync(request, token).ConfigureAwait(false);
 
             if (!canRetry || request.RequestUri != uri || response.StatusCode != HttpStatusCode.TooManyRequests
-                || response.Headers.RetryAfter?.Delta is not { TotalSeconds: >= 1 and <= 5 } delay)
+                || response.Headers.RetryAfter?.Delta is not { TotalSeconds: >= 1 and <= MaxRetryDelaySeconds } delay)
                 return response;
 
             response.Dispose();

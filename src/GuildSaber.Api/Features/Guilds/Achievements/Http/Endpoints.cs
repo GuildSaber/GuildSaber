@@ -2,6 +2,7 @@ using System.Security.Claims;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Achievements.Services;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Shared;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
@@ -53,6 +54,7 @@ public class AchievementEndpoints : IEndpoints
         group.MapPost("/", CreateAchievementAsync)
             .RequireAnyGuildPermission(editor)
             .WithName("CreateAchievement")
+            .WithExpensiveRequestLimit()
             .WithSummary("Create an achievement.")
             .WithDescription("Saves the definition and queues a background progress refresh after commit.")
             .ProducesValidationProblem();
@@ -60,6 +62,7 @@ public class AchievementEndpoints : IEndpoints
         group.MapPut("/{achievementId}", UpdateAchievementAsync)
             .RequireAnyGuildPermission(editor)
             .WithName("UpdateAchievement")
+            .WithExpensiveRequestLimit()
             .WithSummary("Replace an achievement definition.")
             .WithDescription(
                 "Retains the requirement type. Changes to qualification or rewards queue a background progress refresh.")
@@ -68,6 +71,7 @@ public class AchievementEndpoints : IEndpoints
         group.MapDelete("/{achievementId}", DeleteAchievementAsync)
             .RequireAnyGuildPermission(editor)
             .WithName("DeleteAchievement")
+            .WithExpensiveRequestLimit()
             .WithSummary("Delete an achievement.")
             .WithDescription(
                 "Returns the references that block deletion. Successful deletion clears personal pins and queues a progress refresh.")

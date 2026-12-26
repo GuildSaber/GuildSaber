@@ -238,7 +238,7 @@ public static class RankedMapExtensions
                         : query.Where(_ => false);
                 case >= BeatSaverKey.BsrPrefixLength and <= BeatSaverKey.BsrPrefixLength + BeatSaverKey.MaxLength
                     when search.StartsWith("!bsr "):
-                    search = search[5..];
+                    search = search[BeatSaverKey.BsrPrefixLength..];
                     return query.Where(x => x.MapVersions.Any(version => version.Song.BeatSaverKey == search));
                 default:
                     return query.Where(x => x.MapVersions.Any(version =>

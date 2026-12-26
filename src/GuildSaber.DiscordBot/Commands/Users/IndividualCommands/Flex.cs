@@ -228,7 +228,7 @@ file static class FlexCommand
         AchievementLineResponses.LineSummary[] lines, AchievementId[] mainCheckpoints,
         HashSet<AchievementId> unlockedIds, List<RankedMapWithScores> rankedMapsWithScores,
         Dictionary<AchievementId, AchievementResponses.AchievementView> achievementsById,
-        CategoryResponses.Category[] categories, Dictionary<int, string> pointNamesById,
+        CategoryResponses.Category[] categories, Dictionary<PointId, string> pointNamesById,
         EmojiSettings emojiSettings, Func<AchievementId, Uri?> getAchievementThumbnailUri)
     {
         var builder = new ComponentBuilderV2();
@@ -375,7 +375,7 @@ file static class FlexCommand
     private static List<ContainerBuilder> ToRankedScoreContainer(
         List<RankedMapWithScores> rankedMapWithScores,
         CategoryResponses.Category[] categories,
-        Dictionary<int, string> pointNamesById,
+        Dictionary<PointId, string> pointNamesById,
         EmojiSettings emojiSettings)
     {
         var containers = new List<ContainerBuilder>();
@@ -434,7 +434,7 @@ file static class FlexCommand
     private static ContainerBuilder RankedScoreContainerBuilder(
         string title, RankedMapWithScores[] rankedMapWithScores,
         CategoryResponses.Category[] categories,
-        Dictionary<int, string> pointNamesById,
+        Dictionary<PointId, string> pointNamesById,
         EmojiSettings emojiSettings,
         int take)
     {
@@ -455,7 +455,7 @@ file static class FlexCommand
         this StringBuilder stringBuilder, RankedScore rankedScore,
         RankedMap rankedMap,
         CategoryResponses.Category[] categories,
-        Dictionary<int, string> pointNamesById,
+        Dictionary<PointId, string> pointNamesById,
         EmojiSettings emojiSettings)
     {
         var score = rankedScore.Score;
@@ -548,7 +548,7 @@ file static class FlexCommand
         PointStats = contextStats.SimplePointsWithRank.Where(x => x.CategoryId is null)
             .Select(x => new FlexHistoryPointStat
             {
-                PointId = new PointId(x.PointId),
+                PointId = x.PointId,
                 Rank = x.Rank,
                 Points = x.Points
             }).ToArray()
