@@ -1,6 +1,8 @@
 # GuildSaber capacity at 3,000 simultaneous players
 
-**All 3,000 players finished every burst on the revised API.** The previous build (`aec1bb7e`) finished a median of 213 mixed sessions before the rest encountered rate limits. The updated build finished that mix in 8.08 seconds in the median run, with individual runs ranging from 7.78 to 12.32 seconds. This is a local capacity test. The next check before a public launch is the actual proxy and server path.
+**All 3,000 players finished each of the four original scenarios on `61307320`.** The previous build (`aec1bb7e`) finished a median of 213 mixed sessions before the rest encountered rate limits. The updated build finished that mix in 8.08 seconds in the median run, with individual runs ranging from 7.78 to 12.32 seconds. This is a local capacity test. The next check before a public launch is the actual proxy and server path.
+
+For typical waits while browsing, see [player pages and leaderboards](#player-pages-and-leaderboard-browsing). That follow-up exposed a gap in how the API handled recent scores during a spike and measures the fix.
 
 ## Simultaneous arrivals
 
@@ -88,3 +90,33 @@ The Release build and all 586 backend feature tests passed. The generated OpenAP
 The burst tests above preceded the dedicated playlist limit. Playlist downloads expand the entire eligible map pool, and the Discord command downloads eight at a time. A shared limit of 15 costly operations with one new token per second would slow legitimate archives. Instead, the API now limits simultaneous playlist work across achievements and visitors, in addition to the general visitor bucket.
 
 In a separate Kestrel test, 160 playlist requests arrived from ten addresses while the handler was deliberately blocked. Sixteen reached the handler, 128 waited and 16 received HTTP 429 before authentication. An independent player read and an edit both succeeded during the block. The waiting downloads completed after release and a fresh download succeeded. All 31 focused rate-limit, playlist and client batch tests passed. This checks isolation at admission. It does not measure database contention during real downloads.
+
+## Player pages and leaderboard browsing
+
+The mixed launch tests above only included the maps list on the website. This follow-up models 1,500 signed-in people already browsing a guild and 1,500 people using the mod. Each player has a distinct session or mod identity. The session and guild are already known. It uses the same local dataset and API process settings as above. No retries, background writes or live provider calls were included.
+
+- Website visitors split their clicks evenly between other players’ profiles, map leaderboards and guild point leaderboards. The website already opens a map and then requests its top ten scores. The proposed guild leaderboard requests ten entries, usually the first page and sometimes the second.
+- The player page is a model of a future screen. It requests player details, context ranks and XP, achievement progress and ten recent selected point scores with their maps in parallel. There can be several point scores for one play.
+- Four in five mod actions select a song. The remaining actions refresh after a clear. An uncached selection fetches scores already stored by GuildSaber in one request. The [mod](../../../src/GuildSaber.Mod/Features/RankedMap/RankedMapManager.cs) caches successful song lookups for 15 minutes. A change of difficulty for the same song can reuse the result. The five-second post-clear pause is separate from the values below.
+
+### Waiting for data with 3,000 people online
+
+Each cell gives **typical / 95% finished by** in milliseconds. Typical means half the actions were faster. The two example columns add 40 ms per sequential request stage for a player with a steady 40 ms round trip. Parallel requests count as a single stage. These are estimates for an established connection. Page rendering, assets, connection setup, proxy overhead and headset processing can add more time.
+
+| Action | Local at 50 actions/s | Local at 200 actions/s | Example at 50 actions/s | Example at 200 actions/s |
+| --- | ---: | ---: | ---: | ---: |
+| Select a song and read stored scores | 14 / 18 | 23 / 52 | 54 / 58 | 63 / 92 |
+| Open a guild point leaderboard | 7 / 8 | 10 / 30 | 47 / 48 | 50 / 70 |
+| Open map details and the leaderboard | 19 / 24 | 30 / 91 | 99 / 104 | 110 / 171 |
+| Open the modeled player page | 31 / 41 | 213 / 337 | 71 / 81 | 253 / 377 |
+| Refresh after a clear | 40 / 55 | 232 / 388 | 120 / 135 | 312 / 468 |
+
+At 50 actions per second everyone acted once in a minute. At 200, each website visitor acted every ten seconds and each mod user every 30 seconds. All 3,000 and 12,000 actions finished, respectively, with 5,900 and 25,800 successful HTTP requests. The driver peaked at 6 and 65 requests awaiting a response. These are one-minute samples for the stated mix.
+
+### Simultaneous actions
+
+Sending all 3,000 actions together generated 5,100 initial requests. On `1878fbc3`, only 1,184 and 1,014 actions completed in two runs. Player score reads bypassed the queue, used the remaining process slots and triggered 429 responses on unrelated routes. Omitting the scores panel let all 3,000 finish. Deferring the panel until the other three requests completed still left seven failures.
+
+The four [player score routes](../../../src/GuildSaber.Api/Features/RankedScores/Http/Endpoints.cs) now use the same bounded queue as other player reads. With scores included, all 3,000 actions and 5,900 HTTP requests completed in each repeat. The two runs took 11.90 and 10.92 seconds. This mix includes 500 simultaneous player pages. It does not establish capacity for 3,000 full profiles at once.
+
+An initial retest overlapped with code cleanup and the old API still holding database connections. The two processes together filled PostgreSQL's available connections. Observed delays reached seconds even for staggered traffic. The affected runs were repeated with the earlier instance stopped. Size the combined application pools against available database connections when deploying multiple instances or overlapping releases. All 27 rate-limit tests passed and the OpenAPI contract was unchanged.

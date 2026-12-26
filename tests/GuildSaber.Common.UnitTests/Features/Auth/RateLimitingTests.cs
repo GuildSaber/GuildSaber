@@ -6,7 +6,9 @@ using System.Text.Json;
 using AwesomeAssertions;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth;
+using GuildSaber.Api.Features.RankedScores.Http;
 using GuildSaber.Api.Setup;
+using GuildSaber.Database.Contexts.Server;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -410,6 +412,7 @@ public class RateLimitingTests
         var active = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        RankedScoreEndpoints.MapEndpoints(app);
         app.MapGet("/read", async (CancellationToken token) =>
         {
             active.TrySetResult();
@@ -438,6 +441,16 @@ public class RateLimitingTests
             response.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
             response.Headers.RetryAfter!.Delta.Should().Be(TimeSpan.FromSeconds(1));
             response.Headers.CacheControl!.NoStore.Should().BeTrue();
+            // A profile issues these reads alongside its stats. They must not take the remaining edit slot.
+            foreach (var player in new[] { "1", "@me" })
+            {
+                var scores = $"/players/{player}/contexts/2/ranked-scores";
+
+                await ExpectStatusAsync(first.GetAsync(scores, token), HttpStatusCode.TooManyRequests);
+                await ExpectStatusAsync(first.GetAsync($"{scores}-with-ranked-map", token),
+                    HttpStatusCode.TooManyRequests);
+            }
+
             authenticated.Should().Be(1);
             await ExpectStatusAsync(first.PutAsync("/maps/1", null, token), HttpStatusCode.OK);
         }
@@ -521,6 +534,7 @@ public class RateLimitingTests
         builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
             policy.WithOrigins("https://website.test").AllowCredentials().AllowAnyMethod().AllowAnyHeader()));
         builder.Services.AddOutputCache();
+        builder.Services.AddDbContext<ServerDbContext>();
         builder.AddTrustedProxies().AddRequestLimits();
 
         var app = builder.Build();

@@ -3,6 +3,7 @@ using System.Security.Claims;
 using GuildSaber.Api.Extensions;
 using GuildSaber.Api.Features.Auth.Authorization;
 using GuildSaber.Api.Features.Guilds.Achievements.Http;
+using GuildSaber.Api.Setup;
 using GuildSaber.Api.Shared;
 using GuildSaber.Api.Transformers;
 using GuildSaber.Database.Contexts.Server;
@@ -32,11 +33,13 @@ public class RankedScoreEndpoints : IEndpoints
             .WithTag("Players.RankedScores", description: "Endpoints for managing players' ranked scores.");
 
         fromPlayerGroup.MapGet("/{playerId}/contexts/{contextId}/ranked-scores", GetPlayerRankedScoresAsync)
+            .WithPlayerReadQueue()
             .WithName("GetPlayerRankedScores")
             .WithSummary("Get all ranked scores of a player paginated")
             .WithDescription("Get all ranked scores of a specific player by their Id, with optional sorting.");
 
         fromPlayerGroup.MapGet("/@me/contexts/{contextId}/ranked-scores", GetPlayerRankedScoresAtMeAsync)
+            .WithPlayerReadQueue()
             .WithName("GetPlayerRankedScoresAtMe")
             .WithSummary("Get current player's ranked scores paginated")
             .WithDescription(
@@ -45,6 +48,7 @@ public class RankedScoreEndpoints : IEndpoints
 
         fromPlayerGroup.MapGet("/{playerId}/contexts/{contextId}/ranked-scores-with-ranked-map",
                 GetPlayerRankedScoresWithRankedMapAsync)
+            .WithPlayerReadQueue()
             .WithOptionalAuthentication()
             .WithName("GetPlayerRankedScoresWithRankedMap")
             .WithSummary("Get all ranked scores of a player with ranked map paginated")
@@ -53,6 +57,7 @@ public class RankedScoreEndpoints : IEndpoints
 
         fromPlayerGroup.MapGet("/@me/contexts/{contextId}/ranked-scores-with-ranked-map",
                 GetPlayerRankedScoresWithRankedMapAtMeAsync)
+            .WithPlayerReadQueue()
             .WithName("GetPlayerRankedScoresWithRankedMapAtMe")
             .WithSummary("Get current player's ranked scores with ranked map paginated")
             .WithDescription(
