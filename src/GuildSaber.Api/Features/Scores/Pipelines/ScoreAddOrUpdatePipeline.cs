@@ -164,8 +164,8 @@ public sealed partial class ScoreAddOrUpdatePipeline(
             var currentSettingsVersion = pointCurves.SettingsVersion;
 
             if (settingsVersion != currentSettingsVersion || locked.Any(item =>
-                    item.Changed || !contextsWithPoints.Any(context =>
-                        context.Id == item.Map.ContextId && context.Points.Count == item.PointCount)))
+                    item.Changed || contextsWithPoints.All(context =>
+                        context.Id != item.Map.ContextId || context.Points.Count != item.PointCount)))
             {
                 contextsWithPoints = await _getContextWithPointsForPlayerQuery(dbContext, playerId)
                     .ToArrayAsync(token);
