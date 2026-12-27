@@ -13,9 +13,10 @@ Run `nix flake check` to verify that the SDK can resolve the version and roll-fo
 
 Inside the shell, restore dependencies with `dotnet restore`, `dotnet tool restore`, and
 `pnpm --dir src/GuildSaber.Website install --frozen-lockfile`.
-Run Aspire with `dotnet tool run aspire`. Docker still needs a running daemon.
+Start the AppHost with `aspire run`. The shell uses the Aspire CLI pinned in `dotnet-tools.json`.
+Docker still needs a running daemon.
 The local AppHost starts with the Aspire dashboard disabled. To enable it and its telemetry for a run, use
-`GUILDSABER_ASPIRE_DASHBOARD=true dotnet tool run aspire run` or set the same variable in your Rider run configuration.
+`GUILDSABER_ASPIRE_DASHBOARD=true aspire run` or set the same variable in your Rider run configuration.
 The mod also needs your local Beat Saber installation and mod assemblies configured in its `.csproj.user` file.
 
 To use the flake's SDK directly in Rider, create a project-local link from the repository root.

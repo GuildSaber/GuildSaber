@@ -40,6 +40,9 @@
           default = pkgs.mkShell {
             packages = [
               dotnet
+              (pkgs.writeShellScriptBin "aspire" ''
+                exec ${dotnet}/bin/dotnet tool run aspire -- "$@"
+              '')
               pkgs.nodejs_24
               pkgs.pnpm
               pkgs.git
