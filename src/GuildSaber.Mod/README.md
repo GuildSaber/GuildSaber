@@ -58,3 +58,10 @@ Release ZIPs contain only `Plugins/GuildSaberMod.dll`. Look under `bin/Release/n
 for 1.47.0 or `bin/Release/bs1.44.1/netstandard2.1/zip/` for 1.44.1.
 On Windows, if the version contains characters that cannot appear in a filename, use
 `-p:DisableZipRelease=true` and zip the contents of the build’s `Artifact` directory manually.
+
+### Debugger display
+
+After ILRepack merges the dependencies, the build removes `DebuggerBrowsableAttribute` from fields
+and properties. In Debug builds this saves BSIPA thousands of assembly lookups during plugin discovery.
+Release builds have fewer of these annotations to begin with. To keep the original debugger display
+when inspecting objects, build with `-p:KeepDebuggerBrowsableAttributes=true`.

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project>
     <PropertyGroup>
-        <ILRepackOutputFile>$(TargetPath)</ILRepackOutputFile>
+        <ILRepackOutputFile>$(IntermediateOutputPath)repacked/$(TargetFileName)</ILRepackOutputFile>
+        <ILRepackOutputFile Condition="'$(KeepDebuggerBrowsableAttributes)' == 'true'">$(TargetPath)</ILRepackOutputFile>
         <ILRepackLibraryPath>$(OutDir);$(BeatSaberDir)\Libs;$(BeatSaberDir)\Plugins;$(BeatSaberDir)\Beat Saber_Data\Managed</ILRepackLibraryPath>
     </PropertyGroup>
 
@@ -39,14 +40,67 @@
         <ILRepackInput Include="$(OutDir)System.Threading.Tasks.Dataflow.dll" />
     </ItemGroup>
 
-    <Target Name="ILRepackGuildSaberMod" AfterTargets="Build">
+    <!-- BSIPA resolves DebuggerBrowsableState for every annotation while scanning plugin metadata. -->
+    <UsingTask TaskName="StripDebuggerBrowsableAttributes" TaskFactory="RoslynCodeTaskFactory"
+               AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup>
+            <Source Required="true" />
+            <Destination Required="true" />
+            <DebugSymbols ParameterType="System.Boolean" />
+        </ParameterGroup>
+        <Task>
+            <Reference Include="$(PkgMono_Cecil)/lib/netstandard2.0/Mono.Cecil.dll" />
+            <Using Namespace="Mono.Cecil" />
+            <Code Type="Fragment" Language="cs"><![CDATA[
+                static void Strip(ICustomAttributeProvider member)
+                {
+                    if (!member.HasCustomAttributes) return;
+
+                    var attributes = member.CustomAttributes;
+                    for (var i = attributes.Count - 1; i >= 0; i--)
+                    {
+                        if (attributes[i].AttributeType.FullName == "System.Diagnostics.DebuggerBrowsableAttribute")
+                            attributes.RemoveAt(i);
+                    }
+                }
+
+                var reader = new ReaderParameters { ReadSymbols = DebugSymbols };
+                using var module = ModuleDefinition.ReadModule(Source, reader);
+                foreach (var type in module.GetTypes())
+                {
+                    foreach (var field in type.Fields) Strip(field);
+                    foreach (var property in type.Properties) Strip(property);
+                }
+
+                // A stream keeps the build machine's absolute PDB path out of the distributed DLL.
+                using var symbols = module.HasSymbols ? new MemoryStream() : null;
+                module.Write(Destination, new WriterParameters
+                {
+                    SymbolWriterProvider = module.HasSymbols ? new Mono.Cecil.Cil.PortablePdbWriterProvider() : null,
+                    SymbolStream = symbols
+                });
+                if (symbols != null)
+                    File.WriteAllBytes(Path.ChangeExtension(Destination, ".pdb"), symbols.ToArray());
+            ]]></Code>
+        </Task>
+    </UsingTask>
+
+    <Target Name="ILRepackGuildSaberMod" AfterTargets="Build" BeforeTargets="BSMT_SetOutputs">
+        <MakeDir Directories="$(IntermediateOutputPath)repacked" Condition="'$(KeepDebuggerBrowsableAttributes)' != 'true'" />
         <ILRepack
                 Parallel="true"
                 Internalize="true"
+                DebugInfo="$(_DebugSymbolsProduced)"
                 LibraryPath="$(ILRepackLibraryPath)"
                 InputAssemblies="@(ILRepackInput)"
                 TargetKind="Dll"
                 OutputFile="$(ILRepackOutputFile)"
+        />
+        <StripDebuggerBrowsableAttributes
+                Condition="'$(KeepDebuggerBrowsableAttributes)' != 'true'"
+                Source="$(ILRepackOutputFile)"
+                Destination="$(TargetPath)"
+                DebugSymbols="$(_DebugSymbolsProduced)"
         />
     </Target>
 </Project>
