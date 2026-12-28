@@ -47,9 +47,9 @@ public static class ForwardedHeadersSetup
 
             // Authenticate the Cloudflare zone. ASP.NET still checks the immediate peer and forwards one hop.
             if (headers.Remove(OriginHeader, out var origin)
-                && origin is [string supplied] && MatchesSecret(secret, supplied)
+                && origin is [{ } supplied] && MatchesSecret(secret, supplied)
                 && headers["X-Forwarded-Proto"] is ["https"]
-                && headers["CF-Connecting-IP"] is [string visitor]
+                && headers["CF-Connecting-IP"] is [{ } visitor]
                 && !visitor.Contains('%') && IPAddress.TryParse(visitor, out var address))
                 headers["X-Forwarded-For"] = address.ToString();
 
