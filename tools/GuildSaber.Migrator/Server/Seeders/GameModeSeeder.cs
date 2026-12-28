@@ -52,10 +52,14 @@ public static class GameModeSeeder
 
     public static async Task SeedAsync(ServerDbContext dbContext, CancellationToken cancellationToken)
     {
-        if (await dbContext.GameModes.AnyAsync(cancellationToken))
+        if (await dbContext.GameModes.AnyAsync(mode => mode.Name == "Legacy", cancellationToken))
             return;
 
-        dbContext.GameModes.AddRange(GameModes);
+        if (!await dbContext.GameModes.AnyAsync(cancellationToken))
+            dbContext.GameModes.AddRange(GameModes);
+
+        // Only IDs 1–8 are reserved. Let PostgreSQL allocate the next ID on existing installations too.
+        dbContext.GameModes.Add(new GameMode { Name = "Legacy" });
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 }
