@@ -118,6 +118,12 @@
         <WarningLevel>4</WarningLevel>
     </PropertyGroup>
 
+    <PropertyGroup Condition="'$(UseLegacyBeatmapApi)' == 'true'">
+        <DefineConstants>$(DefineConstants);BS_1_44</DefineConstants>
+        <OutputPath>$(OutputPath)bs$(GameVersion)/</OutputPath>
+        <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(Configuration)/bs$(GameVersion)/</IntermediateOutputPath>
+    </PropertyGroup>
+
     <ItemGroup>
         <Reference Include="0Harmony">
             <HintPath>$(BeatSaberDir)\Libs\0Harmony.dll</HintPath>

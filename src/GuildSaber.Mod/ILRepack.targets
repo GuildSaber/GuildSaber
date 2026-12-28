@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project>
     <PropertyGroup>
-        <ILRepackOutputFile>$(OutputPath)\$(TargetFileName)</ILRepackOutputFile>
-        <ILRepackLibraryPath>$(OutputPath);$(BeatSaberDir)\Libs;$(BeatSaberDir)\Plugins;$(BeatSaberDir)\Beat Saber_Data\Managed</ILRepackLibraryPath>
+        <ILRepackOutputFile>$(TargetPath)</ILRepackOutputFile>
+        <ILRepackLibraryPath>$(OutDir);$(BeatSaberDir)\Libs;$(BeatSaberDir)\Plugins;$(BeatSaberDir)\Beat Saber_Data\Managed</ILRepackLibraryPath>
     </PropertyGroup>
 
     <ItemGroup>
         <!-- GuildSaberMod.dll -->
-        <ILRepackInput Include="$(OutputPath)\$(TargetFileName)" />
+        <ILRepackInput Include="$(IntermediateOutputPath)$(TargetFileName)" />
 
         <!-- Dependencies (enforced to be the latest pkgs instead of using other referenced mod dependences) -->
         <ILRepackInput Include="$(PkgSystem_Text_Json)\lib\netstandard2.0\System.Text.Json.dll" />
@@ -24,22 +24,19 @@
 
         <!-- Cache dependencies -->
         <ILRepackInput Include="$(PkgSystem_Runtime_Caching)\lib\netstandard2.0\System.Runtime.Caching.dll" />
-        <ILRepackInput Include="$(PkgSystem_Runtime_CompilerServices_Unsafe)\lib\netstandard2.0\System.Runtime.CompilerServices.Unsafe.dll" />
         <ILRepackInput Include="$(PkgSystem_Security_Cryptography_ProtectedData)\lib\netstandard2.0\System.Security.Cryptography.ProtectedData.dll" />
         <ILRepackInput Include="$(PkgSystem_Configuration_ConfigurationManager)\lib\netstandard2.0\System.Configuration.ConfigurationManager.dll" />
         <ILRepackInput Include="$(PkgSystem_Security_Permissions)\lib\netstandard2.0\System.Security.Permissions.dll" />
         <ILRepackInput Include="$(PkgSystem_Security_AccessControl)\lib\netstandard2.0\System.Security.AccessControl.dll" />
         <ILRepackInput Include="$(PkgSystem_Security_Principal_Windows)\lib\netstandard2.0\System.Security.Principal.Windows.dll" />
 
-
         <!-- Other non-game dependencies -->
-        <ILRepackInput Include="$(MSBuildProjectDirectory)\bin\$(Configuration)\netstandard2.1\GuildSaber.Common.dll" />
-        <ILRepackInput Include="$(MSBuildProjectDirectory)\bin\$(Configuration)\netstandard2.1\GuildSaber.CSharpClient.dll" />
-        <ILRepackInput Include="$(MSBuildProjectDirectory)\bin\$(Configuration)\netstandard2.1\CSharpFunctionalExtensions.dll" />
-
-        <ILRepackInput Include="$(MSBuildProjectDirectory)\bin\$(Configuration)\netstandard2.1\System.Collections.Immutable.dll" />
-        <ILRepackInput Include="$(MSBuildProjectDirectory)\bin\$(Configuration)\netstandard2.1\System.Reflection.Metadata.dll" />
-        <ILRepackInput Include="$(MSBuildProjectDirectory)\bin\$(Configuration)\netstandard2.1\System.Threading.Tasks.Dataflow.dll" />
+        <ILRepackInput Include="$(OutDir)GuildSaber.Common.dll" />
+        <ILRepackInput Include="$(OutDir)GuildSaber.CSharpClient.dll" />
+        <ILRepackInput Include="$(OutDir)CSharpFunctionalExtensions.dll" />
+        <ILRepackInput Include="$(OutDir)System.Collections.Immutable.dll" />
+        <ILRepackInput Include="$(OutDir)System.Reflection.Metadata.dll" />
+        <ILRepackInput Include="$(OutDir)System.Threading.Tasks.Dataflow.dll" />
     </ItemGroup>
 
     <Target Name="ILRepackGuildSaberMod" AfterTargets="Build">

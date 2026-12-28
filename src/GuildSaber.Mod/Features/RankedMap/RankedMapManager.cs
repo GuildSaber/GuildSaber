@@ -14,6 +14,12 @@ using SongCore;
 using SongCore.Utilities;
 using Zenject;
 using static GuildSaber.Api.Features.RankedMaps.Http.RankedMapResponses;
+#if BS_1_44
+using LevelEndStateType = LevelCompletionResults.LevelEndStateType;
+using StandardLevelScenesTransitionSetupData = StandardLevelScenesTransitionSetupDataSO;
+#else
+using LevelEndStateType = LevelCompletionResultsBase.LevelEndStateType;
+#endif
 
 namespace GuildSaber.Mod.Features.RankedMap;
 
@@ -22,7 +28,7 @@ public sealed class RankedMapManager(
     GuildSaberCacheStore cacheStore,
     Func<GuildSaberClient> getClient,
     StandardLevelDetailViewController levelDetailViewController,
-    StandardLevelScenesTransitionSetupDataSO standardLevelScenesTransitionSetupData,
+    StandardLevelScenesTransitionSetupData standardLevelScenesTransitionSetupData,
     Logger logger) : IInitializable, IDisposable
 {
     private const int SongLookupPageSize = 8;
@@ -80,11 +86,11 @@ public sealed class RankedMapManager(
     }
 
     private async void OnLevelDidFinish(
-        StandardLevelScenesTransitionSetupDataSO level, LevelCompletionResults levelCompletionResults)
+        StandardLevelScenesTransitionSetupData level, LevelCompletionResults levelCompletionResults)
     {
         try
         {
-            if (levelCompletionResults.levelEndStateType != LevelCompletionResults.LevelEndStateType.Cleared)
+            if (levelCompletionResults.levelEndStateType != LevelEndStateType.Cleared)
                 return;
 
             logger.Debug("Refreshing ranked map data after level completion...");
@@ -136,6 +142,12 @@ public sealed class RankedMapManager(
             ? UpdateSelection(levelDetailViewController.beatmapKey, levelDetailViewController.beatmapLevel)
             : UpdateSelection(default, null);
 
+#if BS_1_44
+    private static string GetCharacteristicName(BeatmapKey key) => key.beatmapCharacteristic.serializedName;
+#else
+    private static string GetCharacteristicName(BeatmapKey key) => key.characteristic.SerializedName();
+#endif
+
     private async Task UpdateSelection(BeatmapKey beatmapKey, BeatmapLevel? beatmap)
     {
         var version = ++_selectionVersion;
@@ -159,7 +171,7 @@ public sealed class RankedMapManager(
                 snapshot.CurrentContextId,
                 snapshot.PlayerId,
                 songHash,
-                beatmapKey.beatmapCharacteristic.serializedName,
+                GetCharacteristicName(beatmapKey),
                 beatmapKey.difficulty.ToEDifficulty()
             );
             if (!lookup.IsCompleted)
@@ -189,7 +201,7 @@ public sealed class RankedMapManager(
 
         var client = getClient();
         if (await FetchRankedMapWithScoresOfPlayer(snapshot.CurrentContextId, snapshot.PlayerId, hash,
-                key.beatmapCharacteristic.serializedName, key.difficulty.ToEDifficulty()) is null)
+                GetCharacteristicName(key), key.difficulty.ToEDifficulty()) is null)
             return;
 
         await Task.Delay(delay);

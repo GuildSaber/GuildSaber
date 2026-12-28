@@ -27,38 +27,34 @@ this project have a strict policy regarding compiler warnings, outdated and vuln
 failures, and shipping it's own dependencies is a way to mitigate the risks of mod conflicts due to dependency
 mismatches.
 
-## Regarding supported versions
+## Supported game versions
 
-I've taken extra care of trying to support many versions of the game using a single build output (a single DLL). This is
-made seamless thanks to some C# features like global usings and reflections. (Where version agnostic code with global
-overloads replaces version specific code, and reflections is used to bridge the gap when there are not the same APIs
-between versions).
+The default build targets Beat Saber 1.47.0. Beat Saber 1.44.x uses different level completion
+and beatmap APIs, so it needs a separate build against a matching installation.
 
-It would be great if this can stay that way, however, if it becomes too much of a burden to maintain in the future, this
-policy might just be dropped. However, the current state of the codebase is fairly good and clean in that regard.
+## Building the mod
 
-## About compiling and releases
-
-There is limitations with `BeatSaberModdingTools.Tasks` when it comes to zip-release when using a path incompatible
-token in the semver mod version. I do compile this mod on Linux, so I don't have any problem making Release builds with
-Zip outputs.
-
-However, on Windows, you might wanna disable Zip release on zip the output manually. It shouldn't be an issue during
-development as a Debug build is what should be used, just keep that in mind!
-(As I'm the one making releases, this doesn't impact the project yet, but a PR to that repo might be needed in the
-future to fix that file sanitization issue with \< and \> characters)
-
-Obviously, to have the references working, you just need a `GuildSaber.Mod.csproj.user` file with the following
-(adjusted for your game path):
+Set `BeatSaberDir` in a local `GuildSaber.Mod.csproj.user` file beside the project. Point it at a modded
+game installation with the dependencies from [Directory.Build.props](Directory.Build.props).
+For side-by-side installations, use `$(GameVersion)` in the path.
 
 ```xml
-<?xml version="1.0" encoding="utf-8"?>
 <Project>
     <PropertyGroup>
-        <!-- Change this path if necessary. Make sure it ends with a backslash. -->
-        <BeatSaberDir>/home/kuurama/BSManager/BSInstances/1.40.8</BeatSaberDir>
+        <BeatSaberDir>/path/to/Beat Saber $(GameVersion)</BeatSaberDir>
     </PropertyGroup>
 </Project>
 ```
 
-Also make sure to have the required dependencies in place, which you can probably find in the previous releases.
+From this directory, build the version that matches your game. Omit `-p:DisableCopyToGame=true` to
+let BeatSaberModdingTools install the DLL after building.
+
+```sh
+dotnet build -c Release -p:DisableCopyToGame=true
+dotnet build -c Release -p:GameVersion=1.44.1 -p:DisableCopyToGame=true
+```
+
+Release ZIPs contain only `Plugins/GuildSaberMod.dll`. Look under `bin/Release/netstandard2.1/zip/`
+for 1.47.0 or `bin/Release/bs1.44.1/netstandard2.1/zip/` for 1.44.1.
+On Windows, if the version contains characters that cannot appear in a filename, use
+`-p:DisableZipRelease=true` and zip the contents of the build’s `Artifact` directory manually.
