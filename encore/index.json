@@ -457,10 +457,206 @@
       "issuesUrl": "https://github.com/Kuurama/PlaylistManager/issues",
       "versions": [
         {
+          "version": "1.8.1",
+          "gameVersions": [
+            "1.39.1"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/Kuurama/PlaylistManager/releases/download/1.8.1/PlaylistManager-1.8.1-bs1.39.1-55ebd1a8.zip",
+          "fileSizeBytes": 899996,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "d185c4d3096798203193613c17745c82a820cea3f1e0e041af2feeb76d939edc"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:58",
+            "beatmods:96",
+            "beatmods:130",
+            "beatmods:176",
+            "beatmods:101",
+            "beatmods:304",
+            "beatmods:303"
+          ],
+          "files": [
+            {
+              "path": "Plugins/PlaylistManager.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "347956af8febf6aba0ec21e6fdc57db7d2341ff11a818d099d12e9c211f2a155"
+              }
+            }
+          ]
+        },
+        {
+          "version": "1.8.1",
+          "gameVersions": [
+            "1.40.2",
+            "1.40.3",
+            "1.40.4",
+            "1.40.5",
+            "1.40.6",
+            "1.40.7",
+            "1.40.8",
+            "1.42.3"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/Kuurama/PlaylistManager/releases/download/1.8.1/PlaylistManager-1.8.1-bs1.40.2%2B-7dce0bf6.zip",
+          "fileSizeBytes": 899971,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "30cd6b0ffd38ef25c0b14a61aa626e920b3d9eabb011761cadd2803df541b3d4"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:58",
+            "beatmods:96",
+            "beatmods:130",
+            "beatmods:176",
+            "beatmods:101",
+            "beatmods:304",
+            "beatmods:303"
+          ],
+          "files": [
+            {
+              "path": "Plugins/PlaylistManager.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "4828f8e37d5a3970bd19b8dec2f2971741375b8e455dbf105e81f088ceb995b8"
+              }
+            }
+          ]
+        },
+        {
+          "version": "1.8.1",
+          "gameVersions": [
+            "1.44.0",
+            "1.44.1"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/Kuurama/PlaylistManager/releases/download/1.8.1/PlaylistManager-1.8.1-bs1.44.0-6f783d91.zip",
+          "fileSizeBytes": 899575,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "00fa6f2c52e99b65272bc3c74fdb99671b4f891007cfe9046fdec774b6cd02e7"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:58",
+            "beatmods:96",
+            "beatmods:130",
+            "beatmods:176",
+            "beatmods:101",
+            "beatmods:304",
+            "beatmods:303"
+          ],
+          "files": [
+            {
+              "path": "Plugins/PlaylistManager.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "92e5c22201df002910dc6ff0007323fd6bca346449a34062ad2ed5a19b8a723f"
+              }
+            }
+          ]
+        },
+        {
+          "version": "1.8.1",
+          "gameVersions": [
+            "1.47.0"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/Kuurama/PlaylistManager/releases/download/1.8.1/PlaylistManager-1.8.1-bs1.47.0-1611b982.zip",
+          "fileSizeBytes": 899469,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "cb839207d9f0dd225b6490f635b19e51b56bd9fb1287e7d91a7b80663a420668"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:58",
+            "beatmods:96",
+            "beatmods:130",
+            "beatmods:257",
+            "beatmods:101",
+            "beatmods:304",
+            "beatmods:303"
+          ],
+          "files": [
+            {
+              "path": "Plugins/PlaylistManager.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "2eb24437b649180767c100975e68fa20e8f926440c447e9fbf7d5556384c5886"
+              }
+            },
+            {
+              "path": "Libs/BeatSaberPlaylistsLib.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "37a9e9882a37bd61d798d3d4f545558220359f68f9a79d5fc33f3e05b28f7469"
+              }
+            },
+            {
+              "path": "Plugins/BeatSaberPlaylistsLib.manifest",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "2a747b59a2f099181c3c224146aa84ff8594eafbf4d98940b37939d338b3da38"
+              }
+            }
+          ]
+        },
+        {
+          "version": "1.8.0",
+          "gameVersions": [
+            "1.39.1"
+          ],
+          "platforms": [
+            "universalpc"
+          ],
+          "downloadUrl": "https://github.com/Kuurama/PlaylistManager/releases/download/1.8.0/PlaylistManager-1.8.0-bs1.39.1-d6ee001d.zip",
+          "fileSizeBytes": 900488,
+          "hash": {
+            "algorithm": "sha256",
+            "value": "070287affac0586a0032ebbb92677812938545889cc99c6c59a5cf98a1915060"
+          },
+          "dependencies": [
+            "beatmods:1",
+            "beatmods:58",
+            "beatmods:96",
+            "beatmods:130",
+            "beatmods:176",
+            "beatmods:101",
+            "beatmods:304",
+            "beatmods:303"
+          ],
+          "files": [
+            {
+              "path": "Plugins/PlaylistManager.dll",
+              "hash": {
+                "algorithm": "sha256",
+                "value": "21cabef2295990255ced0c3e8c70bf8a7a489b77f2b8c2b7422715d5dfb074b7"
+              }
+            }
+          ]
+        },
+        {
           "version": "1.8.0",
           "gameVersions": [
             "1.40.2",
+            "1.40.3",
+            "1.40.4",
+            "1.40.5",
             "1.40.6",
+            "1.40.7",
             "1.40.8",
             "1.42.3"
           ],
