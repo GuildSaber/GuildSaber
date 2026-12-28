@@ -120,7 +120,8 @@
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(UseLegacyBeatmapApi)' == 'true'">
-        <DefineConstants>$(DefineConstants);BS_1_44</DefineConstants>
+        <DefineConstants>$(DefineConstants);LEGACY_BEATMAP_API</DefineConstants>
+        <DefineConstants Condition="'$(UseLegacyPlatformApi)' == 'true'">$(DefineConstants);LEGACY_PLATFORM_API</DefineConstants>
         <OutputPath>$(OutputPath)bs$(GameVersion)/</OutputPath>
         <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(Configuration)/bs$(GameVersion)/</IntermediateOutputPath>
     </PropertyGroup>
@@ -176,11 +177,11 @@
             <HintPath>$(BeatSaberDir)\Beat Saber_Data\Managed\PlatformUserModel.dll</HintPath>
             <SpecificVersion>False</SpecificVersion>
         </Reference>
-        <Reference Include="OculusStudios.Platform.Steam">
+        <Reference Include="OculusStudios.Platform.Steam" Condition="'$(UseLegacyPlatformApi)' != 'true'">
             <HintPath>$(BeatSaberDir)\Beat Saber_Data\Managed\OculusStudios.Platform.Steam.dll</HintPath>
             <SpecificVersion>False</SpecificVersion>
         </Reference>
-        <Reference Include="OculusStudios.Platform.Core">
+        <Reference Include="OculusStudios.Platform.Core" Condition="'$(UseLegacyPlatformApi)' != 'true'">
             <HintPath>$(BeatSaberDir)\Beat Saber_Data\Managed\OculusStudios.Platform.Core.dll</HintPath>
             <SpecificVersion>False</SpecificVersion>
         </Reference>

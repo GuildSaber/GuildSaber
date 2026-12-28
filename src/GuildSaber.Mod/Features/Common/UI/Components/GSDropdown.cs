@@ -1,25 +1,25 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Reflection;
 using CP_SDK.UI.Components;
+using GuildSaber.Mod.Helpers;
 using GuildSaber.Mod.Resources;
 using HMUI;
 using TMPro;
 using UnityEngine;
 using Zenject;
+using SdkDropdown = CP_SDK.XUI.XUIDropdown;
 
 namespace GuildSaber.Mod.Features.Common.UI.Components;
 
 /// <summary>
-/// A themed and version-agnostic wrapper around XUIDropdown to allow compatibitily with CP_SDK breaking changes
-/// between v6.4.0 and 6.4.4.
+/// Applies GuildSaber styling and keeps dropdown callers compatible across ChatPlex SDK versions.
+/// In 6.4.0, <c>SetOptions</c> took only the options list. By 6.4.4 it also took a notification flag,
+/// so the wrapper binds to the signature provided by the installed SDK.
 /// </summary>
-public class GSDropdown : CP_SDK.XUI.XUIDropdown
+public class GSDropdown : SdkDropdown
 {
+    private static readonly Func<SdkDropdown, List<string>, bool, SdkDropdown> _setOptions = BindSetOptions();
     private readonly TMP_FontAsset _font;
-
-    private readonly MethodInfo _setOptionsVersionAgnostic = typeof(CP_SDK.XUI.XUIDropdown)
-        .GetMethod("SetOptions", BindingFlags.Instance | BindingFlags.Public)!;
 
     public GSDropdown(string name, List<string>? options, TMP_FontAsset font) : base(name, options)
         => (_font, _) = (font, OnReady(ApplyStyle));
@@ -30,17 +30,18 @@ public class GSDropdown : CP_SDK.XUI.XUIDropdown
     private static TMP_FontAsset Font => StaticContext.Container
         .ResolveId<TMP_FontAsset>(ResourceMap.TekoMedium);
 
-    private bool? HasTwoParameterSetOptions => field ??= _setOptionsVersionAgnostic.GetParameters().Length == 2;
+    private static Func<SdkDropdown, List<string>, bool, SdkDropdown> BindSetOptions()
+    {
+        if (typeof(SdkDropdown).GetMethod(nameof(SetOptions), [typeof(List<string>), typeof(bool)]) is { } method)
+            return method.ToDelegate<Func<SdkDropdown, List<string>, bool, SdkDropdown>>();
+
+        var legacy = typeof(SdkDropdown).GetMethod(nameof(SetOptions), [typeof(List<string>)])!
+            .ToDelegate<Func<SdkDropdown, List<string>, SdkDropdown>>();
+        return (dropdown, options, _) => legacy(dropdown, options);
+    }
 
     public new static XUIDropdown Make(List<string>? options = null) => new(options, Font);
     public new static XUIDropdown Make(string name, List<string>? options = null) => new(options, Font);
-
-    public XUIDropdown SetOptions(List<string> options) => SetOptions(options, true);
-
-    public new XUIDropdown SetOptions(List<string> options, bool notifyOnValueChanged) =>
-        (XUIDropdown)_setOptionsVersionAgnostic.Invoke(this, HasTwoParameterSetOptions == true
-            ? [options, notifyOnValueChanged]
-            : [options]);
 
     private void ApplyStyle(CDropdown element)
     {
@@ -63,4 +64,11 @@ public class GSDropdown : CP_SDK.XUI.XUIDropdown
         => (XUIDropdown)OnReady(x => x.SetValue(value, notify));
 
     public XUIDropdown Bind(ref XUIDropdown target) => target = this;
+
+#pragma warning disable CS0109 // Only one overload hides a base method in each SDK version.
+    public new XUIDropdown SetOptions(List<string> options) => SetOptions(options, true);
+
+    public new XUIDropdown SetOptions(List<string> options, bool notifyOnValueChanged)
+        => (XUIDropdown)_setOptions(this, options, notifyOnValueChanged);
+#pragma warning restore CS0109
 }

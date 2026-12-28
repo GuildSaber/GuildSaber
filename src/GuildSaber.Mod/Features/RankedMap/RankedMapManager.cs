@@ -14,7 +14,7 @@ using SongCore;
 using SongCore.Utilities;
 using Zenject;
 using static GuildSaber.Api.Features.RankedMaps.Http.RankedMapResponses;
-#if BS_1_44
+#if LEGACY_BEATMAP_API
 using LevelEndStateType = LevelCompletionResults.LevelEndStateType;
 using StandardLevelScenesTransitionSetupData = StandardLevelScenesTransitionSetupDataSO;
 #else
@@ -142,7 +142,7 @@ public sealed class RankedMapManager(
             ? UpdateSelection(levelDetailViewController.beatmapKey, levelDetailViewController.beatmapLevel)
             : UpdateSelection(default, null);
 
-#if BS_1_44
+#if LEGACY_BEATMAP_API
     private static string GetCharacteristicName(BeatmapKey key) => key.beatmapCharacteristic.serializedName;
 #else
     private static string GetCharacteristicName(BeatmapKey key) => key.characteristic.SerializedName();

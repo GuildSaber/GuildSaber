@@ -44,10 +44,6 @@ public class GSSecondaryButton : CP_SDK.XUI.XUISecondaryButton
 
     public virtual Color GetColor() => Color.black.WithAlpha(0.7f);
 
-    /// <remarks>This function didn't exist on 6.4.0</remarks>
-    public new XUISecondaryButton SetColor(Color color)
-        => (XUISecondaryButton)OnReady(x => x.TextC.SetColor(color));
-
     public new XUISecondaryButton SetWidth(float width) => (XUISecondaryButton)OnReady(x => x.SetWidth(width));
     public new XUISecondaryButton SetHeight(float height) => (XUISecondaryButton)OnReady(x => x.SetHeight(height));
     public new XUISecondaryButton SetText(string text) => (XUISecondaryButton)OnReady(x => x.SetText(text));
@@ -64,8 +60,13 @@ public class GSSecondaryButton : CP_SDK.XUI.XUISecondaryButton
     public new XUISecondaryButton SetActive(bool active)
         => (XUISecondaryButton)OnReady(x => x.gameObject.SetActive(active));
 
+    public XUISecondaryButton Bind(ref XUISecondaryButton target) => target = this;
+
+#pragma warning disable CS0109 // ChatPlex 6.4.0 lacks both color setters on XUISecondaryButton.
+    public new XUISecondaryButton SetColor(Color color)
+        => (XUISecondaryButton)OnReady(x => x.TextC.SetColor(color));
+
     public new XUISecondaryButton SetBackgroundColor(Color color)
         => (XUISecondaryButton)OnReady(x => x.SetBackgroundColor(color));
-
-    public XUISecondaryButton Bind(ref XUISecondaryButton target) => target = this;
+#pragma warning restore CS0109
 }

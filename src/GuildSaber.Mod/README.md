@@ -29,13 +29,25 @@ mismatches.
 
 ## Supported game versions
 
-The default build targets Beat Saber 1.47.0. Beat Saber 1.44.x uses different level completion
-and beatmap APIs, so it needs a separate build against a matching installation.
+Choose the build for your game version. One DLL covers Beat Saber 1.40.2 through 1.40.8.
+
+| Beat Saber | Build against | SiraUtil |
+| --- | --- | --- |
+| 1.39.1 | 1.39.1 | `>=3.1.14 <3.2.0` |
+| 1.40.2–1.40.8 | 1.40.8 | `>=3.2.1 <3.3.0` |
+| 1.44.x | 1.44.1 | `>=3.3.1 <3.4.0` |
+| 1.47.0 | 1.47.0 (default) | `^3.5.2` |
+
+The 1.39 and 1.40 builds look up the player through `IPlatformUserModel`. They share the older
+beatmap and level completion APIs with 1.44.x.
 
 ## Building the mod
 
 Set `BeatSaberDir` in a local `GuildSaber.Mod.csproj.user` file beside the project. Point it at a modded
-game installation with the dependencies from [Directory.Build.props](Directory.Build.props).
+game installation with the dependencies from [Directory.Build.props](Directory.Build.props),
+including SixLabors.ImageSharp in the game's `Libs` folder. Choose the ChatPlexSDK_BS build for
+your game, since different games can share the same SDK version number.
+
 For side-by-side installations, use `$(GameVersion)` in the path.
 
 ```xml
@@ -52,10 +64,12 @@ let BeatSaberModdingTools install the DLL after building.
 ```sh
 dotnet build -c Release -p:DisableCopyToGame=true
 dotnet build -c Release -p:GameVersion=1.44.1 -p:DisableCopyToGame=true
+dotnet build -c Release -p:GameVersion=1.40.8 -p:DisableCopyToGame=true
+dotnet build -c Release -p:GameVersion=1.39.1 -p:DisableCopyToGame=true
 ```
 
 Release ZIPs contain only `Plugins/GuildSaberMod.dll`. Look under `bin/Release/netstandard2.1/zip/`
-for 1.47.0 or `bin/Release/bs1.44.1/netstandard2.1/zip/` for 1.44.1.
+for 1.47.0 or `bin/Release/bs<GameVersion>/netstandard2.1/zip/` for earlier builds.
 On Windows, if the version contains characters that cannot appear in a filename, use
 `-p:DisableZipRelease=true` and zip the contents of the build’s `Artifact` directory manually.
 

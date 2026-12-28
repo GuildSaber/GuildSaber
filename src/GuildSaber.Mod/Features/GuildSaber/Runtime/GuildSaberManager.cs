@@ -9,19 +9,23 @@ using GuildSaber.Api.Features.Guilds.Http;
 using GuildSaber.Common.Helpers;
 using GuildSaber.CSharpClient;
 using IPA.Utilities;
-using OculusStudios.Platform.Core;
 using Zenject;
 using static GuildSaber.Api.Features.Guilds.Members.ContextStats.Http.ContextStatResponses;
 using static GuildSaber.Api.Features.Guilds.Members.AchievementStats.Http.AchievementStatResponses;
 using static GuildSaber.Api.Features.Players.Http.PlayerResponses;
 using static GuildSaber.Mod.Features.GuildSaber.Runtime.GuildSaberRuntimeState;
+#if LEGACY_PLATFORM_API
+using PlatformUserSource = IPlatformUserModel;
+#else
+using PlatformUserSource = OculusStudios.Platform.Core.IPlatform;
+#endif
 
 namespace GuildSaber.Mod.Features.GuildSaber.Runtime;
 
 public sealed class GuildSaberManager(
     Func<GuildSaberClient> getClient,
     GuildSaberConfig config,
-    IPlatform platform,
+    PlatformUserSource platform,
     Logger logger
 ) : IInitializable, IDisposable
 {
@@ -60,7 +64,14 @@ public sealed class GuildSaberManager(
 
     private async Task<GuildSaberRuntimeState> LoadInitialStateAsync(GuildSaberClient client, CancellationToken token)
     {
-        if (!PlatformAccountId.TryCreate(platform.user.userId).TryGetValue(out var platformId))
+#if LEGACY_PLATFORM_API
+        var user = await platform.GetUserInfo(token);
+        token.ThrowIfCancellationRequested();
+        var account = PlatformAccountId.TryParse(user.platformUserId);
+#else
+        var account = PlatformAccountId.TryCreate(platform.user.userId);
+#endif
+        if (!account.TryGetValue(out var platformId))
             return new Failed("Unable to identify your game platform account.");
 
         if (!(await client.Players.LookupPlayerIdByPlatformAccountIdAsync(platformId, token))
