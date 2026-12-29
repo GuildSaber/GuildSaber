@@ -1,6 +1,9 @@
 minimumReleaseAge: 1440
 blockExoticSubdeps: true
 
+allowBuilds:
+  esbuild: true
+
 overrides:
   # Remove these overrides when Hey API updates its pinned versions.
   "@hey-api/json-schema-ref-parser@1.4.4>js-yaml": 4.3.3
