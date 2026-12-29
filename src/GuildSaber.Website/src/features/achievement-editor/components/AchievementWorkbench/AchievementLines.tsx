@@ -14,11 +14,19 @@ import type {
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import {
   AchievementEmblem,
   LineEmblem,
 } from "@/features/achievement-editor/components/AchievementEmblem"
 import { CheckpointSelect } from "@/features/achievement-editor/components/CheckpointSelect"
 import { useCheckpointNavigation } from "@/features/achievement-editor/hooks/useCheckpointNavigation"
+import { formatCheckpointCount } from "@/features/achievement-editor/utils/achievementDisplay"
 import { cn } from "@/lib/utils"
 
 interface Props {
@@ -38,12 +46,19 @@ interface Props {
 export function AchievementLines({ lines, onCreate, ...props }: Props) {
   if (!lines.length) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-5 text-center">
-        <Route className="size-7 text-(--graph-line)" aria-hidden="true" />
-        <h2 className="font-semibold">No achievement lines yet</h2>
-        <p className="max-w-80 text-sm text-muted-foreground">
-          Create a line to show a sequence of checkpoints on player profiles.
-        </p>
+      <Empty className="h-full justify-center-safe overflow-y-auto">
+        <EmptyHeader>
+          <EmptyMedia
+            variant="icon"
+            className="bg-graph-line/10 text-graph-line"
+          >
+            <Route aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>No achievement lines yet</EmptyTitle>
+          <EmptyDescription>
+            Create a line to show a sequence of checkpoints on player profiles.
+          </EmptyDescription>
+        </EmptyHeader>
         <Button
           size="sm"
           className="max-lg:h-11"
@@ -52,13 +67,13 @@ export function AchievementLines({ lines, onCreate, ...props }: Props) {
         >
           <Plus /> New line
         </Button>
-      </div>
+      </Empty>
     )
   }
 
   return (
     <div
-      className="achievement-editor-list @container h-full divide-y overflow-y-auto overscroll-contain"
+      className="@container h-full divide-y overflow-y-auto overscroll-contain max-lg:has-aria-pressed:scroll-pb-18 max-lg:has-aria-pressed:pb-18"
       role="region"
       aria-label="Achievement lines"
     >
@@ -88,6 +103,7 @@ function LineTrack({
 
   const { track, range, pageSize, measure, show, navigate, tabStop } =
     useCheckpointNavigation(total, selected, editing ? addedId : undefined)
+
   const editLabel = `Edit line “${line.name}”`
 
   return (
@@ -149,7 +165,7 @@ function LineTrack({
             </Button>
             {range.first === 0 && (range.last === 0 || range.last === total) ? (
               <span className="ml-auto pr-2 text-xs text-muted-foreground tabular-nums">
-                {total} {total === 1 ? "checkpoint" : "checkpoints"}
+                {formatCheckpointCount(total)}
               </span>
             ) : (
               <ButtonGroup
@@ -167,16 +183,12 @@ function LineTrack({
                   <ChevronLeft />
                 </Button>
                 <CheckpointSelect
-                  aria-label={`Jump to checkpoint in ${line.name}`}
-                  className="max-w-32 border-0 bg-transparent text-center text-muted-foreground tabular-nums hover:text-foreground max-lg:h-10 @max-[25rem]:max-w-28 @max-[20rem]:max-w-24"
-                  value=""
-                  onChange={(event) => show(Number(event.target.value), true)}
+                  label={`Jump to checkpoint in ${line.name}`}
+                  className="max-w-32 border-0 bg-transparent text-muted-foreground shadow-none hover:text-foreground @max-[25rem]:max-w-28 @max-[20rem]:max-w-24 dark:bg-transparent"
+                  summary={`${range.first + 1}–${range.last} of ${total}`}
+                  onJump={(index) => show(index, true)}
                   checkpoints={checkpoints}
-                >
-                  <option value="" disabled>
-                    {range.first + 1}–{range.last} of {total}
-                  </option>
-                </CheckpointSelect>
+                />
                 <Button
                   variant="ghost"
                   size="icon-sm"
@@ -195,7 +207,7 @@ function LineTrack({
       {total === 0 ? (
         <Button
           variant="outline"
-          className="m-2"
+          className="m-2 max-lg:min-h-10"
           size="sm"
           disabled={busy}
           onClick={() => onEditLine(line.id, "checkpoints")}
@@ -205,7 +217,7 @@ function LineTrack({
         </Button>
       ) : (
         <ol
-          className="achievement-checkpoints snap-x snap-proximity @max-[25rem]:snap-mandatory"
+          className="relative flex snap-x snap-proximity [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] overflow-x-auto overscroll-x-contain py-1 hover:[scrollbar-color:var(--muted-foreground)_transparent] motion-safe:scroll-smooth @max-[25rem]:snap-mandatory"
           ref={track}
           onScroll={measure}
           aria-label={`Checkpoints in ${line.name}`}
@@ -222,17 +234,22 @@ function LineTrack({
               .join(", ")
 
             return (
-              <li key={achievement.id}>
+              <li
+                key={achievement.id}
+                className="relative w-[calc(100%/var(--columns,3))] flex-none snap-start"
+              >
                 {index > 0 && (
-                  <ChevronRight
-                    className="achievement-connector"
-                    aria-hidden="true"
-                  />
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute top-7 right-[calc(50%+1.75rem)] flex h-0.5 w-[calc(100%-3.5rem)] items-center justify-center bg-graph-line/50"
+                  >
+                    <ChevronRight className="size-4 text-graph-line" />
+                  </span>
                 )}
                 <Button
                   type="button"
                   variant="ghost"
-                  className="mx-0.5 h-auto w-[calc(100%-4px)] flex-col gap-0 rounded-lg px-[3px] pt-[7px] pb-1 whitespace-normal focus-visible:ring-inset"
+                  className="mx-0.5 h-auto w-[calc(100%-4px)] flex-col gap-0 rounded-lg px-1 pt-2 pb-1 whitespace-normal focus-visible:ring-inset aria-pressed:bg-primary/10 aria-pressed:ring-1 aria-pressed:ring-primary/50"
                   data-achievement-id={achievement.id}
                   aria-pressed={index === selected}
                   title={label}

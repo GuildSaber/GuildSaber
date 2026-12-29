@@ -300,6 +300,31 @@
             }
           },
           {
+            "name": "categoryIds",
+            "in": "query",
+            "description": "Restrict scores to ranked maps in the specified categories. Omit or leave empty to include all maps.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "pattern": "^-?(?:0|[1-9]\\d*)$",
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "name": "matchAnyCategory",
+            "in": "query",
+            "description": "By default, a map must match at least one selected category. Set to false to require every selected category.",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -485,6 +510,31 @@
             }
           },
           {
+            "name": "categoryIds",
+            "in": "query",
+            "description": "Restrict scores to ranked maps in the specified categories. Omit or leave empty to include all maps.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "pattern": "^-?(?:0|[1-9]\\d*)$",
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "name": "matchAnyCategory",
+            "in": "query",
+            "description": "By default, a map must match at least one selected category. Set to false to require every selected category.",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -650,6 +700,31 @@
                 "string"
               ],
               "format": "float"
+            }
+          },
+          {
+            "name": "categoryIds",
+            "in": "query",
+            "description": "Restrict scores to ranked maps in the specified categories. Omit or leave empty to include all maps.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "pattern": "^-?(?:0|[1-9]\\d*)$",
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "name": "matchAnyCategory",
+            "in": "query",
+            "description": "By default, a map must match at least one selected category. Set to false to require every selected category.",
+            "schema": {
+              "type": "boolean",
+              "default": true
             }
           },
           {
@@ -837,6 +912,31 @@
             }
           },
           {
+            "name": "categoryIds",
+            "in": "query",
+            "description": "Restrict scores to ranked maps in the specified categories. Omit or leave empty to include all maps.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "pattern": "^-?(?:0|[1-9]\\d*)$",
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "name": "matchAnyCategory",
+            "in": "query",
+            "description": "By default, a map must match at least one selected category. Set to false to require every selected category.",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -1011,6 +1111,31 @@
                 "string"
               ],
               "format": "float"
+            }
+          },
+          {
+            "name": "categoryIds",
+            "in": "query",
+            "description": "Restrict scores to ranked maps in the specified categories. Omit or leave empty to include all maps.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "pattern": "^-?(?:0|[1-9]\\d*)$",
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "name": "matchAnyCategory",
+            "in": "query",
+            "description": "By default, a map must match at least one selected category. Set to false to require every selected category.",
+            "schema": {
+              "type": "boolean",
+              "default": true
             }
           },
           {

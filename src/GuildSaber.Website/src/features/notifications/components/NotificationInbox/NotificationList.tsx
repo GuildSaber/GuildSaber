@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { BellOff, LoaderCircle } from "lucide-react"
 import type { useNotifications } from "@/features/notifications/hooks/useNotifications"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 
 interface Props {
   feed: ReturnType<typeof useNotifications>["feed"]
@@ -13,13 +14,25 @@ interface Props {
 const NotificationList = ({ feed, onRetry, children, unreadOnly }: Props) => (
   <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
     {feed.isPending && (
-      <p
+      <div
         role="status"
-        className="flex items-center justify-center gap-2 p-5 text-sm text-muted-foreground"
+        aria-label="Loading notifications"
+        className="divide-y"
       >
-        <LoaderCircle aria-hidden className="size-4 animate-spin" />
-        Loading notifications…
-      </p>
+        {Array.from({ length: 3 }, (_, index) => (
+          <div key={index} className="flex items-start gap-3 px-4 py-3">
+            <Skeleton className="mt-1 size-10 shrink-0 rounded-lg" />
+            <div className="flex-1 space-y-2">
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-3 w-2/5" />
+                <Skeleton className="h-3 w-10" />
+              </div>
+              <Skeleton className="h-4 w-4/5" />
+            </div>
+            <Skeleton className="size-4" />
+          </div>
+        ))}
+      </div>
     )}
 
     {feed.isError && !feed.isFetchNextPageError && (

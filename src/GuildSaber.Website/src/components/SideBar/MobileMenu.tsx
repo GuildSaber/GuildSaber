@@ -1,12 +1,13 @@
 import { useParams } from "@tanstack/react-router"
 import { useContext, useRef, useState } from "react"
 import { createPortal } from "react-dom"
+import { isDefined } from "remeda"
 import type { Member, NotificationSummary, PlayerId } from "@/client"
 import {
   SidebarFooter,
   SidebarJoinLink,
   SidebarModLink,
-  SidebarUserLink,
+  SidebarUserLinks,
 } from "@/components/SideBar/SidebarLinks"
 import { SidebarPortalContext } from "@/components/SideBar/SidebarPortal"
 import { Button } from "@/components/ui/button"
@@ -36,6 +37,7 @@ interface TriggerProps {
 
 const MobileMenuTrigger = ({ members, count }: TriggerProps) => {
   const slot = useContext(SidebarPortalContext)?.menuSlot
+
   const routeGuildId = useParams({
     strict: false,
     select: (params) => params.guildId,
@@ -43,7 +45,7 @@ const MobileMenuTrigger = ({ members, count }: TriggerProps) => {
   const selectedGuild = useGuildsStore((state) => state.selectedGuild)
 
   const selected =
-    members.find((guild) => guild.guildId === selectedGuild) ?? members[0]
+    members.find((guild) => guild.guildId === selectedGuild) ?? members.at(0)
   const activeGuildId = Number(routeGuildId) || selected?.guildId
   const activeGuild = members.find((guild) => guild.guildId === activeGuildId)
 
@@ -55,7 +57,7 @@ const MobileMenuTrigger = ({ members, count }: TriggerProps) => {
         size="icon-lg"
         aria-label={count ? `Open menu, ${unreadLabel(count)}` : "Open menu"}
         className={cn(
-          "size-11 rounded-lg bg-background p-1 hover:bg-background aria-expanded:opacity-0 motion-reduce:transition-none dark:bg-background dark:hover:bg-background",
+          "size-11 rounded-lg bg-background p-1 transition-opacity hover:bg-background aria-expanded:opacity-0 motion-reduce:transition-none dark:bg-background dark:hover:bg-background",
           slot
             ? "relative"
             : "fixed right-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-40 md:bottom-3",
@@ -91,7 +93,9 @@ interface Props {
 const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<MenuView>("menu")
+
   const heading = useRef<HTMLHeadingElement>(null)
+
   const count = unreadInGuild(summary)
 
   const closeMenu = () => setOpen(false)
@@ -102,7 +106,7 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
     if (value) {
       setView("menu")
 
-      if (playerId !== undefined) {
+      if (isDefined(playerId)) {
         onRefresh()
       }
     }
@@ -130,7 +134,7 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
           {view === "notifications" ? "Notifications" : "GuildSaber menu"}
         </SheetTitle>
 
-        {view === "notifications" && playerId !== undefined ? (
+        {view === "notifications" && isDefined(playerId) ? (
           <NotificationInbox
             playerId={playerId}
             summary={summary}
@@ -140,7 +144,7 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
         ) : (
           <div className="flex max-h-[calc(100dvh-2.5rem)] min-h-0 flex-col">
             <div className="flex shrink-0 flex-col px-3 pt-3 pb-4">
-              <SidebarUserLink onClick={closeMenu} />
+              <SidebarUserLinks onClick={closeMenu} />
             </div>
 
             <div className="min-h-0 overflow-y-auto overscroll-contain">
@@ -152,7 +156,7 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
                       onSelect={closeMenu}
                     />
                   ) : (
-                    playerId !== undefined && (
+                    isDefined(playerId) && (
                       <SidebarJoinLink onClick={closeMenu} />
                     )
                   )}
@@ -161,7 +165,7 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
                 <div className="flex flex-col gap-1">
                   <SidebarModLink onClick={closeMenu} />
 
-                  {playerId !== undefined && (
+                  {isDefined(playerId) && (
                     <NotificationButton
                       count={count}
                       onClick={() => changeView("notifications")}

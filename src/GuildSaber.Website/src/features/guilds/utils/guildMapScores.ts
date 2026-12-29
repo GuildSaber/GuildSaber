@@ -1,3 +1,4 @@
+import { isDefined } from "remeda"
 import type {
   GetRankedMapsWithScoresAtMeResponse,
   PlayerId,
@@ -5,15 +6,16 @@ import type {
   RankedScore,
 } from "@/client"
 import type { GuildMapFilters } from "@/features/guilds/hooks/useGuildMapFilters"
+import { RankedScoreType } from "@/features/maps/utils/score"
 
 type ScoreStatus = GuildMapFilters["scoreStatus"]
 
 const scoreStatus: Record<RankedScore["type"], Exclude<ScoreStatus, "All">> = {
-  Valid: "Passed",
-  Accepted: "Passed",
-  Pending: "Pending",
-  Refused: "Unpassed",
-  Invalid: "Unpassed",
+  [RankedScoreType.Valid]: "Passed",
+  [RankedScoreType.Accepted]: "Passed",
+  [RankedScoreType.Pending]: "Pending",
+  [RankedScoreType.Refused]: "Unpassed",
+  [RankedScoreType.Invalid]: "Unpassed",
 }
 
 // The API filters maps, but returns the selected play for every point on each matching map.
@@ -50,7 +52,7 @@ export const requireScoreOwner = (
     throw new Error("Your GuildSaber session changed.")
   }
 
-  if (!result.data || playerId === undefined) {
+  if (!result.data || !isDefined(playerId)) {
     throw new Error("Could not load your ranked scores.")
   }
 

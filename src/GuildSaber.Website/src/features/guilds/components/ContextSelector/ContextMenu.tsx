@@ -47,8 +47,11 @@ const ContextMenu = ({
   onSelect,
 }: Props) => {
   const isDesktop = useMediaQuery("(min-width: 64rem)")
+
   const [open, setOpen] = useState(false)
+
   const heading = useRef<HTMLHeadingElement>(null)
+
   const count = hiddenContexts.length
   const searchable = contexts.length >= 10
 

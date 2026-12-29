@@ -2,9 +2,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { logout, type PlayerId } from "@/client"
-import { getPlayerExtendedAtMeQueryKey } from "@/client/@tanstack/react-query.gen"
+import { sessionOptions } from "@/features/auth/queries/session"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
-import { notificationsKey } from "@/features/notifications/utils/queries"
+import { notificationsKey } from "@/features/notifications/queries/inbox"
 
 export const useLogout = (playerId: PlayerId) => {
   const queryClient = useQueryClient()
@@ -20,7 +20,7 @@ export const useLogout = (playerId: PlayerId) => {
       }
     },
     onSuccess: async () => {
-      const queryKey = getPlayerExtendedAtMeQueryKey()
+      const { queryKey } = sessionOptions()
 
       await queryClient.cancelQueries({ queryKey })
       queryClient.setQueryData(queryKey, null)

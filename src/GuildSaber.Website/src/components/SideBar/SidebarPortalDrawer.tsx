@@ -18,6 +18,7 @@ interface Props {
 
 const SidebarPortalDrawer = ({ meta, setContainer, closeRef }: Props) => {
   const [open, setOpen] = useState(false)
+
   const heading = useRef<HTMLHeadingElement>(null)
   const onCloseFocus = useRef<(() => void) | undefined>(undefined)
 

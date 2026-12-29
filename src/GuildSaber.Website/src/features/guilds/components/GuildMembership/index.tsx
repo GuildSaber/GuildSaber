@@ -6,7 +6,11 @@ import { useSession } from "@/features/auth/hooks/useSession"
 import GuildApplication from "@/features/guilds/components/GuildMembership/GuildApplication"
 import GuildDeparture from "@/features/guilds/components/GuildMembership/GuildDeparture"
 import { useJoinGuild } from "@/features/guilds/hooks/useJoinGuild"
-import { departureRequest, isJoined } from "@/features/guilds/utils/membership"
+import {
+  departureRequest,
+  DepartureType,
+  isJoined,
+} from "@/features/guilds/utils/membership"
 
 interface Props {
   guild: Guild
@@ -15,6 +19,7 @@ interface Props {
 
 const GuildMembership = ({ guild, variant = "guild" }: Props) => {
   const { data: session, isPending } = useSession()
+
   const { requireSubmission } = guild.requirements
 
   if (isPending) {
@@ -76,7 +81,9 @@ const GuildMembership = ({ guild, variant = "guild" }: Props) => {
             key={member.editedAt}
             guild={guild}
             body={departure}
-            destructive={variant === "profile" && departure.type === "Leave"}
+            destructive={
+              variant === "profile" && departure.type === DepartureType.Leave
+            }
           />
         )}
       </div>

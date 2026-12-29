@@ -1,10 +1,11 @@
+import { isDefined } from "remeda"
 import type { GuildId, NotificationKind, NotificationSummary } from "@/client"
 
 export const unreadInGuild = (
   summary: NotificationSummary | undefined,
   guildId?: GuildId,
 ) => {
-  if (guildId === undefined) {
+  if (!isDefined(guildId)) {
     return Number(summary?.unreadCount ?? 0)
   }
 

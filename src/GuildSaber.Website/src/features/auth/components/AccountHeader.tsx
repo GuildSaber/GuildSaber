@@ -5,6 +5,7 @@ import Image from "@/components/Image"
 import { Button } from "@/components/ui/button"
 import { CardHeader } from "@/components/ui/card"
 import { useLogout } from "@/features/auth/hooks/useLogout"
+import { displayName } from "@/utils/displayName"
 
 interface Props {
   player: Player
@@ -12,6 +13,7 @@ interface Props {
 
 const AccountHeader = ({ player }: Props) => {
   const { id, playerInfo } = player
+
   const { mutate: logout, isPending } = useLogout(id)
 
   return (
@@ -27,7 +29,7 @@ const AccountHeader = ({ player }: Props) => {
           <div className="flex items-center gap-2">
             <Flag code={playerInfo.country} className="size-6 shrink-0" />
             <p className="truncate text-xl">
-              {playerInfo.username || "Player"}
+              {displayName(playerInfo.username, "Player")}
             </p>
           </div>
 

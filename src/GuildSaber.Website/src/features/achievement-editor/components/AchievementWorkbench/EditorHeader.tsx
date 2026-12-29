@@ -1,7 +1,9 @@
 import { ArrowLeft, GitBranch, Medal, Route, Plus } from "lucide-react"
+import { isDefined } from "remeda"
 import type { AchievementView } from "@/features/achievement-editor/graph/achievementViews"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ButtonGroup } from "@/components/ui/button-group"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
 
 interface Props {
@@ -69,38 +71,43 @@ export function EditorHeader({
               <ArrowLeft /> Back to line editor
             </Button>
           )}
-          <ButtonGroup
+          <ToggleGroup
+            type="single"
+            value={view}
+            spacing={1}
+            size="sm"
+            onValueChange={(value) => {
+              const mode = modes.find(({ id }) => id === value)
+
+              if (mode) {
+                onChange(mode.id)
+              }
+            }}
             className={cn(
-              "min-w-0 items-center rounded-lg border bg-muted p-1 max-lg:flex-1",
+              "min-w-0 rounded-lg border bg-card p-1 max-lg:flex-1",
               onReturnToLine && "max-lg:hidden",
             )}
             aria-label="Achievement view"
           >
             {modes.map(({ id, label, count, icon: Icon }) => (
-              <Button
+              <ToggleGroupItem
                 key={id}
-                type="button"
-                size="sm"
-                variant="ghost"
-                className={cn(
-                  "min-w-0 gap-1.5 px-2.5 text-xs max-lg:h-10 max-lg:flex-auto max-sm:px-1 max-sm:has-[>svg]:px-1",
-                  view === id
-                    ? "bg-accent text-accent-foreground dark:hover:bg-accent"
-                    : "text-muted-foreground hover:bg-card dark:hover:bg-card",
-                )}
-                aria-pressed={view === id}
-                onClick={() => onChange(id)}
+                value={id}
+                className="gap-1.5 px-2.5 text-xs text-muted-foreground hover:bg-secondary data-[state=on]:bg-secondary data-[state=on]:text-foreground max-[360px]:text-[11px] max-lg:h-10 max-lg:flex-auto max-sm:px-1"
               >
                 <Icon className="max-sm:hidden lg:max-xl:hidden" />
                 {label}
-                {count !== undefined && (
-                  <span className="text-[11px] tabular-nums max-[380px]:hidden lg:max-xl:hidden">
+                {isDefined(count) && (
+                  <Badge
+                    variant="secondary"
+                    className="px-1.5 py-0 text-[11px] tabular-nums max-[420px]:hidden lg:max-xl:hidden"
+                  >
                     {count}
-                  </span>
+                  </Badge>
                 )}
-              </Button>
+              </ToggleGroupItem>
             ))}
-          </ButtonGroup>
+          </ToggleGroup>
           {!empty && onCreate && (
             <Button
               type="button"

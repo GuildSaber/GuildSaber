@@ -1,3 +1,4 @@
+import { isDefined } from "remeda"
 import {
   graphPadding,
   lineOriginHeight,
@@ -54,26 +55,6 @@ export function centerNode(
   }
 }
 
-export function revealNode(
-  viewport: Size,
-  node: ViewportNode,
-  transform: Transform,
-) {
-  const left = node.x * transform.scale + transform.x
-  const top = node.y * transform.scale + transform.y
-  const fullyVisible =
-    left >= 12 &&
-    top >= 12 &&
-    left + (node.width ?? nodeWidth) * transform.scale <= viewport.width - 12 &&
-    top + (node.height ?? nodeHeight) * transform.scale <= viewport.height - 12
-
-  if (fullyVisible && transform.scale >= readableZoom) {
-    return transform
-  }
-
-  return centerNode(viewport, node, Math.max(transform.scale, readableZoom))
-}
-
 export function scaleAt(
   transform: Transform,
   scale: number,
@@ -102,10 +83,9 @@ export function frameGraph(
   let first: ViewportNode | undefined = graph.positions.values().next().value
 
   if (entry) {
-    const checkpoint =
-      entry.firstCheckpointId === undefined
-        ? undefined
-        : graph.positions.get(entry.firstCheckpointId)
+    const checkpoint = !isDefined(entry.firstCheckpointId)
+      ? undefined
+      : graph.positions.get(entry.firstCheckpointId)
     let left = Math.min(entry.position.x, checkpoint?.x ?? entry.position.x)
     let right = Math.max(
       entry.position.x + lineOriginWidth,
@@ -113,7 +93,6 @@ export function frameGraph(
     )
 
     if (!focusLine) {
-      // Show neighboring starts together when the entire row fits at a readable size.
       const row = [...graph.lineOrigins.values()].filter(
         (origin) => origin.position.y === entry.position.y,
       )
@@ -141,7 +120,6 @@ export function frameGraph(
     return fitted
   }
 
-  // Keep the entry point and its next tier readable on long progression lines.
   const scale = Math.min(
     viewport.width < 520 ? 0.88 : 1,
     (viewport.width - 24) / (first.width ?? nodeWidth),

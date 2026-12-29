@@ -79,7 +79,7 @@ const CubeCommunity = ({ accounts }: Props) => {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {(accounts || failure) && (
+        {(Boolean(accounts) || failure) && (
           <Button asChild variant="outline" className="h-11 grow scroll-mb-20">
             <a
               href="https://cube.community/settings/linking"

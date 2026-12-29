@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -17,54 +18,42 @@ public class RankedScoreClient(
     JsonSerializerOptions jsonOptions)
 {
     private static Uri GetRankedScoreUrl(
-        ContextId contextId,
-        Filters requestFilters,
-        PaginatedRequestOptions<ERankedScoreSorter> requestOptions)
-        => new(
-            $"contexts/{contextId}/ranked-scores?{(requestFilters.RankedScoreTypes is ERankedScoreType.None ? "" : $"rankedScoreTypes={(int)requestFilters.RankedScoreTypes}&")}page={requestOptions.Page}" +
-            $"&pageSize={requestOptions.PageSize}&order={requestOptions.Order}&sortBy={requestOptions.SortBy}" +
-            $"{(requestFilters.DifficultyStarFrom is null ? "" : $"&difficultyStarFrom={requestFilters.DifficultyStarFrom}")}" +
-            $"{(requestFilters.AccuracyStarFrom is null ? "" : $"&accuracyStarFrom={requestFilters.AccuracyStarFrom}")}" +
-            $"{(requestFilters.DifficultyStarTo is null ? "" : $"&difficultyStarTo={requestFilters.DifficultyStarTo}")}" +
-            $"{(requestFilters.AccuracyStarTo is null ? "" : $"&accuracyStarTo={requestFilters.AccuracyStarTo}")}" +
-            $"{(requestFilters.BpmFrom is null ? "" : $"&bpmFrom={requestFilters.BpmFrom}")}" +
-            $"{(requestFilters.BpmTo is null ? "" : $"&bpmTo={requestFilters.BpmTo}")}",
-            UriKind.Relative
-        );
+        ContextId contextId, Filters filters, PaginatedRequestOptions<ERankedScoreSorter> options)
+        => GetPageUrl($"contexts/{contextId}/ranked-scores", filters, options);
 
     private static Uri GetPlayerRankedScoreUrl(
-        ContextId contextId,
-        PlayerId? playerId,
-        Filters requestFilters,
-        PaginatedRequestOptions<ERankedScoreSorter> requestOptions)
-        => new(
-            $"players/{(playerId is null ? "@me" : playerId)}/contexts/{contextId}/ranked-scores?{(requestFilters.RankedScoreTypes is ERankedScoreType.None ? "" : $"rankedScoreTypes={(int)requestFilters.RankedScoreTypes}&")}page={requestOptions.Page}" +
-            $"&pageSize={requestOptions.PageSize}&order={requestOptions.Order}&sortBy={requestOptions.SortBy}" +
-            $"{(requestFilters.DifficultyStarFrom is null ? "" : $"&difficultyStarFrom={requestFilters.DifficultyStarFrom}")}" +
-            $"{(requestFilters.AccuracyStarFrom is null ? "" : $"&accuracyStarFrom={requestFilters.AccuracyStarFrom}")}" +
-            $"{(requestFilters.DifficultyStarTo is null ? "" : $"&difficultyStarTo={requestFilters.DifficultyStarTo}")}" +
-            $"{(requestFilters.AccuracyStarTo is null ? "" : $"&accuracyStarTo={requestFilters.AccuracyStarTo}")}" +
-            $"{(requestFilters.BpmFrom is null ? "" : $"&bpmFrom={requestFilters.BpmFrom}")}" +
-            $"{(requestFilters.BpmTo is null ? "" : $"&bpmTo={requestFilters.BpmTo}")}",
-            UriKind.Relative
-        );
+        ContextId contextId, PlayerId? playerId, Filters filters, PaginatedRequestOptions<ERankedScoreSorter> options)
+        => GetPageUrl($"players/{(playerId is null ? "@me" : playerId)}/contexts/{contextId}/ranked-scores",
+            filters, options);
 
     private static Uri GetPlayerRankedScoreWithRankedMapUrl(
-        ContextId contextId,
-        PlayerId? playerId,
-        Filters requestFilters,
-        PaginatedRequestOptions<ERankedScoreSorter> requestOptions)
-        => new(
-            $"players/{(playerId is null ? "@me" : playerId)}/contexts/{contextId}/ranked-scores-with-ranked-map?{(requestFilters.RankedScoreTypes is ERankedScoreType.None ? "" : $"rankedScoreTypes={(int)requestFilters.RankedScoreTypes}&")}page={requestOptions.Page}" +
-            $"&pageSize={requestOptions.PageSize}&order={requestOptions.Order}&sortBy={requestOptions.SortBy}" +
-            $"{(requestFilters.DifficultyStarFrom is null ? "" : $"&difficultyStarFrom={requestFilters.DifficultyStarFrom}")}" +
-            $"{(requestFilters.AccuracyStarFrom is null ? "" : $"&accuracyStarFrom={requestFilters.AccuracyStarFrom}")}" +
-            $"{(requestFilters.DifficultyStarTo is null ? "" : $"&difficultyStarTo={requestFilters.DifficultyStarTo}")}" +
-            $"{(requestFilters.AccuracyStarTo is null ? "" : $"&accuracyStarTo={requestFilters.AccuracyStarTo}")}" +
-            $"{(requestFilters.BpmFrom is null ? "" : $"&bpmFrom={requestFilters.BpmFrom}")}" +
-            $"{(requestFilters.BpmTo is null ? "" : $"&bpmTo={requestFilters.BpmTo}")}",
-            UriKind.Relative
-        );
+        ContextId contextId, PlayerId? playerId, Filters filters, PaginatedRequestOptions<ERankedScoreSorter> options)
+        => GetPageUrl(
+            $"players/{(playerId is null ? "@me" : playerId)}/contexts/{contextId}/ranked-scores-with-ranked-map",
+            filters, options);
+
+    private static Uri GetPageUrl(string path, Filters filters, PaginatedRequestOptions<ERankedScoreSorter> options)
+    {
+        var url =
+            $"{path}?page={options.Page}&pageSize={options.PageSize}&order={options.Order}&sortBy={options.SortBy}";
+        if (filters.RankedScoreTypes is not ERankedScoreType.None)
+            url += $"&rankedScoreTypes={(int)filters.RankedScoreTypes}";
+        AddNumber("difficultyStarFrom", filters.DifficultyStarFrom);
+        AddNumber("difficultyStarTo", filters.DifficultyStarTo);
+        AddNumber("accuracyStarFrom", filters.AccuracyStarFrom);
+        AddNumber("accuracyStarTo", filters.AccuracyStarTo);
+        AddNumber("bpmFrom", filters.BpmFrom);
+        AddNumber("bpmTo", filters.BpmTo);
+        if (filters.CategoryIds is { Length: > 0 } ids)
+            url += $"&categoryIds={string.Join("&categoryIds=", ids)}&matchAnyCategory={filters.MatchAnyCategory}";
+
+        return new Uri(url, UriKind.Relative);
+
+        void AddNumber(string name, float? value)
+        {
+            if (value is { } number) url += $"&{name}={number.ToString(CultureInfo.InvariantCulture)}";
+        }
+    }
 
     /// <summary>
     /// Gets a paginated list of ranked scores with ranked maps for a specific context.

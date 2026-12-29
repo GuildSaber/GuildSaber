@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { isDefined } from "remeda"
 
 type Theme = "dark" | "light" | "system"
 
@@ -33,7 +34,6 @@ export function ThemeProvider({
     // oxlint-disable-next-line typescript/no-unnecessary-condition
     return (stored as Theme) || defaultTheme
   })
-
   const [resolvedTheme, setResolvedTheme] = useState<"dark" | "light">("light")
 
   const setTheme = (newTheme: Theme) => {
@@ -81,7 +81,7 @@ export function ThemeProvider({
 export function useTheme() {
   const context = useContext(ThemeContext)
 
-  if (context === undefined) {
+  if (!isDefined(context)) {
     throw new Error("useTheme must be used within a ThemeProvider")
   }
 

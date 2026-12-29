@@ -1,20 +1,21 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query"
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import type { NotificationSummary } from "../src/client/types.gen.ts"
-import { resetStaleSession } from "../src/features/auth/utils/sessionCache.ts"
+import type { NotificationSummary } from "@/client"
+import { getPlayerExtendedAtMeQueryKey } from "@/client/@tanstack/react-query.gen"
+import { resetStaleSession } from "../src/features/auth/queries/session.ts"
+import {
+  notificationFeedOptions,
+  notificationsKey,
+  notificationSummaryOptions,
+  requireInboxOwner,
+} from "../src/features/notifications/queries/inbox.ts"
 import {
   notificationGuidance,
   notificationTitle,
   unreadInGuild,
   unreadLabel,
 } from "../src/features/notifications/utils/display.ts"
-import {
-  notificationFeedKey,
-  notificationsKey,
-  notificationSummaryKey,
-  requireInboxOwner,
-} from "../src/features/notifications/utils/queries.ts"
 
 const summary: NotificationSummary = {
   playerId: 7,
@@ -73,28 +74,26 @@ test("moderation notifications explain when players can return to the guild", ()
 
 test("refreshing the inbox covers every filter and the summary for the current player only", async () => {
   const client = new QueryClient()
-  const all = [...notificationFeedKey(7), { unreadOnly: false, pageSize: 20 }]
-  const unread = [
-    ...notificationFeedKey(7),
-    { guildId: 1, unreadOnly: true, pageSize: 20 },
-  ]
-  const otherPlayer = [
-    ...notificationFeedKey(8),
-    { unreadOnly: false, pageSize: 20 },
-  ]
+  const filters = { unreadOnly: false, pageSize: 20 }
+  const summaryKey = notificationSummaryOptions(7).queryKey
+  const all = notificationFeedOptions(7, filters).queryKey
+  const unread = notificationFeedOptions(7, {
+    ...filters,
+    guildId: 1,
+    unreadOnly: true,
+  }).queryKey
+  const otherPlayer = notificationFeedOptions(8, filters).queryKey
 
   try {
-    client.setQueryData(notificationSummaryKey(7), summary)
-    client.setQueryData(all, [])
-    client.setQueryData(unread, [])
-    client.setQueryData(otherPlayer, [])
+    client.setQueryData(summaryKey, summary)
+    for (const key of [all, unread, otherPlayer]) {
+      client.setQueryData(key, { pages: [], pageParams: [] })
+    }
+    assert.equal(client.getQueryCache().getAll().length, 4)
 
     await client.invalidateQueries({ queryKey: notificationsKey(7) })
 
-    assert.equal(
-      client.getQueryState(notificationSummaryKey(7))?.isInvalidated,
-      true,
-    )
+    assert.equal(client.getQueryState(summaryKey)?.isInvalidated, true)
     assert.equal(client.getQueryState(all)?.isInvalidated, true)
     assert.equal(client.getQueryState(unread)?.isInvalidated, true)
     assert.equal(client.getQueryState(otherPlayer)?.isInvalidated, false)
@@ -103,39 +102,59 @@ test("refreshing the inbox covers every filter and the summary for the current p
   }
 })
 
-test("a session change in another tab cannot put a different player's inbox in this player's cache", () => {
-  let refreshes = 0
+test("the feed preserves large notification IDs and stops at the last page", () => {
+  const { initialPageParam, getNextPageParam } = notificationFeedOptions(7, {})
+  const cursor = "9007199254740993"
+  const first = { playerId: 7, data: [], nextBeforeId: cursor }
+  const last = { ...first, nextBeforeId: null }
 
-  const refresh = () => {
-    refreshes += 1
+  assert.equal(initialPageParam, undefined)
+  assert.equal(getNextPageParam(first, [first], undefined, [undefined]), cursor)
+  assert.equal(
+    getNextPageParam(last, [first, last], cursor, [undefined, cursor]),
+    undefined,
+  )
+})
+
+test("the inbox clears a stale session only for a different owner or a 401", () => {
+  const client = new QueryClient()
+  const key = getPlayerExtendedAtMeQueryKey()
+  const session = { player: { id: 7 } }
+
+  try {
+    client.setQueryData(key, session)
+    assert.equal(requireInboxOwner({ data: summary }, 7, client), summary)
+    assert.throws(() =>
+      requireInboxOwner(
+        { response: new Response(null, { status: 500 }) },
+        7,
+        client,
+      ),
+    )
+    assert.deepEqual(client.getQueryData(key), session)
+
+    assert.throws(() =>
+      requireInboxOwner({ data: { ...summary, playerId: 8 } }, 7, client),
+    )
+    assert.equal(client.getQueryData(key), undefined)
+
+    client.setQueryData(key, session)
+    assert.throws(() =>
+      requireInboxOwner(
+        { response: new Response(null, { status: 401 }) },
+        7,
+        client,
+      ),
+    )
+    assert.equal(client.getQueryData(key), undefined)
+  } finally {
+    client.clear()
   }
-
-  assert.equal(requireInboxOwner({ data: summary }, 7, refresh), summary)
-  assert.equal(refreshes, 0)
-
-  assert.throws(() => requireInboxOwner({ data: summary }, 8, refresh))
-  assert.throws(() =>
-    requireInboxOwner(
-      { response: new Response(null, { status: 401 }) },
-      7,
-      refresh,
-    ),
-  )
-  assert.equal(refreshes, 2)
-
-  assert.throws(() =>
-    requireInboxOwner(
-      { response: new Response(null, { status: 500 }) },
-      7,
-      refresh,
-    ),
-  )
-  assert.equal(refreshes, 2)
 })
 
 test("a confirmed account change hides the old inbox even if the session refresh fails", async () => {
   const client = new QueryClient()
-  const key = ["session"]
+  const key = getPlayerExtendedAtMeQueryKey()
   const session = { player: { id: 7 } }
 
   client.setQueryData(key, session)
@@ -149,7 +168,7 @@ test("a confirmed account change hides the old inbox even if the session refresh
   const unsubscribe = observer.subscribe(() => undefined)
 
   try {
-    const refresh = resetStaleSession(client, key, 7)
+    const refresh = resetStaleSession(client, 7)
 
     assert.equal(client.getQueryData(key), undefined)
 
@@ -162,7 +181,7 @@ test("a confirmed account change hides the old inbox even if the session refresh
     const current = { player: { id: 8 } }
 
     client.setQueryData(key, current)
-    await resetStaleSession(client, key, 7)
+    await resetStaleSession(client, 7)
 
     assert.deepEqual(client.getQueryData(key), current)
   } finally {

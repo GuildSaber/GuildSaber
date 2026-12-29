@@ -5,13 +5,17 @@ import {
   requireScoreOwner,
   selectGuildMapScore,
 } from "../src/features/guilds/utils/guildMapScores.ts"
-import { leaderboardPoints } from "../src/features/maps/utils/leaderboardPoints.ts"
+import {
+  leaderboardPoints,
+  scorePoint,
+} from "../src/features/maps/utils/leaderboardPoints.ts"
 import {
   awardedPoints,
   formatAccuracy,
   formatPoints,
   formatScore,
   getAccuracy,
+  scoreVersion,
 } from "../src/features/maps/utils/score.ts"
 
 const version = (
@@ -71,7 +75,7 @@ const valid = {
   rank: 1,
   rawPoints: 75,
   playerId: 7,
-  pointId: "20",
+  pointId: 20,
   rankedMapId: rankedMap.id,
   isSelected: true,
   editedAt: "",
@@ -102,6 +106,38 @@ const pending = {
   pointId: 21,
   score: { ...valid.score, id: 6, beatLeaderScoreId: 46 },
 } satisfies RankedScore
+
+test("the player score links to its own difficulty and point without borrowing another context's point", () => {
+  const guild = {
+    contexts: [
+      { id: 1, pointIds: [10] },
+      { id: 2, pointIds: [21, 20] },
+    ],
+    pointsLite: [
+      { id: 10, name: "Other" },
+      { id: 21, name: "CAP" },
+      { id: 20, name: "CPP" },
+    ],
+  }
+
+  assert.equal(scoreVersion(rankedMap, valid), rankedMap.versions[1])
+  assert.equal(
+    scoreVersion({ ...rankedMap, versions: [rankedMap.versions[0]] }, valid),
+    undefined,
+  )
+  assert.equal(
+    scorePoint(guild, { rankedMap, rankedScore: valid })?.name,
+    "CPP",
+  )
+  assert.equal(
+    scorePoint(guild, { rankedMap, rankedScore: pending })?.name,
+    "CAP",
+  )
+  assert.equal(
+    scorePoint(guild, { rankedMap, rankedScore: { ...valid, pointId: 10 } }),
+    undefined,
+  )
+})
 
 test("accuracy uses the matching difficulty and the raw score regardless of modifiers", () => {
   for (const [modifiers, effectiveScore] of [
@@ -183,7 +219,7 @@ test("the guild row follows the map's leaderboard point order and keeps each fil
     pointsLite: [
       { id: 10, name: "Other" },
       { id: 20, name: "CPP" },
-      { id: "21", name: "CAP" },
+      { id: 21, name: "CAP" },
     ],
   }
   const { contextPoints } = leaderboardPoints(guild, rankedMap.contextId, "")

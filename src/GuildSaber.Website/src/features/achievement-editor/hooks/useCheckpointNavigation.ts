@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react"
+import { isDefined } from "remeda"
 
 // Leave room for the emblem, connector, and a short two-line label.
 const checkpointWidth = 116
@@ -9,6 +10,7 @@ export function useCheckpointNavigation(
   addedId?: number,
 ) {
   const track = useRef<HTMLOListElement>(null)
+
   const [range, setRange] = useState({ first: 0, last: 0 })
 
   function measure() {
@@ -76,7 +78,7 @@ export function useCheckpointNavigation(
   }, [total])
 
   useLayoutEffect(() => {
-    if (addedId !== undefined) {
+    if (isDefined(addedId)) {
       track.current
         ?.querySelector(`[data-achievement-id="${addedId}"]`)
         ?.scrollIntoView({

@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
+import { isDefined, isPlainObject } from "remeda"
 import { toast } from "sonner"
 import type { Guild } from "@/client"
-import {
-  getPlayerExtendedAtMeQueryKey,
-  joinGuildAtMeMutation,
-} from "@/client/@tanstack/react-query.gen"
+import { joinGuildAtMeMutation } from "@/client/@tanstack/react-query.gen"
+import { sessionOptions } from "@/features/auth/queries/session"
+import { apiErrorMessage } from "@/lib/apiError"
 
 interface Options {
   onSuccess?: () => void
@@ -18,8 +18,9 @@ export const useJoinGuild = (
 ) => {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+
   const refreshSession = () =>
-    queryClient.invalidateQueries({ queryKey: getPlayerExtendedAtMeQueryKey() })
+    queryClient.invalidateQueries({ queryKey: sessionOptions().queryKey })
 
   const { mutate, isPending } = useMutation({
     // Let the generated client read validation and conflict bodies before Ky consumes them.
@@ -40,7 +41,7 @@ export const useJoinGuild = (
     onError: (error) => {
       const fallback = "Could not join this guild. Try again."
 
-      if (!error || typeof error !== "object") {
+      if (!isPlainObject(error)) {
         toast.error(fallback)
 
         return
@@ -69,20 +70,15 @@ export const useJoinGuild = (
         return
       }
 
-      const validation = Object.values(errors ?? {})
-        .flat()
-        .join(" ")
-
-      toast.error(validation || error.detail || fallback)
+      toast.error(apiErrorMessage(error, fallback))
     },
   })
 
   const join = (introduction?: string) => {
     const path = { guildId: String(guild.id) }
-    const body =
-      introduction === undefined
-        ? undefined
-        : { introduction: introduction.trim() || null }
+    const body = !isDefined(introduction)
+      ? undefined
+      : { introduction: introduction.trim() || null }
 
     mutate({ path, body })
   }

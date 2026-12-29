@@ -6,7 +6,17 @@ export default defineConfig({
     builtin: true,
     node: true,
   },
-  jsPlugins: ["@stylistic/eslint-plugin"],
+  jsPlugins: ["@stylistic/eslint-plugin", "./lint/index.ts"],
+  overrides: [
+    {
+      files: ["src/**/*.ts", "src/**/*.tsx"],
+      rules: {
+        "guildsaber/const-groups": "error",
+        "guildsaber/no-jsx-space": "error",
+        "guildsaber/no-middle-dot": "error",
+      },
+    },
+  ],
   plugins: ["typescript", "react"],
   ignorePatterns: [
     "src/client/**",

@@ -1,9 +1,17 @@
-import { GitBranch, ListPlus, Plus } from "lucide-react"
+import { GitBranch, ListPlus, Medal, Plus } from "lucide-react"
 import type {
   GraphAchievement,
   GraphAchievementLine,
 } from "@/features/achievement-editor/graph/graphLayout"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import {
   Select,
   SelectContent,
@@ -13,8 +21,10 @@ import {
 import { AchievementEmblem } from "@/features/achievement-editor/components/AchievementEmblem"
 import {
   byName,
+  formatCheckpointCount,
   requirementNames,
 } from "@/features/achievement-editor/utils/achievementDisplay"
+import { RequirementType } from "@/features/achievement-editor/utils/achievementTypes"
 import { cn } from "@/lib/utils"
 
 interface Props {
@@ -62,10 +72,10 @@ const AchievementRow = ({
   achievement: GraphAchievement
 }) => {
   const { id, name, nameQualifier, requirementLabel } = achievement
-  const label = nameQualifier ? `${name} · ${nameQualifier}` : name
+  const label = nameQualifier ? `${name} (${nameQualifier})` : name
   const prerequisite = prerequisites(achievement)
   const requirement =
-    achievement.requirementType === "Milestone"
+    achievement.requirementType === RequirementType.Milestone
       ? !prerequisite && "No prerequisites"
       : requirementLabel
 
@@ -92,8 +102,7 @@ const AchievementRow = ({
             {name}
             {nameQualifier && (
               <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                {" "}
-                {nameQualifier}
+                ({nameQualifier})
               </span>
             )}
           </span>
@@ -124,7 +133,7 @@ const AchievementRow = ({
         }
       >
         <SelectTrigger
-          aria-label={`Add to line · ${label}`}
+          aria-label={`Add ${label} to line`}
           title="Add to line"
           className="shrink-0 cursor-pointer border-0 text-xs text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground data-[size=default]:h-10 @max-sm:w-10 @max-sm:justify-center @max-sm:px-0 dark:bg-transparent @max-sm:[&>svg:last-child]:hidden"
         >
@@ -151,10 +160,7 @@ const AchievementRow = ({
             >
               <span className="min-w-0 flex-1 wrap-anywhere">{line.name}</span>
               <span className="text-xs text-muted-foreground tabular-nums">
-                {line.achievementIds.length}{" "}
-                {line.achievementIds.length === 1
-                  ? "checkpoint"
-                  : "checkpoints"}
+                {formatCheckpointCount(line.achievementIds.length)}
               </span>
             </SelectItem>
           ))}
@@ -173,13 +179,18 @@ export const StandaloneAchievements = ({
   const savedLines = lines.filter(({ id }) => id !== "draft").sort(byName)
 
   return (
-    <div className="achievement-editor-list @container relative h-full min-h-0 min-w-0 scroll-pt-10 overflow-y-auto overscroll-contain">
+    <div className="@container relative h-full min-h-0 min-w-0 scroll-pt-10 overflow-y-auto overscroll-contain max-lg:has-aria-pressed:scroll-pb-18 max-lg:has-aria-pressed:pb-18">
       {!achievements.length && (
-        <div className="flex min-h-full flex-col items-center justify-center gap-3 p-5 text-center">
-          <h2 className="text-sm font-semibold">No standalone achievements</h2>
-          <p className="max-w-xs text-sm text-muted-foreground">
-            Achievements appear here until you add them to a line.
-          </p>
+        <Empty className="min-h-full">
+          <EmptyHeader>
+            <EmptyMedia variant="icon" className="bg-primary/10 text-primary">
+              <Medal aria-hidden />
+            </EmptyMedia>
+            <EmptyTitle>No standalone achievements</EmptyTitle>
+            <EmptyDescription>
+              Achievements appear here until you add them to a line.
+            </EmptyDescription>
+          </EmptyHeader>
           {onCreate && (
             <Button
               type="button"
@@ -191,7 +202,7 @@ export const StandaloneAchievements = ({
               <Plus aria-hidden /> New achievement
             </Button>
           )}
-        </div>
+        </Empty>
       )}
       {groups.map(([type, label]) => {
         const items = achievements
@@ -206,9 +217,9 @@ export const StandaloneAchievements = ({
           <section key={label}>
             <h2 className="sticky top-0 z-10 flex items-center gap-2 border-b bg-background px-3 py-2.5 text-sm font-semibold @lg:px-5">
               {label}
-              <span className="text-xs font-normal text-muted-foreground tabular-nums">
+              <Badge variant="secondary" className="tabular-nums">
                 {items.length}
-              </span>
+              </Badge>
             </h2>
             <ul className="divide-y">
               {items.map((achievement) => (

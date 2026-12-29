@@ -18,6 +18,7 @@ const Image = ({ src, banner, className, onLoad, ...props }: Props) => {
   const [loadedSrc, setLoadedSrc] = useState<typeof src>()
 
   const imgSrc = !src || src === erroredSrc ? fallback : src
+
   const isLoaded = imgSrc === loadedSrc
 
   // A cached cover can already be ready before the browser dispatches load.

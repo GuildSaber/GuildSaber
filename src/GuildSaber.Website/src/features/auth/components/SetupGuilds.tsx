@@ -8,9 +8,13 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import GuildMembership from "@/features/guilds/components/GuildMembership"
 import { useGuildsStore } from "@/features/guilds/stores/guildsStore"
-import { setupGuilds } from "@/features/guilds/utils/membership"
 import { guildLink } from "@/features/guilds/utils/navigation"
 import { getCdnUrl } from "@/utils/url"
+
+const setupGuilds = [
+  { id: 1, name: "Challenge Saber" },
+  { id: 2, name: "BSCC" },
+]
 
 const SetupGuilds = () => (
   <section className="@container space-y-3" aria-label="Guilds">
@@ -37,10 +41,7 @@ const SetupGuild = ({ id, name }: SetupGuildProps) => {
     data: guild,
     isPending,
     refetch,
-  } = useQuery({
-    ...getGuildOptions({ path: { guildId: String(id) } }),
-    placeholderData: undefined,
-  })
+  } = useQuery(getGuildOptions({ path: { guildId: String(id) } }))
 
   if (isPending) {
     return <Skeleton className="h-12" />

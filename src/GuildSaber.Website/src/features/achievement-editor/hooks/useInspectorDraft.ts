@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from "react"
+import { isDeepEqual } from "remeda"
 import type { AchievementLineDefinition, Item } from "@/client"
 import type { AchievementDraft } from "@/features/achievement-editor/utils/achievementDraft"
 
@@ -35,13 +36,14 @@ export function useInspectorDraft<T>(
     onDraftChange: (draft: InspectorDraft<T> | null) => void
   },
 ) {
+  const [error, setError] = useState<string | null>(null)
   const [lastIncoming, setLastIncoming] = useState(incoming)
   const [state, setState] = useState(
     () => initialDraft ?? { baseline: incoming, value: incoming },
   )
-  const dirty = JSON.stringify(state.value) !== JSON.stringify(state.baseline)
-  const changedRemotely =
-    dirty && JSON.stringify(incoming) !== JSON.stringify(state.baseline)
+
+  const dirty = !isDeepEqual(state.value, state.baseline)
+  const changedRemotely = dirty && !isDeepEqual(incoming, state.baseline)
 
   if (!picking && !dirty && incoming !== lastIncoming) {
     setLastIncoming(incoming)
@@ -53,10 +55,24 @@ export function useInspectorDraft<T>(
   }, [dirty, state, onDraftChange])
 
   const setDraft = (update: (value: T) => T) => {
+    setError(null)
     setState((previous) => ({ ...previous, value: update(previous.value) }))
   }
 
+  const run = async (action: () => Promise<void>, fallback: string) => {
+    setError(null)
+
+    try {
+      await action()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : fallback)
+    }
+  }
+
   return {
+    error,
+    setError,
+    run,
     draft: state.value,
     baseline: state.baseline,
     dirty,

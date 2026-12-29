@@ -1,25 +1,37 @@
 import { useQuery } from "@tanstack/react-query"
-import { useParams } from "@tanstack/react-router"
+import { useParams, useSearch } from "@tanstack/react-router"
+import { isDefined } from "remeda"
 import type { GuildContext } from "@/client"
-import { getGuildExtendedOptions } from "@/client/@tanstack/react-query.gen"
+import { guildOptions } from "@/features/guilds/queries/guild"
 import { defaultContextId } from "@/features/guilds/utils/navigation"
+import { displayName } from "@/utils/displayName"
 
 const toId = (value?: string) =>
-  value === undefined || Number.isNaN(Number(value)) ? undefined : Number(value)
+  !isDefined(value) || Number.isNaN(Number(value)) ? undefined : Number(value)
 
 export const contextName = (context: GuildContext) =>
-  context.info?.name || `Context #${context.id}`
+  displayName(context.info?.name, `Context #${context.id}`)
 
 export const useGuildRoute = () => {
-  const params = useParams({ strict: false })
-  const guildId = toId(params.guildId)
-  const contextIdParam = toId(params.contextId)
-
-  const { data: guild, isLoading } = useQuery({
-    ...getGuildExtendedOptions({ path: { guildId: params.guildId ?? "" } }),
-    enabled: guildId !== undefined,
-    placeholderData: undefined,
+  const { guildId, contextId } = useParams({ strict: false })
+  const context = useSearch({
+    strict: false,
+    select: (search) => search.context,
   })
+
+  return useGuildContext(
+    toId(guildId),
+    guildId ? toId(contextId ?? context) : undefined,
+  )
+}
+
+export const useGuildContext = (guildId?: number, contextIdParam?: number) => {
+  const {
+    data: guild,
+    isLoading,
+    error,
+    refetch,
+  } = useQuery(guildOptions(guildId))
 
   const defaultId = defaultContextId(guild?.contexts)
   const contextId = contextIdParam ?? defaultId
@@ -30,10 +42,11 @@ export const useGuildRoute = () => {
   return {
     guildId,
     contextId,
-    contextIdParam,
     defaultId,
     guild,
     context,
     isLoading,
+    error,
+    refetch,
   }
 }

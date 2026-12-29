@@ -20,6 +20,9 @@
   --accent: oklch(0.4 0 0 / 12%);
   --accent-foreground: var(--foreground);
   --warning: var(--color-orange-700);
+  --graph-prerequisite: oklch(0.52 0.14 255);
+  --graph-line: oklch(0.52 0.17 307);
+  --graph-milestone: oklch(0.57 0.115 73);
   --destructive: oklch(0.6368 0.2078 25.3313);
   --destructive-foreground: oklch(1 0 0);
   --border: oklch(0.9206 0.0092 258.3368);
@@ -81,6 +84,9 @@
   --accent: oklch(0.75 0 0 / 20%);
   --accent-foreground: var(--foreground);
   --warning: #ffa666;
+  --graph-prerequisite: oklch(0.73 0.12 252);
+  --graph-line: oklch(0.77 0.15 307);
+  --graph-milestone: oklch(0.77 0.13 74);
   --destructive: oklch(0.6368 0.2078 25.3313);
   --destructive-foreground: oklch(1 0 0);
   --border: oklch(0.28 0.008 264);
@@ -142,6 +148,9 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-warning: var(--warning);
+  --color-graph-prerequisite: var(--graph-prerequisite);
+  --color-graph-line: var(--graph-line);
+  --color-graph-milestone: var(--graph-milestone);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);

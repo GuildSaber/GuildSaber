@@ -28,16 +28,17 @@ const ReplayButton = ({ score, inline }: Props) => {
   const isDesktop = useMediaQuery("(min-width: 64rem), (pointer: fine)")
   const openReplay = useReplayStore((state) => state.openReplay)
   const viewer = useReplayStore((state) => getReplayViewer(score, state.viewer))
+
   const url = getReplayUrl(score, viewer ?? "BeatLeader")
 
   if (!url) {
     return null
   }
 
-  const icon = inline ? (
+  const content = inline ? (
     <SquarePlay className="size-4 md:size-5" />
   ) : (
-    <Play className="size-3" />
+    <Play className="size-3.5 md:size-3" />
   )
   const buttonProps = {
     size: "xs",
@@ -47,7 +48,8 @@ const ReplayButton = ({ score, inline }: Props) => {
       inline &&
         "size-8 p-0 hover:bg-transparent hover:text-inherit hover:opacity-70 has-[>svg]:px-0 md:size-6",
       !isDesktop &&
-        "relative touch-manipulation select-none [-webkit-touch-callout:none] after:absolute after:size-11",
+        "relative touch-manipulation select-none [-webkit-touch-callout:none]",
+      !isDesktop && inline && "after:absolute after:size-11",
     ),
   } as const
 
@@ -64,7 +66,7 @@ const ReplayButton = ({ score, inline }: Props) => {
             }
           }}
         >
-          {icon}
+          {content}
         </a>
       </Button>
     )
@@ -73,7 +75,7 @@ const ReplayButton = ({ score, inline }: Props) => {
   return (
     <ReplayLinks key={score.id} score={score}>
       <Button {...buttonProps} type="button" onClick={() => openReplay(score)}>
-        {icon}
+        {content}
       </Button>
     </ReplayLinks>
   )
@@ -87,8 +89,10 @@ const ReplayLinks = ({
   children: ReactElement
 }) => {
   const [open, setOpen] = useState(false)
-  const [, copy] = useCopyToClipboard()
   const [press] = useState(() => createReplayPress(() => setOpen(true)))
+
+  const [, copy] = useCopyToClipboard()
+
   useUnmount(press.onPointerCancel)
 
   const copyLink = async (viewer: ReplayViewer, url: string) => {

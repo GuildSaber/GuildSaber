@@ -1,15 +1,23 @@
 import { useMutation } from "@tanstack/react-query"
-import { ImageIcon, Upload, X } from "lucide-react"
+import { LoaderCircle, Upload, X } from "lucide-react"
 import { useId, useRef, useState } from "react"
+import { uploadAchievementCover, uploadAchievementLineCover } from "@/client"
+import Image from "@/components/Image"
 import { Button } from "@/components/ui/button"
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldTitle,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   AchievementEditorError,
-  uploadGraphCover,
+  requireSuccess,
   type AchievementCoverTarget,
 } from "@/features/achievement-editor/api"
 import { getEditorCoverUrl } from "@/features/achievement-editor/utils/achievementDisplay"
-import { cn } from "@/lib/utils"
 
 const maxFileSize = 2 * 1024 * 1024
 
@@ -45,11 +53,9 @@ const CoverEditor = ({
 }: Props) => {
   const inputId = useId()
   const input = useRef<HTMLInputElement>(null)
+
   const [file, setFile] = useState<File>()
-  const [preview, setPreview] = useState<{
-    source: string
-    status: "loaded" | "unavailable"
-  }>()
+
   const clearFile = () => {
     setFile(undefined)
 
@@ -60,16 +66,29 @@ const CoverEditor = ({
 
   const { error, isPending, isSuccess, mutate, reset } = useMutation({
     mutationKey: ["achievement-cover", contextId],
-    mutationFn: (nextFile: File) =>
-      uploadGraphCover({ contextId, kind, id }, nextFile),
+    mutationFn: async (nextFile: File) => {
+      const options = { body: { file: nextFile }, retry: 0 }
+      const path = { contextId: String(contextId) }
+
+      const result =
+        kind === "achievement"
+          ? await uploadAchievementCover({
+              ...options,
+              path: { ...path, achievementId: String(id) },
+            })
+          : await uploadAchievementLineCover({
+              ...options,
+              path: { ...path, lineId: String(id) },
+            })
+
+      requireSuccess(result)
+    },
     onSuccess: () => {
       onUploaded(id, Date.now())
       clearFile()
     },
   })
 
-  const source = getEditorCoverUrl(kind, id, coverRevision)
-  const previewStatus = preview?.source === source ? preview.status : undefined
   const fileError = file && validateFile(file)
   const uploadError =
     kind === "achievement" &&
@@ -82,30 +101,19 @@ const CoverEditor = ({
   const messageId = `${inputId}-message`
 
   return (
-    <section aria-labelledby={inputId} className="space-y-2 border-t pt-3">
+    <Field aria-labelledby={inputId} className="gap-2 border-t pt-3">
       <div className="flex items-center gap-2">
-        <div className="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-md border bg-muted text-muted-foreground">
-          <ImageIcon aria-hidden className="size-4" />
-          <img
-            key={source}
-            src={source}
-            alt="Cover preview"
-            onLoad={() => setPreview({ source, status: "loaded" })}
-            onError={() => setPreview({ source, status: "unavailable" })}
-            className={cn(
-              "absolute inset-0 size-full object-cover",
-              previewStatus !== "loaded" && "invisible",
-            )}
-          />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h3 id={inputId} className="text-sm font-semibold">
-            Cover image
-          </h3>
-          <p id={hintId} className="text-xs text-muted-foreground">
+        <Image
+          src={getEditorCoverUrl(kind, id, coverRevision)}
+          alt="Cover preview"
+          className="size-11 rounded-md border object-cover"
+        />
+        <FieldContent className="min-w-0 gap-1">
+          <FieldTitle id={inputId}>Cover image</FieldTitle>
+          <FieldDescription id={hintId} className="text-xs">
             Square PNG, up to 1024 px and 2 MiB.
-          </p>
-        </div>
+          </FieldDescription>
+        </FieldContent>
         <Input
           ref={input}
           type="file"
@@ -122,6 +130,7 @@ const CoverEditor = ({
           type="button"
           size="sm"
           variant="outline"
+          className="max-lg:h-10"
           aria-label="Choose cover image"
           aria-describedby={message ? `${hintId} ${messageId}` : hintId}
           disabled={isPending}
@@ -139,6 +148,7 @@ const CoverEditor = ({
             type="button"
             size="icon-sm"
             variant="ghost"
+            className="max-lg:size-10"
             aria-label="Clear selected image"
             disabled={isPending}
             onClick={() => {
@@ -153,25 +163,30 @@ const CoverEditor = ({
               type="button"
               size="sm"
               variant="secondary"
+              className="max-lg:h-10"
+              aria-busy={isPending}
               disabled={isPending}
               onClick={() => mutate(file)}
             >
-              <Upload /> {isPending ? "Uploading…" : "Upload now"}
+              {isPending ? (
+                <LoaderCircle className="animate-spin" />
+              ) : (
+                <Upload />
+              )}
+              Upload now
             </Button>
           )}
         </div>
       )}
-      {message && (
-        <p id={messageId} role="alert" className="text-xs text-destructive">
-          {message}
-        </p>
-      )}
+      <FieldError id={messageId} className="text-xs">
+        {message}
+      </FieldError>
       {isSuccess && (
-        <p role="status" className="text-xs text-muted-foreground">
+        <FieldDescription role="status" className="text-xs">
           Cover uploaded.
-        </p>
+        </FieldDescription>
       )}
-    </section>
+    </Field>
   )
 }
 

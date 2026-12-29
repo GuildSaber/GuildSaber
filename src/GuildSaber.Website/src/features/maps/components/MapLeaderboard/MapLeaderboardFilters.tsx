@@ -1,7 +1,6 @@
 import { Search } from "lucide-react"
-import { type ChangeEvent } from "react"
-import { useDebounceCallback } from "usehooks-ts"
-import type { EOrder, ERankedMapLeaderboardSorter, PointLite } from "@/client"
+import type { PointLite } from "@/client"
+import { FilterSelect } from "@/components/SideBar/SidebarFilters"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -10,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useFilterSearch } from "@/features/maps/hooks/useListFilters"
 import { useMapLeaderboardFilters } from "@/features/maps/hooks/useMapLeaderboardFilters"
 import { LEADERBOARD_SORT_BY, ORDER_BY } from "@/features/maps/utils/constants"
 
@@ -19,15 +19,11 @@ interface Props {
 }
 
 const MapLeaderboardFilters = ({ contextPoints, activePoint }: Props) => {
-  const [filters, setFilters] = useMapLeaderboardFilters()
-
-  const handlePointChange = (v: string) => setFilters({ point: v, page: 1 })
-  const handleSortChange = (v: ERankedMapLeaderboardSorter) =>
-    setFilters({ sortBy: v, page: 1 })
-  const handleOrderChange = (v: EOrder) => setFilters({ order: v, page: 1 })
-  const handleSearchChange = (e: ChangeEvent<HTMLInputElement>) =>
-    setFilters({ search: e.target.value, page: 1 })
-  const debouncedSearch = useDebounceCallback(handleSearchChange, 300)
+  const [filters, updateFilters] = useMapLeaderboardFilters()
+  const [search, setSearchDraft] = useFilterSearch(
+    filters.search,
+    updateFilters,
+  )
 
   return (
     <div className="flex w-full flex-wrap gap-2 sm:w-auto">
@@ -36,17 +32,22 @@ const MapLeaderboardFilters = ({ contextPoints, activePoint }: Props) => {
         <Input
           className="h-8 w-full pl-7"
           placeholder="Search player..."
-          defaultValue={filters.search}
-          onChange={debouncedSearch}
+          aria-label="Search player"
+          value={search}
+          onChange={(event) => setSearchDraft(event.target.value)}
         />
       </div>
 
       {contextPoints.length > 1 && (
         <Select
           value={String(activePoint.id)}
-          onValueChange={handlePointChange}
+          onValueChange={(point) => updateFilters({ point })}
         >
-          <SelectTrigger size="sm" className="flex-1 md:w-auto">
+          <SelectTrigger
+            aria-label="Point"
+            size="sm"
+            className="flex-1 md:w-auto"
+          >
             <SelectValue placeholder="Point" />
           </SelectTrigger>
 
@@ -60,33 +61,20 @@ const MapLeaderboardFilters = ({ contextPoints, activePoint }: Props) => {
         </Select>
       )}
 
-      <Select value={filters.sortBy} onValueChange={handleSortChange}>
-        <SelectTrigger size="sm" className="flex-1 md:w-auto">
-          <SelectValue />
-        </SelectTrigger>
-
-        <SelectContent>
-          {Object.entries(LEADERBOARD_SORT_BY).map(([value, label]) => (
-            <SelectItem key={value} value={value}>
-              {label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      <Select value={filters.order} onValueChange={handleOrderChange}>
-        <SelectTrigger size="sm" className="flex-1 md:w-auto">
-          <SelectValue />
-        </SelectTrigger>
-
-        <SelectContent>
-          {Object.entries(ORDER_BY).map(([value, label]) => (
-            <SelectItem key={value} value={value}>
-              {label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <FilterSelect
+        inline
+        label="Sort"
+        value={filters.sortBy}
+        options={LEADERBOARD_SORT_BY}
+        onChange={(sortBy) => updateFilters({ sortBy })}
+      />
+      <FilterSelect
+        inline
+        label="Order"
+        value={filters.order}
+        options={ORDER_BY}
+        onChange={(order) => updateFilters({ order })}
+      />
     </div>
   )
 }

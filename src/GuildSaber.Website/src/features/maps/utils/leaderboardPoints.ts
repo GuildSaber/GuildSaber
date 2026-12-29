@@ -1,24 +1,44 @@
-import type { GuildExtended, RankedMap } from "@/client"
+import { first } from "remeda"
+import type {
+  GuildExtended,
+  RankedMap,
+  RankedScoreWithRankedMap,
+} from "@/client"
 
-export const validateMapSearch = (
-  search: Record<string, unknown>,
-): { point?: string } =>
-  typeof search.point === "string" ? { point: search.point } : {}
+type GuildPoints = Pick<GuildExtended, "contexts" | "pointsLite">
 
-export const leaderboardPoints = (
-  guild: Pick<GuildExtended, "contexts" | "pointsLite"> | undefined,
+const pointsForContext = (
+  guild: GuildPoints | undefined,
   contextId: RankedMap["contextId"] | undefined,
-  requestedPoint: string,
 ) => {
   const context = guild?.contexts.find(
     (candidate) => candidate.id === Number(contextId),
   )
   const pointIds = new Set(context?.pointIds?.map(Number))
-  const contextPoints =
+
+  return (
     guild?.pointsLite.filter((point) => pointIds.has(Number(point.id))) ?? []
+  )
+}
+
+// A score always belongs to a specific point, even if the guild has since removed it.
+export const scorePoint = (
+  guild: GuildPoints,
+  { rankedMap, rankedScore }: RankedScoreWithRankedMap,
+) =>
+  pointsForContext(guild, rankedMap.contextId).find(
+    (point) => String(point.id) === String(rankedScore.pointId),
+  )
+
+export const leaderboardPoints = (
+  guild: GuildPoints | undefined,
+  contextId: RankedMap["contextId"] | undefined,
+  requestedPoint: string,
+) => {
+  const contextPoints = pointsForContext(guild, contextId)
   const activePoint =
     contextPoints.find((point) => String(point.id) === requestedPoint) ??
-    contextPoints[0]
+    first(contextPoints)
 
   return { contextPoints, activePoint }
 }

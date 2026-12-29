@@ -1,5 +1,6 @@
 import { ArrowLeft, Bell, CheckCheck, RefreshCw } from "lucide-react"
 import { useState } from "react"
+import { isDefined } from "remeda"
 import type { GuildId, NotificationSummary, PlayerId } from "@/client"
 import { Button } from "@/components/ui/button"
 import NotificationFilters from "@/features/notifications/components/NotificationInbox/NotificationFilters"
@@ -28,6 +29,7 @@ const NotificationInbox = ({ playerId, summary, onClose, onBack }: Props) => {
     pageSize: 20,
   })
   const change = useNotificationRead(playerId)
+
   const count = unreadInGuild(summary, guildId)
 
   // Keep notifications that arrived after the displayed page unread.
@@ -94,7 +96,7 @@ const NotificationInbox = ({ playerId, summary, onClose, onBack }: Props) => {
           onClick={handleMarkAllRead}
         >
           <CheckCheck />
-          {guildId === undefined ? "Mark all as read" : "Mark guild as read"}
+          {!isDefined(guildId) ? "Mark all as read" : "Mark guild as read"}
         </Button>
 
         <span role="status" className="sr-only">

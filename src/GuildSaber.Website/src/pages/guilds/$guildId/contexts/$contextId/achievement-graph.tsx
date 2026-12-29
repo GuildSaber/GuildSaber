@@ -1,33 +1,34 @@
-import { skipToken, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import {
   ArrowLeft,
   ChevronRight,
   Layers,
-  LoaderCircle,
   LockKeyhole,
   RefreshCw,
   SearchX,
 } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { isDefined } from "remeda"
+import type { PlayerId } from "@/client"
 import type { EditorDraft } from "@/features/achievement-editor/hooks/useInspectorDraft"
-import { getGuildExtended, type PlayerId } from "@/client"
-import { getGuildExtendedQueryKey } from "@/client/@tanstack/react-query.gen"
 import ErrorState from "@/components/ErrorState"
 import { MobileMenuSlot } from "@/components/SideBar"
 import { Button } from "@/components/ui/button"
-import {
-  AchievementEditorError,
-  requireEditorData,
-} from "@/features/achievement-editor/api"
+import { Skeleton } from "@/components/ui/skeleton"
+import { AchievementEditorError } from "@/features/achievement-editor/api"
 import { AchievementWorkbench } from "@/features/achievement-editor/components/AchievementWorkbench"
 import {
   DiscardEditorChangesDialog,
   useEditorNavigationGuard,
 } from "@/features/achievement-editor/components/AchievementWorkbench/DiscardEditorChangesDialog"
-import { useAchievementGraph } from "@/features/achievement-editor/hooks/useAchievementGraph"
+import {
+  achievementGraphOptions,
+  editorGuildOptions,
+} from "@/features/achievement-editor/queries/graph"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { defaultContextId, guildLink } from "@/features/guilds/utils/navigation"
+import { cn } from "@/lib/utils"
 
 const positiveId = (value: string | undefined) => {
   if (!value || !/^\d+$/.test(value)) {
@@ -44,14 +45,9 @@ const errorStatus = (error: Error | null) =>
 
 type AccessError = 401 | 403
 
-const AchievementGraphPage = ({
-  guildId,
-  contextId,
-}: {
-  guildId?: number
-  contextId?: number
-}) => {
+function useEditorViewport() {
   const page = useRef<HTMLElement>(null)
+
   useEffect(() => {
     const viewport = window.visualViewport
 
@@ -72,6 +68,7 @@ const AchievementGraphPage = ({
         )
       }
     }
+
     resize()
     viewport.addEventListener("resize", resize)
     viewport.addEventListener("scroll", resize)
@@ -81,49 +78,81 @@ const AchievementGraphPage = ({
       viewport.removeEventListener("scroll", resize)
     }
   }, [])
-  const validScope = guildId !== undefined && contextId !== undefined
+
+  return page
+}
+
+const pageLayout = cn(
+  "mx-auto flex h-(--workspace-height) w-full max-w-480 min-w-0 flex-col gap-1.5 lg:gap-4",
+  "lg:min-h-[calc(42rem-var(--layout-padding)*2)] lg:[--workspace-height:calc(var(--editor-height,100dvh)-var(--layout-padding)*2)]",
+  "max-lg:-mb-(--layout-padding) max-lg:[--workspace-height:calc(var(--editor-height,100dvh)-var(--layout-padding))]",
+  "max-lg:has-[[data-inspecting]]:h-auto max-lg:has-[[data-inspecting]]:min-h-(--workspace-height)",
+  "max-lg:[--editor-nav-height:calc(3.5rem+var(--editor-nav-padding))] max-lg:[--editor-nav-padding:max(0.75rem,env(safe-area-inset-bottom))]",
+  "max-lg:[--editor-actions-bottom:calc(var(--editor-nav-height)+var(--keyboard-inset,0px))]",
+  "max-lg:[@media(max-height:520px)]:gap-1 max-lg:[@media(max-height:520px)]:[--editor-nav-height:calc(3rem+var(--editor-nav-padding))] max-lg:[@media(max-height:520px)]:[--editor-nav-padding:env(safe-area-inset-bottom)]",
+)
+
+const locationLayout = cn(
+  "flex shrink-0 items-center gap-2 bg-background text-xs sm:gap-3 lg:min-h-11 lg:border-b lg:pb-3",
+  "max-lg:sticky max-lg:bottom-[var(--keyboard-inset,0px)] max-lg:z-20 max-lg:order-last max-lg:-mx-(--layout-padding) max-lg:h-(--editor-nav-height) max-lg:border-t max-lg:px-(--layout-padding) max-lg:pb-(--editor-nav-padding)",
+)
+
+const AchievementGraphPage = ({
+  guildId,
+  contextId,
+}: {
+  guildId?: number
+  contextId?: number
+}) => {
+  const page = useEditorViewport()
+  const viewId = useId()
   const navigate = useNavigate()
-  const path = { guildId: String(guildId ?? "") }
-  const guildQuery = useQuery({
-    queryKey: getGuildExtendedQueryKey({ path }),
-    queryFn: validScope
-      ? async ({ signal }) =>
-          requireEditorData(await getGuildExtended({ path, signal, retry: 0 }))
-      : skipToken,
-    placeholderData: undefined,
-    staleTime: 0,
-  })
+
+  const [access, setAccess] = useState<{
+    version: number
+    error?: AccessError
+  }>({ version: 0 })
+  const [savedDraft, setSavedDraft] = useState<{
+    playerId: PlayerId
+    draft: EditorDraft
+  } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const validScope = isDefined(guildId) && isDefined(contextId)
+
+  const guildQuery = useQuery(editorGuildOptions(guildId, validScope))
   const sessionQuery = useSession({ enabled: validScope, staleTime: 0 })
+
   const sessionReady = sessionQuery.isFetchedAfterMount
   const playerId = sessionReady ? sessionQuery.data?.player.id : undefined
+
   const guild =
     guildQuery.data?.guild.id === guildId ? guildQuery.data : undefined
   const context = guild?.contexts.find(
     (candidate) => candidate.id === contextId,
   )
-  const guildListLink =
-    guildId === undefined
-      ? undefined
-      : guildLink(guildId, contextId, defaultContextId(guild?.contexts))
-  const viewId = useId()
-  const [access, setAccess] = useState<{
-    version: number
-    error?: AccessError
-  }>({ version: 0 })
+
   const accessKey = `${viewId}-${access.version}`
-  const graphQuery = useAchievementGraph(context?.id, playerId, {
-    key: accessKey,
-    confirmPlayer: access.error !== undefined,
-  })
+
+  const graphQuery = useQuery(
+    achievementGraphOptions(context?.id, playerId, {
+      key: accessKey,
+      confirmPlayer: isDefined(access.error),
+    }),
+  )
+
   const graph = graphQuery.data
+
   const error =
     graphQuery.error ??
     guildQuery.error ??
-    (context && playerId === undefined ? sessionQuery.error : null)
+    (context && !isDefined(playerId) ? sessionQuery.error : null)
   const graphStatus = errorStatus(graphQuery.error)
   const status = errorStatus(error)
+
   const signedOut =
     (sessionReady && sessionQuery.data === null) || status === 401
+
   let denied: AccessError | undefined = undefined
 
   if (signedOut) {
@@ -133,21 +162,31 @@ const AchievementGraphPage = ({
   }
 
   const accessError = denied ?? access.error
-  const [savedDraft, setSavedDraft] = useState<{
-    playerId: PlayerId
-    draft: EditorDraft
-  } | null>(null)
-  const [busy, setBusy] = useState(false)
+
   const hasDraft =
     savedDraft !== null &&
-    (playerId === undefined || savedDraft.playerId === playerId)
+    (!isDefined(playerId) || savedDraft.playerId === playerId)
 
-  if (denied !== undefined && access.error === undefined) {
+  const notFound =
+    !validScope ||
+    errorStatus(guildQuery.error) === 404 ||
+    Boolean(guild && !context && !guildQuery.isFetching && !guildQuery.error)
+  const loading = !error && (!context || !sessionReady || graphQuery.isPending)
+
+  const showWorkbench =
+    !notFound &&
+    !accessError &&
+    !loading &&
+    graphStatus !== 404 &&
+    graph &&
+    context
+
+  if (isDefined(denied) && !isDefined(access.error)) {
     // A fresh configuration query must succeed before the draft can be reopened.
     setAccess({ version: access.version + 1, error: denied })
   } else if (
-    denied === undefined &&
-    access.error !== undefined &&
+    !isDefined(denied) &&
+    isDefined(access.error) &&
     graphQuery.isSuccess
   ) {
     setAccess({ version: access.version })
@@ -159,7 +198,7 @@ const AchievementGraphPage = ({
 
   const onDraftChange = useCallback(
     (draft: EditorDraft | null) => {
-      if (playerId === undefined) {
+      if (!isDefined(playerId)) {
         return
       }
 
@@ -174,18 +213,6 @@ const AchievementGraphPage = ({
     [playerId],
   )
 
-  const notFound =
-    !validScope ||
-    errorStatus(guildQuery.error) === 404 ||
-    Boolean(guild && !context && !guildQuery.isFetching && !guildQuery.error)
-  const loading = !error && (!context || !sessionReady || graphQuery.isPending)
-  const showWorkbench =
-    !notFound &&
-    !accessError &&
-    !loading &&
-    graphStatus !== 404 &&
-    graph &&
-    context
   const blocker = useEditorNavigationGuard(
     Boolean(showWorkbench) && busy,
     hasDraft,
@@ -196,14 +223,20 @@ const AchievementGraphPage = ({
       void guildQuery.refetch()
     }
 
-    if (playerId === undefined || sessionQuery.isError) {
+    if (!isDefined(playerId) || sessionQuery.isError) {
       void sessionQuery.refetch()
     }
 
-    if (context && playerId !== undefined) {
+    if (context && isDefined(playerId)) {
       void graphQuery.refetch()
     }
   }
+
+  const guildName = guild?.guild.info.name ?? `Guild #${guildId}`
+  const contextName = context?.info?.name ?? `Context #${contextId}`
+  const guildListLink = !isDefined(guildId)
+    ? undefined
+    : guildLink(guildId, contextId, defaultContextId(guild?.contexts))
 
   let content = (
     <ErrorState
@@ -285,16 +318,8 @@ const AchievementGraphPage = ({
       />
     )
   } else if (loading) {
-    content = (
-      <div
-        className="flex flex-1 items-center justify-center gap-2 py-20 text-sm text-muted-foreground"
-        role="status"
-      >
-        <LoaderCircle className="size-4 animate-spin" /> Loading achievement
-        editor…
-      </div>
-    )
-  } else if (showWorkbench && playerId !== undefined) {
+    content = <AchievementEditorSkeleton />
+  } else if (showWorkbench && isDefined(playerId)) {
     content = (
       <AchievementWorkbench
         key={`${guildId}-${contextId}-${playerId}`}
@@ -312,18 +337,9 @@ const AchievementGraphPage = ({
     )
   }
 
-  const guildName = guild?.guild.info.name ?? `Guild #${guildId}`
-  const contextName = context?.info?.name ?? `Context #${contextId}`
-
   return (
-    <main
-      ref={page}
-      className="achievement-editor-page mx-auto flex w-full max-w-480 min-w-0 flex-col gap-1.5 scheme-light lg:gap-4 dark:scheme-dark"
-    >
-      <nav
-        aria-label="Achievement editor location"
-        className="achievement-editor-location flex shrink-0 items-center gap-2 bg-background text-xs max-lg:order-last max-lg:border-t sm:gap-3 lg:min-h-11 lg:border-b lg:pb-3"
-      >
+    <main ref={page} data-stacked-actions className={pageLayout}>
+      <nav aria-label="Achievement editor location" className={locationLayout}>
         {guildListLink ? (
           <Link
             {...guildListLink}
@@ -354,7 +370,7 @@ const AchievementGraphPage = ({
             <span
               aria-current="page"
               title={contextName}
-              className="flex min-w-0 items-center gap-1.5 text-muted-foreground max-lg:font-medium max-lg:text-orange-700 dark:max-lg:text-orange-400"
+              className="flex min-w-0 items-center gap-1.5 text-muted-foreground max-lg:font-medium max-lg:text-warning"
             >
               <Layers aria-hidden className="size-4 shrink-0 lg:hidden" />
               <span className="truncate">{contextName}</span>
@@ -387,8 +403,57 @@ const AchievementGraphPage = ({
   )
 }
 
+const LineSkeleton = () => (
+  <div className="space-y-3 px-3 py-4">
+    <div className="flex items-center justify-between">
+      <Skeleton className="h-4 w-32" />
+      <Skeleton className="h-3 w-20" />
+    </div>
+    <div className="grid h-22 grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] overflow-hidden">
+      {Array.from({ length: 8 }, (_, index) => (
+        <div key={index} className="flex h-22 flex-col items-center gap-1.5">
+          <Skeleton className="size-11 rounded-full" />
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-2.5 w-12" />
+        </div>
+      ))}
+    </div>
+  </div>
+)
+
+const AchievementEditorSkeleton = () => (
+  <div
+    role="status"
+    aria-label="Loading achievement editor"
+    className="flex min-h-0 flex-1 flex-col gap-1.5 lg:gap-4"
+  >
+    <div className="flex shrink-0 items-center gap-2 max-lg:order-last">
+      <Skeleton className="mr-auto hidden h-7 w-52 lg:block" />
+      <Skeleton className="h-12 flex-1 rounded-lg lg:h-10 lg:max-w-96" />
+      <Skeleton className="size-11 lg:h-8 lg:w-24" />
+    </div>
+    <div className="min-h-0 flex-1 divide-y overflow-hidden rounded-xl border bg-card">
+      <LineSkeleton />
+      <LineSkeleton />
+      <LineSkeleton />
+    </div>
+  </div>
+)
+
+const AchievementEditorPageSkeleton = () => (
+  <main className={pageLayout}>
+    <div className={locationLayout}>
+      <Skeleton className="h-3 w-24" />
+      <Skeleton className="h-3 w-16" />
+      <Skeleton className="ml-auto hidden h-8 w-28 lg:block" />
+    </div>
+    <AchievementEditorSkeleton />
+  </main>
+)
+
 const AchievementGraph = () => {
   const params = Route.useParams()
+
   const guildId = positiveId(params.guildId)
   const contextId = positiveId(params.contextId)
 
@@ -406,9 +471,5 @@ export const Route = createFileRoute(
 )({
   component: AchievementGraph,
   staticData: { fullWidth: true },
-  pendingComponent: () => (
-    <p role="status" className="p-6 text-sm text-muted-foreground">
-      Loading achievement editor…
-    </p>
-  ),
+  pendingComponent: AchievementEditorPageSkeleton,
 })

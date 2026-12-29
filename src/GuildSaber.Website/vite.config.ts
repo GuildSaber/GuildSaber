@@ -5,7 +5,6 @@ import { isIPv4 } from "node:net"
 import path from "node:path"
 import { defineConfig, loadEnv } from "vite"
 
-// https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
   const apiUrl = loadEnv(mode, process.cwd(), "VITE_").VITE_API_URL
 

@@ -1,13 +1,11 @@
 const isoToTwemoji = (iso: string) =>
-  [...iso.toUpperCase()]
+  iso
+    .toUpperCase()
+    .split("")
     .map((c) => (0x1f1e6 + c.charCodeAt(0) - 65).toString(16))
     .join("-")
 
-const getSvgFlag = (countryCode: string | undefined) => {
-  if (!countryCode) {
-    return ""
-  }
-
+const getSvgFlag = (countryCode: string) => {
   const filename = isoToTwemoji(countryCode)
 
   return `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/${filename}.svg`
@@ -19,7 +17,7 @@ interface Props {
 }
 
 const Flag = ({ code, className }: Props) => {
-  if (!code) {
+  if (!code || !/^[a-z]{2}$/i.test(code)) {
     return null
   }
 

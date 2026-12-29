@@ -1,3 +1,4 @@
+import { isDefined } from "remeda"
 import type { GuildId, GuildNotificationSummary } from "@/client"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
@@ -53,9 +54,9 @@ const NotificationFilters = ({
         ))}
       </ButtonGroup>
 
-      {(guilds.length > 1 || guildId !== undefined) && (
+      {(guilds.length > 1 || isDefined(guildId)) && (
         <Select
-          value={guildId === undefined ? "all" : String(guildId)}
+          value={!isDefined(guildId) ? "all" : String(guildId)}
           onValueChange={handleGuildChange}
         >
           <SelectTrigger

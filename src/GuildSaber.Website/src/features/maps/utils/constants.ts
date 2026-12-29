@@ -1,7 +1,13 @@
+import type {
+  EOrder,
+  ERankedMapLeaderboardSorter,
+  ERankedMapSorter,
+} from "@/client"
+
 export const ORDER_BY = {
   Asc: "Ascending",
   Desc: "Descending",
-}
+} satisfies Record<EOrder, string>
 
 export const MAX_STARS = 100
 
@@ -39,16 +45,6 @@ export const MAP_DIFFICULTY = {
   },
 }
 
-export const MAP_GAME_MODE: Record<string, string> = {
-  Standard: "Standard",
-  OneSaber: "One Saber",
-  NoArrows: "No Arrows",
-  "90Degree": "90°",
-  "360Degree": "360°",
-  Lightshow: "Lightshow",
-  Lawless: "Lawless",
-}
-
 export const MAP_SORT_BY = {
   Name: "Name",
   EditTime: "Edit Time",
@@ -58,7 +54,7 @@ export const MAP_SORT_BY = {
   DifficultyStar: "Difficulty",
   AccuracyStar: "Accuracy",
   Id: "ID",
-}
+} satisfies Record<ERankedMapSorter, string>
 
 export const MAP_SCORE_STATUS = {
   All: {
@@ -86,4 +82,4 @@ export const MAP_SCORE_STATUS = {
 export const LEADERBOARD_SORT_BY = {
   Points: "Points",
   EffectiveScore: "Effective score",
-}
+} satisfies Record<ERankedMapLeaderboardSorter, string>

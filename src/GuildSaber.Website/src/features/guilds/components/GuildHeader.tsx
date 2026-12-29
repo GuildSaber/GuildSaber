@@ -1,33 +1,43 @@
 import { Link } from "@tanstack/react-router"
-import { Medal } from "lucide-react"
+import { colord } from "colord"
+import { Medal, UserRound } from "lucide-react"
+import { isDefined } from "remeda"
+import type { Guild, GuildContext } from "@/client"
 import HeaderBackdrop from "@/components/HeaderBackdrop"
 import Image from "@/components/Image"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
 import { useSession } from "@/features/auth/hooks/useSession"
 import GuildMembership from "@/features/guilds/components/GuildMembership"
-import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
 import { hasPermission, isJoined } from "@/features/guilds/utils/membership"
-import { decimalToHex, getTextColor } from "@/utils/color"
+import { playerLink } from "@/features/guilds/utils/navigation"
+import { decimalToHex } from "@/utils/color"
 import { getCdnUrl } from "@/utils/url"
 
-const GuildHeader = () => {
+const getTextColor = (background: string) => {
+  const color = colord(background)
+  const { h, s } = color.toHsl()
+
+  return color.isDark() ? "#ffffff" : colord({ h, s: s * 0.5, l: 20 }).toHex()
+}
+
+interface Props {
+  guild: Guild
+  context?: GuildContext
+  defaultId?: number
+}
+
+const GuildHeader = ({ guild, context, defaultId }: Props) => {
   const { data: session } = useSession()
-  const { guild: guildDetails, context } = useGuildRoute()
 
-  if (!guildDetails) {
-    return <LoadingSkeleton />
-  }
-
-  const { guild } = guildDetails
   const { id, info } = guild
+  const member = session?.members.find((candidate) => candidate.guildId === id)
+
   const guildColor = decimalToHex(info.color)
   const guildBanner = getCdnUrl(`guilds/${id}/banner.jpg`)
   const guildLogo = getCdnUrl(`guilds/${id}/logo.jpg`)
 
-  const member = session?.members.find((candidate) => candidate.guildId === id)
   const canEditAchievements =
-    session?.player.isManager ||
+    Boolean(session?.player.isManager) ||
     (isJoined(member) && hasPermission(member, "GuildLeader", "RankingTeam"))
 
   return (
@@ -79,7 +89,22 @@ const GuildHeader = () => {
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 max-md:px-8 md:flex-col md:items-end md:justify-start md:max-lg:pr-9">
           <GuildMembership key={`${session?.player.id}-${id}`} guild={guild} />
 
-          {canEditAchievements && context?.id !== undefined && (
+          {session && isJoined(member) && isDefined(context?.id) && (
+            <Button asChild variant="outline" size="sm" className="max-lg:h-11">
+              <Link
+                {...playerLink(
+                  session.player.id,
+                  { guildId: id, contextId: context.id },
+                  defaultId,
+                )}
+              >
+                <UserRound />
+                My profile
+              </Link>
+            </Button>
+          )}
+
+          {canEditAchievements && isDefined(context?.id) && (
             <Button asChild variant="outline" size="sm" className="max-lg:h-11">
               <Link
                 to="/guilds/$guildId/contexts/$contextId/achievement-graph"
@@ -95,27 +120,5 @@ const GuildHeader = () => {
     </div>
   )
 }
-
-const LoadingSkeleton = () => (
-  <div className="flex flex-col gap-4 overflow-hidden">
-    <Skeleton className="h-20 w-full rounded-xl md:h-40" />
-
-    <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:gap-6">
-      <div className="flex min-w-0 flex-col items-center gap-2 md:flex-row md:items-start md:gap-4">
-        <div className="z-10 -mt-10 size-20 shrink-0 rounded-lg bg-card md:size-34">
-          <Skeleton className="size-full rounded-lg" />
-        </div>
-
-        <div className="w-full">
-          <Skeleton className="h-8 w-3/4 md:h-9" />
-          <Skeleton className="mx-auto mt-2 h-4 w-2/3 md:mx-0" />
-          <Skeleton className="mx-auto mt-2 h-4 w-1/2 md:mx-0" />
-        </div>
-      </div>
-
-      <Skeleton className="h-11 w-28 justify-self-center md:h-9" />
-    </div>
-  </div>
-)
 
 export default GuildHeader

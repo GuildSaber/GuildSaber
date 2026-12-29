@@ -26,6 +26,7 @@ interface Props {
 
 export const useEditorNavigationGuard = (busy: boolean, dirty: boolean) => {
   const shouldBlock = dirty || busy
+
   const blocker = useBlocker({
     shouldBlockFn: useCallback(() => shouldBlock, [shouldBlock]),
     enableBeforeUnload: shouldBlock,

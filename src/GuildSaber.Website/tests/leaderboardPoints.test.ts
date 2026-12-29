@@ -5,12 +5,12 @@ import { leaderboardPoints } from "../src/features/maps/utils/leaderboardPoints.
 const guild = {
   contexts: [
     { id: 1, pointIds: [10] },
-    { id: 2, pointIds: [20, "21"] },
+    { id: 2, pointIds: [20, 21] },
     { id: 3, pointIds: [] },
   ],
   pointsLite: [
     { id: 10, name: "Default" },
-    { id: "20", name: "Tournament" },
+    { id: 20, name: "Tournament" },
     { id: 21, name: "Accuracy" },
   ],
 }

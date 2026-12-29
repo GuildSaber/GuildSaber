@@ -1,6 +1,7 @@
 import { ChevronDown, EyeOff } from "lucide-react"
 import { useState } from "react"
 import type { AchievementSummary, Category, Visible } from "@/client"
+import { RequirementType } from "@/features/achievement-editor/utils/achievementTypes"
 import {
   describeRequirement,
   MapAchievementsDetails,
@@ -27,14 +28,15 @@ export const MapAchievementsItem = ({
   const color = decimalToHex(Number(info.color))
   const details = describeRequirement(achievement)
   const passCount =
-    progress?.requirement.type === "Pass"
+    progress?.requirement.type === RequirementType.Pass
       ? Number(progress.requirement.passCount)
       : undefined
   const detailsId = `achievement-${id}-details`
 
   const earnedXp =
-    Number(completionReward?.amount ?? 0) +
-    Number(details?.perPassXp ?? 0) * (passCount ?? 0)
+    (completionReward?.amount ?? 0) +
+    (details?.perPassXp ?? 0) * (passCount ?? 0)
+
   const toggle = () => setOpen((value) => !value)
 
   return (

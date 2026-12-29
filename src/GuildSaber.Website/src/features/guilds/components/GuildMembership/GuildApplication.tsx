@@ -20,6 +20,7 @@ interface Props {
 const GuildApplication = ({ guild, refused }: Props) => {
   const [open, setOpen] = useState(false)
   const [introduction, setIntroduction] = useState("")
+
   const fieldId = useId()
 
   const { join, isPending } = useJoinGuild(guild, {

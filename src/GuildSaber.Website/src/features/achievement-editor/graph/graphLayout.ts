@@ -1,3 +1,4 @@
+import { isDefined } from "remeda"
 import type { Requirement } from "@/client/types.gen"
 import { arrangeAchievementGraph } from "@/features/achievement-editor/graph/graphPlacement"
 
@@ -100,7 +101,7 @@ export function layoutGraph(
     const rank = ranks.get(achievement.id)
 
     if (
-      rank !== undefined &&
+      isDefined(rank) &&
       hasPrerequisiteGates(achievement.prerequisiteGroups, achievementsById)
     ) {
       gatedRanks.add(rank)
@@ -126,7 +127,6 @@ export function layoutGraph(
     y += gatedRanks.has(rank) ? gatedRowPitch : simpleRowPitch
   }
 
-  // The graph picker also offers achievements with no edges, in a compact grid below the paths.
   const isolated = ordered.filter(({ id }) => !ranks.has(id))
   const columns = Math.min(
     5,
@@ -160,7 +160,7 @@ export function layoutGraph(
   const lowest = rowRanks.at(-1)
   let bottom = graphPadding
 
-  if (lowest !== undefined) {
+  if (isDefined(lowest)) {
     bottom =
       (rows.get(lowest) ?? graphPadding) +
       nodeHeight +
@@ -246,7 +246,7 @@ export function layoutAchievementLine(
 ): GraphLayout {
   const checkpoints = [...new Set(line.achievementIds)]
     .map((id) => achievementsById.get(id))
-    .filter((achievement) => achievement !== undefined)
+    .filter((achievement) => isDefined(achievement))
   const checkpointIds = new Set(checkpoints.map(({ id }) => id))
   const assigned = new Set(checkpointIds)
   const steps = checkpoints.map((achievement) => {
@@ -355,10 +355,6 @@ export function layoutAchievementLine(
   }
 }
 
-export function nodeTopAnchor(position: Point): Point {
-  return { x: position.x + nodeWidth / 2, y: position.y }
-}
-
 export function nodeBottomAnchor(position: Point): Point {
   return { x: position.x + nodeWidth / 2, y: position.y + nodeHeight }
 }
@@ -396,7 +392,7 @@ function hasPrerequisiteGates(
 
   return (
     groups.length > 0 &&
-    (singleSourceId === undefined || !achievementsById.has(singleSourceId))
+    (!isDefined(singleSourceId) || !achievementsById.has(singleSourceId))
   )
 }
 
@@ -423,7 +419,7 @@ export function prerequisiteGates(
   })
 }
 
-export function prerequisiteGroupLabel(group: GraphPrerequisiteGroup) {
+function prerequisiteGroupLabel(group: GraphPrerequisiteGroup) {
   const required = Number(group.requiredCount)
   const count = group.achievementIds.length
 

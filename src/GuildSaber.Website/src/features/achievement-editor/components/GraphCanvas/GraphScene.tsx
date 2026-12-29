@@ -1,4 +1,5 @@
 import { memo, useMemo, useState, type KeyboardEvent } from "react"
+import { isDefined } from "remeda"
 import type {
   GraphNodeId,
   ViewportNode,
@@ -20,6 +21,7 @@ import {
   type GraphLayout,
   type Point,
 } from "@/features/achievement-editor/graph/graphLayout"
+import { cn } from "@/lib/utils"
 
 export type GraphPickKind = "prerequisite" | "checkpoint"
 
@@ -78,7 +80,9 @@ export const GraphScene = memo(function AchievementGraphScene({
     () => new Map(line?.achievementIds.map((id, index) => [id, index + 1])),
     [line],
   )
+
   const [coverAvailability] = useState(() => new Map<string, boolean>())
+
   const selectedNeighbors = useMemo(() => {
     const neighbors = new Map<number, GraphNeighbor>()
 
@@ -91,13 +95,13 @@ export const GraphScene = memo(function AchievementGraphScene({
 
     const checkpoint = checkpointNumbers.get(selectedAchievementId)
 
-    if (line && checkpoint !== undefined) {
+    if (line && isDefined(checkpoint)) {
       const previous =
         checkpoint > 1 ? line.achievementIds.at(checkpoint - 2) : undefined
       const next = line.achievementIds.at(checkpoint)
 
       for (const id of [previous, next]) {
-        if (id !== undefined) {
+        if (isDefined(id)) {
           neighbors.set(id, "Adjacent checkpoint")
         }
       }
@@ -177,11 +181,12 @@ export const GraphScene = memo(function AchievementGraphScene({
             height: lineOriginHeight,
           }
           const coverUrl = visibleCover(origin.coverUrl, bounds)
-          const first =
-            firstCheckpointId === undefined
-              ? undefined
-              : graph.achievementsById.get(firstCheckpointId)
+          const first = isDefined(firstCheckpointId)
+            ? graph.achievementsById.get(firstCheckpointId)
+            : undefined
+
           const canAddFirst = !first && achievements.length > 0
+
           const emptyCaption = canAddFirst
             ? "Add first checkpoint"
             : "Empty line"
@@ -194,13 +199,13 @@ export const GraphScene = memo(function AchievementGraphScene({
               key={id}
               type="button"
               variant="ghost"
-              className="achievement-graph-line-origin pointer-events-auto absolute justify-start rounded-lg px-2 py-1.5 text-left whitespace-normal transition-colors select-none"
+              className="pointer-events-auto absolute justify-start rounded-lg border border-graph-line/50 bg-card px-2 py-1.5 text-left whitespace-normal transition-colors select-none hover:border-graph-line hover:bg-graph-line/10 aria-pressed:border-graph-line aria-pressed:bg-graph-line/15 dark:hover:bg-graph-line/15"
               data-line-id={origin.id}
               data-graph-node={id}
               aria-label={
                 first ? `${label}. First checkpoint: ${first.name}` : label
               }
-              title={first ? `${label} · Starts at ${first.name}` : label}
+              title={first ? `${label} (starts at ${first.name})` : label}
               aria-pressed={editingLineId === origin.id}
               tabIndex={tabStop === id ? 0 : -1}
               style={{
@@ -224,10 +229,10 @@ export const GraphScene = memo(function AchievementGraphScene({
                 coverAvailability={coverAvailability}
               />
               <span className="min-w-0">
-                <span className="achievement-graph-line-name">
+                <span className="line-clamp-2 text-sm leading-4 font-semibold wrap-anywhere">
                   {origin.name}
                 </span>
-                <span className="achievement-graph-line-caption">
+                <span className="mt-0.5 block text-[11px] leading-tight text-graph-line">
                   {first ? "Line start" : emptyCaption}
                 </span>
               </span>
@@ -316,7 +321,7 @@ const AchievementNode = memo(function AchievementGraphNode({
     label,
     achievement.hidden && "Hidden until earned",
     achievement.excludeFromRankedMaps && "Hidden on ranked maps",
-    checkpoint !== undefined &&
+    isDefined(checkpoint) &&
       `Checkpoint ${checkpoint} in ${checkpointLineName}`,
     groups,
     neighbor,
@@ -328,18 +333,18 @@ const AchievementNode = memo(function AchievementGraphNode({
     <Button
       type="button"
       variant="ghost"
-      className="achievement-graph-node pointer-events-auto absolute flex-col justify-between gap-0 rounded-lg px-1 py-0 text-center whitespace-normal transition-colors select-none hover:bg-transparent dark:hover:bg-transparent"
+      className={cn(
+        "pointer-events-auto absolute flex-col justify-between gap-0 rounded-lg px-1 py-0 text-center whitespace-normal transition-colors select-none hover:z-10 hover:bg-primary/10 focus-visible:z-20 dark:hover:bg-primary/10",
+        pickingAchievement &&
+          !disabled &&
+          "outline-1 outline-primary outline-dashed",
+        selected && "z-10 bg-primary/10",
+        pickingAchievement && selected && "outline-2 outline-solid",
+      )}
       aria-label={accessibleLabel}
       aria-pressed={disabled ? undefined : selected}
       data-achievement-id={achievement.id}
       data-graph-node={achievement.id}
-      data-neighbor={
-        neighbor === "Adjacent checkpoint"
-          ? "checkpoint"
-          : neighbor && "prerequisite"
-      }
-      data-picking={Boolean(pickingAchievement)}
-      data-selected={selected}
       disabled={disabled}
       tabIndex={tabbable ? 0 : -1}
       title={accessibleLabel}
@@ -363,9 +368,19 @@ const AchievementNode = memo(function AchievementGraphNode({
         coverUrl={coverUrl}
         coverAvailability={coverAvailability}
         size={achievementEmblemSize}
+        className={cn(
+          "rounded-full ring-offset-1 ring-offset-background",
+          neighbor && "ring-2 ring-graph-prerequisite",
+          neighbor === "Adjacent checkpoint" && "ring-graph-line",
+          selected && "ring-2 ring-primary",
+        )}
       />
-      <span className="achievement-graph-node-name">{achievement.name}</span>
-      <span className="achievement-graph-node-qualifier">{caption}</span>
+      <span className="mt-1 line-clamp-2 max-w-full flex-none text-sm leading-[15px] font-semibold wrap-anywhere">
+        {achievement.name}
+      </span>
+      <span className="max-w-full flex-none truncate text-xs leading-3.5 text-muted-foreground">
+        {caption}
+      </span>
     </Button>
   )
 })

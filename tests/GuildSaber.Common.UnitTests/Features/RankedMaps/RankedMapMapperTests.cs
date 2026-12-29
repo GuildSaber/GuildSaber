@@ -208,6 +208,57 @@ public class RankedMapMapperTests
     }
 
     [Test]
+    public async Task RankedScoreFilters_ShouldMatchAnyOrAllCategoriesOfTheRankedMap()
+    {
+        await using var database = await PointCurveTestDatabase.CreateAsync();
+        var score = await database.AddScoreAsync(1, 500);
+        var db = database.Context;
+        var map = await db.RankedMaps.AsTracking().Include(x => x.Categories).SingleAsync();
+        var tech = new Category
+        {
+            GuildId = map.GuildId, ContextId = map.ContextId, Info = CategoryInfo.TryCreate("Tech", "Tech maps").Value
+        };
+        var speed = new Category
+        {
+            GuildId = map.GuildId, ContextId = map.ContextId, Info = CategoryInfo.TryCreate("Speed", "Speed maps").Value
+        };
+
+        db.Categories.AddRange(tech, speed);
+        db.RankedScores.Add(new ValidRankedScore
+        {
+            GuildId = map.GuildId, ContextId = map.ContextId, RankedMapId = map.Id,
+            SongDifficultyId = score.SongDifficultyId, PointId = new PointId(3), PlayerId = score.PlayerId,
+            ScoreId = score.Id, PrevScoreId = null, IsSelected = true, EffectiveScore = default,
+            EditedAt = DateTimeOffset.UtcNow, RawPoints = default, Rank = 1
+        });
+        await db.SaveChangesAsync();
+
+        var any = new RankedScoreRequests.Filters(CategoryIds: [speed.Id, tech.Id]);
+        var all = any with { MatchAnyCategory = false };
+
+        Task<bool> Matches(RankedScoreRequests.Filters filters)
+        {
+            return db.RankedScores.ApplyFilters(filters).AnyAsync();
+        }
+
+        (await Matches(default)).Should().BeTrue();
+        (await Matches(new RankedScoreRequests.Filters(CategoryIds: []))).Should().BeTrue();
+        (await Matches(any)).Should().BeFalse();
+
+        map.Categories.Add(tech);
+        await db.SaveChangesAsync();
+
+        (await Matches(any)).Should().BeTrue();
+        (await Matches(all)).Should().BeFalse();
+        (await Matches(any with { CategoryIds = [speed.Id] })).Should().BeFalse();
+
+        map.Categories.Add(speed);
+        await db.SaveChangesAsync();
+
+        (await Matches(all)).Should().BeTrue();
+    }
+
+    [Test]
     public async Task SongSearch_ShouldMatchUppercaseHashesWithoutCastingTheIndexedColumn()
     {
         await using var database = await PointCurveTestDatabase.CreateAsync();

@@ -69,6 +69,7 @@ export function useGraphTouch({
 }: TouchOptions) {
   const gesture = useRef<TouchGesture | null>(null)
   const suppressClick = useRef(false)
+
   const [touchPanning, setTouchPanning] = useState(false)
 
   useEffect(() => {

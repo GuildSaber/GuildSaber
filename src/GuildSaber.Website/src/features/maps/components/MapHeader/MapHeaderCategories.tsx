@@ -1,24 +1,24 @@
 import { useQuery } from "@tanstack/react-query"
 import { useState, type TouchEvent } from "react"
+import { isDefined } from "remeda"
 import type { Category, RankedMapSimple } from "@/client"
-import { getCategoriesOptions } from "@/client/@tanstack/react-query.gen"
 import { Badge } from "@/components/Badge"
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { guildCategoriesOptions } from "@/features/guilds/queries/guild"
 import { cn } from "@/lib/utils"
 import { getCdnUrl } from "@/utils/url"
 
 export const useMapCategories = (map: RankedMapSimple) => {
-  const { data: categories } = useQuery(
-    getCategoriesOptions({ path: { guildId: String(map.guildId) } }),
-  )
+  const { data: categories } = useQuery(guildCategoriesOptions(map.guildId))
+
   const mapCategoryIds = map.categoryIds.map(Number)
   const mapCategories = categories?.filter(
     (category) =>
-      category.id !== undefined && mapCategoryIds.includes(category.id),
+      isDefined(category.id) && mapCategoryIds.includes(category.id),
   )
 
   return mapCategories

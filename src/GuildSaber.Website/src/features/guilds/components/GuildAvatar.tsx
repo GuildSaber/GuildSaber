@@ -3,12 +3,17 @@ import type { GuildId } from "@/client"
 import { cn } from "@/lib/utils"
 import { getCdnUrl } from "@/utils/url"
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })
+
 const getInitials = (name: string) => {
   const words = name.trim().split(/\s+/, 2)
-  const letters =
-    words.length === 2
-      ? words.map((word) => [...word][0])
-      : [...name].slice(0, 2)
+  const perWord = words.length === 2 ? 1 : 2
+  const letters = words.flatMap((word) =>
+    Array.from(graphemes.segment(word), (part) => part.segment).slice(
+      0,
+      perWord,
+    ),
+  )
 
   return letters.join("").toUpperCase()
 }

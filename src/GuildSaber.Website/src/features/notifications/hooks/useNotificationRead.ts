@@ -7,7 +7,7 @@ import {
   type PlayerId,
   type PlayerNotification,
 } from "@/client"
-import { notificationsKey } from "@/features/notifications/utils/queries"
+import { notificationsKey } from "@/features/notifications/queries/inbox"
 
 type ReadChange =
   | Pick<PlayerNotification, "id" | "read">

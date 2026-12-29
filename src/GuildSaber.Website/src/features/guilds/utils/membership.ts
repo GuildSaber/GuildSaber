@@ -1,10 +1,9 @@
 import type { DepartGuild, Member } from "@/client"
 
-// The two featured guilds seeded by GuildSeeder.
-export const setupGuilds = [
-  { id: 1, name: "Challenge Saber" },
-  { id: 2, name: "BSCC" },
-]
+export const DepartureType = {
+  Leave: "Leave",
+  Withdraw: "Withdraw",
+} as const satisfies { [Type in DepartGuild["type"]]: Type }
 
 export const hasPermission = (
   member: Pick<Member, "permissions"> | undefined,
@@ -26,9 +25,9 @@ export const departureRequest = (
 
   switch (member.joinState) {
     case "Requested":
-      return { type: "Withdraw", expectedEditedAt: member.editedAt }
+      return { type: DepartureType.Withdraw, expectedEditedAt: member.editedAt }
 
     case "Joined":
-      return { type: "Leave", expectedEditedAt: member.editedAt }
+      return { type: DepartureType.Leave, expectedEditedAt: member.editedAt }
   }
 }

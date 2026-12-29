@@ -1,5 +1,6 @@
-import { Link } from "@tanstack/react-router"
+import { Link, linkOptions } from "@tanstack/react-router"
 import { DownloadCloud, Play, Sparkles, Star } from "lucide-react"
+import { isDefined } from "remeda"
 import { useCopyToClipboard } from "usehooks-ts"
 import type { PointLite, RankedMapSimple, RankedScore } from "@/client"
 import { Badge } from "@/components/Badge"
@@ -8,7 +9,6 @@ import Twitch from "@/components/icons/Twitch"
 import Image from "@/components/Image"
 import { Button } from "@/components/ui/button"
 import GuildMapRowCategories from "@/features/guilds/components/GuildMaps/GuildMapRow/GuildMapRowCategories"
-import { mapLink } from "@/features/guilds/utils/navigation"
 import ReplayButton from "@/features/maps/components/ReplayButton"
 import { useArcViewerStore } from "@/features/maps/stores/arcViewerStore"
 import { getMapCover } from "@/features/maps/utils/beatsaver"
@@ -32,17 +32,17 @@ const STATUS_COLORS: Record<RankedScore["type"], string> = {
 
 interface Props {
   rankedMap: RankedMapSimple
-  defaultId?: number
   rankedScore?: RankedScore
   point?: PointLite
 }
 
-const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
+const GuildMapRow = ({ rankedMap, rankedScore, point }: Props) => {
   const version = rankedMap.versions.at(0)
-  const link = {
-    ...mapLink(rankedMap, defaultId),
-    search: point?.id === undefined ? {} : { point: String(point.id) },
-  }
+  const link = linkOptions({
+    to: "/maps/$mapId",
+    params: { mapId: rankedMap.id },
+    search: !isDefined(point?.id) ? {} : { point: String(point.id) },
+  })
 
   const { openArcViewer } = useArcViewerStore()
   const [, copy] = useCopyToClipboard()
@@ -113,11 +113,8 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
                 {song.info.name}
               </p>
             </Link>
-            <p className="line-clamp-1 text-sm">
-              {song.info.authorName}{" "}
-              <span className="text-xs text-muted-foreground">
-                {song.info.mapperName}
-              </span>
+            <p className="line-clamp-1 text-sm *:text-xs *:text-muted-foreground">
+              {song.info.authorName} <span>{song.info.mapperName}</span>
             </p>
 
             <GuildMapRowCategories map={rankedMap} />
@@ -128,7 +125,7 @@ const GuildMapRow = ({ rankedMap, defaultId, rankedScore, point }: Props) => {
               {rankedMap.rating.diffStar} <Star className="size-4" />
             </Badge>
             <Badge className="h-7 border-teal-800 bg-teal-800/10 px-2 py-1 text-teal-900 dark:border-teal-400 dark:bg-teal-400/20 dark:text-teal-400">
-              {parseFloat(rankedMap.rating.accStar as string).toFixed(2)}{" "}
+              {Number(rankedMap.rating.accStar).toFixed(2)}
               <Sparkles className="size-4" />
             </Badge>
           </div>

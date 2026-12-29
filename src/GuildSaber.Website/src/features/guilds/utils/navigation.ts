@@ -1,49 +1,45 @@
 import { linkOptions } from "@tanstack/react-router"
-import type { GuildContext, RankedMapSimple } from "@/client"
+import { firstBy, isDefined, omit } from "remeda"
+import type { EContextType, GuildContext } from "@/client"
 
-export const defaultContextId = (contexts: GuildContext[] = []) => {
-  const ids = contexts
-    .map((context) => context.id)
-    .filter((id) => id !== undefined)
-  const defaultId = contexts.find((context) => context.type === "Default")?.id
+export const ContextType = {
+  Default: "Default",
+  Tournament: "Tournament",
+  Temporary: "Temporary",
+  Custom: "Custom",
+} as const satisfies { [Type in EContextType]: Type }
 
-  return defaultId ?? (ids.length ? Math.min(...ids) : undefined)
-}
+export const defaultContextId = (contexts: GuildContext[] = []) =>
+  contexts.find((context) => context.type === ContextType.Default)?.id ??
+  firstBy(contexts, (context) => context.id ?? Infinity)?.id
+
+const contextParam = (id?: number | string, defaultId?: number) =>
+  isDefined(id) && Number(id) !== defaultId ? String(id) : undefined
 
 export const guildLink = (
   guildId: number,
   contextId?: number,
   defaultId?: number,
-) => {
-  const params = { guildId: String(guildId) }
+) =>
+  linkOptions({
+    to: "/guilds/$guildId",
+    params: { guildId: String(guildId) },
+    search: { context: contextParam(contextId, defaultId) },
+  })
 
-  return contextId === undefined || contextId === defaultId
-    ? linkOptions({ to: "/guilds/$guildId", params })
-    : linkOptions({
-        to: "/guilds/$guildId/contexts/$contextId",
-        params: { ...params, contextId: String(contextId) },
-      })
-}
-
-export const mapLink = (
-  map: Pick<RankedMapSimple, "id" | "guildId" | "contextId">,
+export const playerLink = (
+  playerId: number | string,
+  scope?: { guildId: number | string; contextId?: number | string },
   defaultId?: number,
-) => {
-  const params = { guildId: String(map.guildId), mapId: map.id }
+) =>
+  linkOptions({
+    to: "/players/$playerId",
+    params: { playerId: String(playerId) },
+    search: {
+      guild: scope && String(scope.guildId),
+      context: contextParam(scope?.contextId, defaultId),
+    },
+  })
 
-  return Number(map.contextId) === defaultId
-    ? linkOptions({ to: "/guilds/$guildId/maps/$mapId", params })
-    : linkOptions({
-        to: "/guilds/$guildId/contexts/$contextId/maps/$mapId",
-        params: { ...params, contextId: String(map.contextId) },
-      })
-}
-
-export const contextSearch = (search: Record<string, unknown>) => {
-  const next = { ...search }
-  delete next.page
-  delete next.categories
-  delete next.matchAnyCategory
-
-  return next
-}
+export const contextSearch = (search: Record<string, unknown>) =>
+  omit(search, ["page", "categories", "matchAnyCategory"])

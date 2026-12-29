@@ -1,4 +1,5 @@
 import { Check } from "lucide-react"
+import { isDefined } from "remeda"
 import { Progress } from "@/components/ui/progress"
 
 const compact = new Intl.NumberFormat("en", {
@@ -53,18 +54,18 @@ export const MapAchievementsProgress = ({
         <Check aria-hidden className="size-3" /> Completed
         {earnedXp > 0 && (
           <span className="text-muted-foreground">
-            · +{compact.format(earnedXp)} XP
+            +{compact.format(earnedXp)} XP
           </span>
         )}
       </p>
     )
   }
 
-  if (required === 0 && current === undefined) {
+  if (required === 0 && !isDefined(current)) {
     return null
   }
 
-  if (current === undefined || required === 0) {
+  if (!isDefined(current) || required === 0) {
     const count = current ?? required
 
     return (

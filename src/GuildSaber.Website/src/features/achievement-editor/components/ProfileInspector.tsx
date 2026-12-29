@@ -1,30 +1,24 @@
-import {
-  ArrowDown,
-  ArrowUp,
-  Contact,
-  Flag,
-  Medal,
-  Route,
-  X,
-} from "lucide-react"
-import { useState, type SubmitEvent } from "react"
+import { Contact, Flag, Medal, Route } from "lucide-react"
+import { isNonNullish, swapIndices } from "remeda"
 import type {
   AchievementLineDefinitionResponse,
   Defaults,
   Item,
 } from "@/client"
-import { Button } from "@/components/ui/button"
+import { FieldSet, FieldDescription } from "@/components/ui/field"
 import {
   ChoicePicker,
-  InspectorActions,
-  InspectorHeader,
+  choicesById,
   type Choice,
 } from "@/features/achievement-editor/components/InspectorControls"
+import { InspectorForm } from "@/features/achievement-editor/components/InspectorForm"
+import { OrderedItemActions } from "@/features/achievement-editor/components/OrderedItemActions"
 import {
   useInspectorDraft,
   type InspectorDraft,
 } from "@/features/achievement-editor/hooks/useInspectorDraft"
 import { byName } from "@/features/achievement-editor/utils/achievementDisplay"
+import { ProfileItemType } from "@/features/achievement-editor/utils/achievementTypes"
 
 interface Props {
   profile: Defaults
@@ -49,24 +43,30 @@ export const ProfileInspector = ({
   onDiscard,
   onSave,
 }: Props) => {
-  const { draft, dirty, changedRemotely, setDraft } = useInspectorDraft(
-    profile.items,
-    {
+  const { draft, dirty, changedRemotely, setDraft, error, run } =
+    useInspectorDraft(profile.items, {
       initialDraft,
       picking: false,
       onDraftChange,
-    },
-  )
-  const [error, setError] = useState<string | null>(null)
-  const main = lines.find((line) => line.id === profile.mainLineId)
+    })
+
+  const linesById = choicesById(lines)
+  const achievementsById = choicesById(achievements)
+  const main = isNonNullish(profile.mainLineId)
+    ? linesById.get(profile.mainLineId)
+    : undefined
+
   const selectedLines = new Set(
-    draft.flatMap((item) => (item.type === "Line" ? [item.lineId] : [])),
+    draft.flatMap((item) =>
+      item.type === ProfileItemType.Line ? [item.lineId] : [],
+    ),
   )
   const selectedAchievements = new Set(
     draft.flatMap((item) =>
-      item.type === "Achievement" ? [item.achievementId] : [],
+      item.type === ProfileItemType.Achievement ? [item.achievementId] : [],
     ),
   )
+
   const availableLines = lines
     .filter((line) => !selectedLines.has(line.id))
     .sort(byName)
@@ -79,56 +79,35 @@ export const ProfileInspector = ({
     (achievement) => !selectedAchievements.has(achievement.id),
   )
 
-  const change = (update: (items: Item[]) => Item[]) => {
-    setError(null)
-    setDraft(update)
-  }
-
-  const move = (from: number, to: number) =>
-    change((items) => {
-      const ordered = [...items]
-      ordered.splice(from, 1)
-      ordered.splice(to, 0, items[from])
-
-      return ordered
-    })
-
-  const submit = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault()
-
-    if (busy || !dirty || changedRemotely) {
-      return
-    }
-
-    setError(null)
-
-    try {
-      await onSave(draft)
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "The profile defaults could not be saved.",
-      )
-    }
-  }
-
   return (
-    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-      <InspectorHeader
-        title="Profile defaults"
-        icon={<Contact className="size-5" />}
-        dirty={dirty}
-        busy={busy}
-        onClose={onClose}
-      />
+    <InspectorForm
+      title="Profile defaults"
+      icon={<Contact className="size-5" />}
+      error={error}
+      warning={
+        changedRemotely
+          ? "The profile items changed while you were editing. Discard your edits and reopen to see the latest order."
+          : undefined
+      }
+      dirty={dirty}
+      busy={busy}
+      saveDisabled={changedRemotely}
+      onClose={onClose}
+      onDiscard={onDiscard}
+      onSave={() =>
+        void run(
+          () => onSave(draft),
+          "The profile defaults could not be saved.",
+        )
+      }
+    >
       <div className="flex-1 lg:min-h-0 lg:overflow-y-auto">
-        <fieldset disabled={busy} className="grid gap-4 p-4">
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Choose what members see on their <strong>/me</strong> card by
+        <FieldSet disabled={busy} className="min-w-0 gap-4 p-4 max-lg:pr-8">
+          <FieldDescription className="text-xs">
+            Choose which lines and achievements appear on member profiles by
             default.
-          </p>
-          <div className="flex items-center gap-2 border-b pb-3 text-xs">
+          </FieldDescription>
+          <div className="flex items-center gap-2 rounded-md border bg-muted/50 p-3 text-xs">
             <Flag
               className="size-4 shrink-0 text-muted-foreground"
               aria-hidden="true"
@@ -138,30 +117,33 @@ export const ProfileInspector = ({
               {main?.name ?? "None selected"}
             </span>
           </div>
-          <section aria-label="Profile items" className="grid min-w-0 gap-2">
-            <h3 className="text-xs font-semibold">
+          <section
+            aria-label="Profile items"
+            className="@container grid min-w-0 grid-cols-1 gap-3"
+          >
+            <h3 className="text-sm font-semibold">
               {main ? "Below the headline" : "Profile items"}
             </h3>
             {draft.length === 0 ? (
-              <p className="text-xs leading-relaxed text-muted-foreground">
+              <FieldDescription className="text-xs">
                 Add a line to show the current checkpoint, or an achievement to
                 show progress.
-              </p>
+              </FieldDescription>
             ) : (
               <ol aria-label="Ordered profile items" className="divide-y">
                 {draft.map((item, index) => {
-                  const line = item.type === "Line"
+                  const line = item.type === ProfileItemType.Line
                   const id = line ? item.lineId : item.achievementId
                   const choice = line
-                    ? lines.find((entry) => entry.id === id)
-                    : achievements.find((entry) => entry.id === id)
+                    ? linesById.get(id)
+                    : achievementsById.get(id)
                   const name = choice?.name ?? `${item.type} #${id}`
                   const Icon = line ? Route : Medal
 
                   return (
                     <li
                       key={`${item.type}-${id}`}
-                      className="flex min-w-0 items-center gap-1 py-1.5 max-lg:pr-5"
+                      className="flex min-w-0 items-center gap-1 py-1.5"
                     >
                       <span className="w-4 shrink-0 text-xs text-muted-foreground tabular-nums">
                         {index + 1}
@@ -171,50 +153,34 @@ export const ProfileInspector = ({
                           {name}
                         </span>
                         <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <Icon className="size-3" aria-hidden="true" />
+                          <Icon
+                            className="size-3 shrink-0"
+                            aria-hidden="true"
+                          />
                           {line && id === profile.mainLineId
-                            ? "Line · shown in headline"
+                            ? "Line shown in headline"
                             : item.type}
                           {choice &&
                             "hidden" in choice &&
                             choice.hidden &&
-                            " · hidden until earned"}
+                            " (hidden until earned)"}
                         </span>
                       </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="size-10 lg:size-7"
-                        aria-label={`Move ${name} up`}
-                        disabled={index === 0}
-                        onClick={() => move(index, index - 1)}
-                      >
-                        <ArrowUp />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="size-10 lg:size-7"
-                        aria-label={`Move ${name} down`}
-                        disabled={index === draft.length - 1}
-                        onClick={() => move(index, index + 1)}
-                      >
-                        <ArrowDown />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="hover:text-destructive lg:size-7"
-                        aria-label={`Remove ${name}`}
-                        onClick={() =>
-                          change((items) => items.filter((_, i) => i !== index))
+                      <OrderedItemActions
+                        name={name}
+                        index={index}
+                        total={draft.length}
+                        onMove={(offset) =>
+                          setDraft((items) =>
+                            swapIndices(items, index, index + offset),
+                          )
                         }
-                      >
-                        <X />
-                      </Button>
+                        onRemove={() =>
+                          setDraft((items) =>
+                            items.filter((_, i) => i !== index),
+                          )
+                        }
+                      />
                     </li>
                   )
                 })}
@@ -226,7 +192,10 @@ export const ProfileInspector = ({
                 searchLabel="Find a line"
                 choices={availableLines}
                 onChoose={(lineId) =>
-                  change((items) => [...items, { type: "Line", lineId }])
+                  setDraft((items) => [
+                    ...items,
+                    { type: ProfileItemType.Line, lineId },
+                  ])
                 }
               />
               <ChoicePicker
@@ -234,29 +203,16 @@ export const ProfileInspector = ({
                 searchLabel="Find an achievement"
                 choices={availableAchievements}
                 onChoose={(achievementId) =>
-                  change((items) => [
+                  setDraft((items) => [
                     ...items,
-                    { type: "Achievement", achievementId },
+                    { type: ProfileItemType.Achievement, achievementId },
                   ])
                 }
               />
             </div>
           </section>
-        </fieldset>
+        </FieldSet>
       </div>
-      <InspectorActions
-        error={error}
-        warning={
-          changedRemotely
-            ? "The profile items changed while you were editing. Discard your edits and reopen to see the latest order."
-            : undefined
-        }
-        creating={false}
-        dirty={dirty}
-        busy={busy}
-        saveDisabled={changedRemotely}
-        onDiscard={onDiscard}
-      />
-    </form>
+    </InspectorForm>
   )
 }

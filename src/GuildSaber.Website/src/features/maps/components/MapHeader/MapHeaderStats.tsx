@@ -26,8 +26,8 @@ export const MapStats = ({ stats, className }: MapStatsProps) => (
       <Njs className="size-3 md:size-4" /> {stats.njs} NJS
     </Badge>
     <Badge>
-      <Nps className="size-3 md:size-4" />{" "}
-      {parseFloat(stats.nps as string).toFixed(2)} NPS
+      <Nps className="size-3 md:size-4" />
+      {Number(stats.nps).toFixed(2)} NPS
     </Badge>
     <Badge>
       <Clock className="size-3 md:size-4" /> {stats.duration}

@@ -23,7 +23,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={theme as ToasterProps["theme"]}
       offset={isDesktop ? undefined : mobileOffset}
       mobileOffset={mobileOffset}
-      className="toaster group"
+      className="toaster group [body:has([data-stacked-actions])_&]:[--mobile-toast-bottom:calc(8.25rem+max(0.75rem,env(safe-area-inset-bottom)))]"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

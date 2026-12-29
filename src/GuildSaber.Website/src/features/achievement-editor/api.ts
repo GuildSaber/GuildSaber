@@ -1,11 +1,11 @@
-import {
-  uploadAchievementCover,
-  uploadAchievementLineCover,
-  type AchievementDeletionConflict,
-  type ContextId,
-  type DeletionReference,
-  type HttpValidationProblemDetails,
+import { isDefined, isNonNullish } from "remeda"
+import type {
+  AchievementDeletionConflict,
+  ContextId,
+  DeletionReference,
+  HttpValidationProblemDetails,
 } from "@/client"
+import { DeletionReferenceType } from "@/features/achievement-editor/utils/achievementTypes"
 
 export class AchievementEditorError extends Error {
   constructor(
@@ -20,13 +20,13 @@ export class AchievementEditorError extends Error {
 
 function describeReference(reference: DeletionReference) {
   switch (reference.type) {
-    case "Prerequisite":
+    case DeletionReferenceType.Prerequisite:
       return `a prerequisite group in “${reference.name}”`
 
-    case "LineCheckpoint":
+    case DeletionReferenceType.LineCheckpoint:
       return `a checkpoint in “${reference.name}”`
 
-    case "DefaultProfileItem":
+    case DeletionReferenceType.DefaultProfileItem:
       return `default profile item ${Number(reference.position) + 1}`
 
     default:
@@ -61,7 +61,8 @@ function getErrorMessage(status: number | undefined, payload: unknown) {
       ]
 
       const profileHint = problem.dependencies.some(
-        (reference) => reference.type === "DefaultProfileItem",
+        (reference) =>
+          reference.type === DeletionReferenceType.DefaultProfileItem,
       )
         ? " Open Profile defaults in the catalog to remove the profile item."
         : ""
@@ -93,7 +94,7 @@ export function requireSuccess(result: {
   error: unknown
   response?: Response
 }) {
-  if (!result.response?.ok || result.error !== undefined) {
+  if (!result.response?.ok || isDefined(result.error)) {
     throw new AchievementEditorError(result.response?.status, result.error)
   }
 }
@@ -105,37 +106,15 @@ export function requireEditorData<T>(result: {
 }): T {
   requireSuccess(result)
 
-  if (result.data === undefined || result.data === null) {
-    throw new AchievementEditorError(result.response?.status, undefined)
+  if (isNonNullish(result.data)) {
+    return result.data
   }
 
-  return result.data
+  throw new AchievementEditorError(result.response?.status, undefined)
 }
 
 export interface AchievementCoverTarget {
   contextId: ContextId
   kind: "achievement" | "line"
   id: number
-}
-
-export async function uploadGraphCover(
-  { contextId, kind, id }: AchievementCoverTarget,
-  file: File,
-) {
-  const path = { contextId: String(contextId) }
-  const body = { file }
-
-  requireSuccess(
-    kind === "achievement"
-      ? await uploadAchievementCover({
-          path: { ...path, achievementId: String(id) },
-          body,
-          retry: 0,
-        })
-      : await uploadAchievementLineCover({
-          path: { ...path, lineId: String(id) },
-          body,
-          retry: 0,
-        }),
-  )
 }

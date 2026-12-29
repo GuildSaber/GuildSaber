@@ -8,12 +8,15 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react"
-import type {
-  GraphAchievementLine,
-  GraphLayout,
-  GraphLineOrigin,
-  Point,
-  Size,
+import { isDefined } from "remeda"
+import {
+  nodeHeight,
+  nodeWidth,
+  type GraphAchievementLine,
+  type GraphLayout,
+  type GraphLineOrigin,
+  type Point,
+  type Size,
 } from "@/features/achievement-editor/graph/graphLayout"
 import {
   arrowDirections,
@@ -21,7 +24,6 @@ import {
   fitViewport,
   frameGraph,
   readableZoom,
-  revealNode,
   scaleAt,
   type Transform,
   type GraphNodeId,
@@ -55,6 +57,23 @@ interface GraphViewportOptions {
 const maxZoom = 1.8
 const zoomFactor = 1.2
 
+function revealNode(viewport: Size, node: ViewportNode, transform: Transform) {
+  const left = node.x * transform.scale + transform.x
+  const top = node.y * transform.scale + transform.y
+
+  const fullyVisible =
+    left >= 12 &&
+    top >= 12 &&
+    left + (node.width ?? nodeWidth) * transform.scale <= viewport.width - 12 &&
+    top + (node.height ?? nodeHeight) * transform.scale <= viewport.height - 12
+
+  if (fullyVisible && transform.scale >= readableZoom) {
+    return transform
+  }
+
+  return centerNode(viewport, node, Math.max(transform.scale, readableZoom))
+}
+
 export function useGraphViewport({
   viewport,
   viewportSize,
@@ -65,9 +84,12 @@ export function useGraphViewport({
   selectedPosition,
 }: GraphViewportOptions) {
   const pan = useRef<Pan | null>(null)
+
   const [panning, setPanning] = useState(false)
   const [view, setScopedView] = useState<ScopedView | null>(null)
+
   const { width, height } = graph.size
+
   const fitted = useMemo(
     () => fitViewport(viewportSize, { width, height }),
     [viewportSize, width, height],
@@ -87,9 +109,12 @@ export function useGraphViewport({
         : { x: initialX, y: initialY, scale: initialScale },
     [scope, fitted, initialX, initialY, initialScale],
   )
+
   const transform = resolveTransform(view)
   const minZoom = Math.min(0.25, fitted.scale)
+
   const setView = (next: Transform) => setScopedView({ scope, transform: next })
+
   const { touchPanning, startTouch, moveTouch, guardTouchClick } =
     useGraphTouch({
       viewport,
@@ -99,6 +124,7 @@ export function useGraphViewport({
       maxZoom,
       setView,
     })
+
   const {
     x: selectedX,
     y: selectedY,
@@ -108,8 +134,8 @@ export function useGraphViewport({
 
   useEffect(() => {
     if (
-      selectedX === undefined ||
-      selectedY === undefined ||
+      !isDefined(selectedX) ||
+      !isDefined(selectedY) ||
       viewportSize.width <= 1
     ) {
       return
@@ -221,6 +247,7 @@ export function useGraphViewport({
       selectionAtFit: selectedId,
       viewportAtFit: viewportSize,
     })
+
   const centerSelection = selectedPosition
     ? () =>
         setView(

@@ -19,7 +19,6 @@ export const visibleContextCount = ({
     return widths.length
   }
 
-  // Keep the active tab and the overflow button reachable even on a narrow phone.
   let used = widths[activeIndex] + gap + menuWidth
   let count = 1
 

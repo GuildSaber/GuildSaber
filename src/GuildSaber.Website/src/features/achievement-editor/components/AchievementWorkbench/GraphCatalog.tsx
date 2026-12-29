@@ -1,167 +1,170 @@
-import {
-  Check,
-  ChevronRight,
-  Contact,
-  EyeOff,
-  Flag,
-  MapPinOff,
-  Medal,
-  Plus,
-  Route,
-  Search,
-} from "lucide-react"
-import { useEffect, useMemo, useRef } from "react"
-import type { AchievementLineDefinitionResponse } from "@/client"
-import type {
-  GraphAchievement,
-  GraphAchievementLine,
-} from "@/features/achievement-editor/graph/graphLayout"
+import { ChevronRight, Contact, Medal, Plus, Route, Search } from "lucide-react"
+import { useMemo } from "react"
+import { isDefined } from "remeda"
+import type { Workbench } from "@/features/achievement-editor/components/AchievementWorkbench/useWorkbench"
+import type { GraphAchievementLine } from "@/features/achievement-editor/graph/graphLayout"
 import { Button } from "@/components/ui/button"
-import { ButtonGroup } from "@/components/ui/button-group"
 import { Input } from "@/components/ui/input"
-import { InspectorSelect } from "@/features/achievement-editor/components/InspectorControls"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import {
+  CatalogResults,
+  type CatalogItem,
+} from "@/features/achievement-editor/components/AchievementWorkbench/CatalogResults"
 import {
   byName,
   colorHex,
+  formatCheckpointCount,
 } from "@/features/achievement-editor/utils/achievementDisplay"
-import { cn } from "@/lib/utils"
 
-interface Props {
-  inDrawer: boolean
-  achievements: ReadonlyArray<
-    GraphAchievement & { color: number | string; requirementLabel: string }
-  >
-  lines: readonly AchievementLineDefinitionResponse[]
-  selectedLine?: GraphAchievementLine
-  mainLineId: number | null
-  pickedIds?: readonly number[]
-  excludedId?: number
-  onFinishPicking: () => void
-  onCreate?: () => void
-  onOpenProfile: () => void
-  viewingProfile: boolean
-  onFocusLine: (line: GraphAchievementLine | null) => void
-  catalog: "achievement" | "line"
-  selectedId?: number
-  search: string
-  busy: boolean
-  onCatalogChange: (kind: Props["catalog"]) => void
-  onSearch: (search: string) => void
-  onSelect: (id: number) => void
+type Achievement = Workbench["model"]["achievements"][number]
+
+function catalogItem(item: Achievement, lineName?: string): CatalogItem {
+  const { id, name, nameQualifier, requirementLabel } = item
+  const showQualifier =
+    nameQualifier &&
+    nameQualifier !== lineName &&
+    !requirementLabel.endsWith(`, ${nameQualifier}`)
+
+  return {
+    id,
+    name,
+    detail: showQualifier
+      ? `${nameQualifier} (${requirementLabel})`
+      : requirementLabel,
+    color: colorHex(item.color),
+    hidden: item.hidden,
+    excluded: item.excludeFromRankedMaps,
+  }
 }
 
-export const GraphCatalog = ({
-  inDrawer,
-  achievements,
-  lines,
-  selectedLine,
-  mainLineId,
-  pickedIds,
-  excludedId,
-  onFinishPicking,
-  onCreate,
-  onOpenProfile,
-  viewingProfile,
-  onFocusLine,
-  catalog,
-  selectedId,
-  search,
-  busy,
-  onCatalogChange,
-  onSearch,
-  onSelect,
-}: Props) => {
-  const list = useRef<HTMLUListElement>(null)
-  const scopedLine = catalog === "achievement" ? selectedLine : undefined
-  const picked = useMemo(() => pickedIds && new Set(pickedIds), [pickedIds])
-  const achievementsById = useMemo(
-    () => new Map(achievements.map((item) => [item.id, item])),
-    [achievements],
-  )
+function achievementEntries(
+  achievements: readonly Achievement[],
+  line?: GraphAchievementLine,
+): CatalogItem[] {
+  if (!line) {
+    return achievements.map((item) => catalogItem(item)).sort(byName)
+  }
+
+  const byId = new Map(achievements.map((item) => [item.id, item]))
+
+  return line.achievementIds.flatMap((id) => {
+    const item = byId.get(id)
+
+    return item ? catalogItem(item, line.name) : []
+  })
+}
+
+export function GraphCatalog({ workbench }: { workbench: Workbench }) {
+  const { model, selection, graph, select, pick, view, isDesktop, busy } =
+    workbench
+  const { mainLineId, achievements } = model
+  const { lines } = graph
+
+  const kind = pick ? "achievement" : workbench.catalog.kind
+  const search = pick?.search ?? workbench.catalog.search
+  const selectedLine = pick
+    ? lines.find(({ id }) => id === pick.lineId)
+    : model.focusedLine
+  const scopedLine = kind === "achievement" ? selectedLine : undefined
+  const selectedId = selection?.kind === kind ? selection.id : undefined
+  const excludedId =
+    pick?.kind === "prerequisite" ? model.activeAchievement?.id : undefined
+
+  const inDrawer = !isDesktop
+  const viewingProfile = selection?.kind === "profile"
+  const inHeader =
+    isDesktop && kind === (view === "lines" ? "line" : "achievement")
+
+  const canCreate = !pick && workbench.creating !== kind && !inHeader
+  const hasItems =
+    kind === "achievement" ? achievements.length > 0 : lines.length > 0
+
+  const picked = useMemo(() => (pick ? new Set(pick.ids) : undefined), [pick])
+  const entries = useMemo<CatalogItem[]>(() => {
+    if (kind === "achievement") {
+      return achievementEntries(achievements, scopedLine)
+    }
+
+    return lines
+      .map(({ id, name, achievementIds }) => ({
+        id,
+        name,
+        detail: formatCheckpointCount(achievementIds.length),
+      }))
+      .sort(byName)
+  }, [kind, achievements, lines, scopedLine])
+
   const outsideLine =
     scopedLine &&
     !picked &&
-    selectedId !== undefined &&
+    isDefined(selectedId) &&
     !scopedLine.achievementIds.includes(selectedId)
-      ? achievementsById.get(selectedId)
+      ? model.activeAchievement
       : undefined
-  const hasItems =
-    catalog === "achievement" ? achievements.length > 0 : lines.length > 0
-  const catalogAchievements = scopedLine
-    ? scopedLine.achievementIds.flatMap(
-        (achievementId) => achievementsById.get(achievementId) ?? [],
-      )
-    : achievements
+
   const query = search.trim().toLowerCase()
   const idFilter = query.replace(/^#/, "")
-  const catalogItems = (
-    catalog === "achievement"
-      ? catalogAchievements.map((achievement) => ({
-          id: achievement.id,
-          name: achievement.name,
-          detail:
-            achievement.nameQualifier &&
-            achievement.nameQualifier !== scopedLine?.name &&
-            !achievement.requirementLabel.endsWith(
-              ` · ${achievement.nameQualifier}`,
-            )
-              ? `${achievement.nameQualifier} · ${achievement.requirementLabel}`
-              : achievement.requirementLabel,
-          color: colorHex(achievement.color),
-          hidden: achievement.hidden,
-          excluded: achievement.excludeFromRankedMaps,
-        }))
-      : lines.map((line) => ({
-          id: line.id,
-          name: line.name,
-          detail: `${line.achievementIds.length} checkpoint${line.achievementIds.length === 1 ? "" : "s"}`,
-          color: undefined,
-          hidden: false,
-          excluded: false,
-        }))
-  ).filter(
+  const items = entries.filter(
     (item) =>
       item.name.toLowerCase().includes(query) ||
       item.detail.toLowerCase().includes(query) ||
       String(item.id) === idFilter,
   )
 
-  if (!scopedLine) {
-    catalogItems.sort(byName)
-  }
-
   if (outsideLine && !query) {
-    catalogItems.unshift({
+    items.unshift({
       id: outsideLine.id,
-      name: outsideLine.name,
-      detail: "Selected · Outside this line",
-      color: colorHex(outsideLine.color),
-      hidden: outsideLine.hidden,
+      name: outsideLine.info.name,
+      detail: "Selected outside this line",
+      color: colorHex(outsideLine.info.color),
+      hidden: outsideLine.hideUntilEarned,
       excluded: outsideLine.excludeFromRankedMaps,
     })
   }
 
-  const label = scopedLine && !outsideLine ? "checkpoint" : catalog
-  const catalogCount = catalogItems.length === 1 ? label : `${label}s`
+  const label = scopedLine && !outsideLine ? "checkpoint" : kind
+  const catalogCount = items.length === 1 ? label : `${label}s`
   const emptyLabel = scopedLine
     ? "No checkpoints in this line yet"
-    : `No ${catalog}s yet`
+    : `No ${kind}s yet`
 
-  useEffect(() => {
-    const results = list.current
-    const selected = results?.querySelector("button[aria-pressed=true]")
+  const onSelect = (id: number) => {
+    if (pick) {
+      workbench.selectFromGraph(id)
 
-    if (!results || !selected || pickedIds || selectedId === undefined) {
       return
     }
 
-    // Reveal the row without moving focus or scrolling the editor behind the catalog.
-    const row = selected.getBoundingClientRect()
-    const bounds = results.getBoundingClientRect()
-    results.scrollTop +=
-      Math.min(0, row.top - bounds.top) +
-      Math.max(0, row.bottom - bounds.bottom)
-  }, [catalog, pickedIds, selectedId, scopedLine?.id])
+    select({
+      selection: { kind, id },
+      lineId: kind === "line" ? id : undefined,
+      view: kind === "line" ? "lines" : model.views.viewFor(id, view),
+      recenter: true,
+    })
+  }
+
+  const onFocusLine = (line: GraphAchievementLine | null) => {
+    if (pick) {
+      workbench.filterPick({ lineId: line?.id })
+    } else {
+      workbench.focusLine(line, true)
+    }
+  }
+
+  const onSearch = (value: string) => {
+    if (pick) {
+      workbench.filterPick({ search: value })
+    } else {
+      workbench.searchCatalog(value)
+    }
+  }
 
   const profileDefaults = !picked && (
     <div
@@ -174,7 +177,7 @@ export const GraphCatalog = ({
         className="w-full justify-start max-lg:min-h-11"
         aria-pressed={viewingProfile}
         disabled={busy}
-        onClick={onOpenProfile}
+        onClick={() => select({ selection: { kind: "profile" } })}
       >
         <Contact aria-hidden /> Profile defaults
         {inDrawer && (
@@ -187,72 +190,89 @@ export const GraphCatalog = ({
   return (
     <section
       aria-label="Achievement and line catalog"
-      className="flex h-full min-h-0 min-w-0 flex-col gap-3 scheme-light dark:scheme-dark"
+      className="flex h-full min-h-0 min-w-0 flex-col gap-2.5 [@media(max-height:740px)]:gap-1.5"
     >
       {!picked && (
-        <ButtonGroup
-          className="grid w-full shrink-0 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] rounded-lg bg-muted/60 p-1"
+        <ToggleGroup
+          type="single"
+          value={kind}
+          onValueChange={(value) => {
+            if (value === "achievement" || value === "line") {
+              workbench.changeCatalog(value)
+            }
+          }}
+          spacing={1}
+          size="sm"
+          className="grid w-full shrink-0 grid-cols-[1.4fr_1fr] rounded-lg border bg-card p-1"
           aria-label="Catalog item type"
         >
-          <Button
-            type="button"
-            variant={catalog === "achievement" ? "secondary" : "ghost"}
-            size="sm"
-            className="min-w-0 px-1 text-xs max-lg:min-h-10"
-            aria-pressed={catalog === "achievement"}
-            onClick={() => onCatalogChange("achievement")}
+          <ToggleGroupItem
+            value="achievement"
+            className="gap-1.5 px-1 text-xs max-lg:min-h-10"
           >
             <Medal className="size-3.5" /> Achievements
-          </Button>
-          <Button
-            type="button"
-            variant={catalog === "line" ? "secondary" : "ghost"}
-            size="sm"
-            className="min-w-0 px-1 text-xs max-lg:min-h-10"
-            aria-pressed={catalog === "line"}
-            onClick={() => onCatalogChange("line")}
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            value="line"
+            className="gap-1.5 px-1 text-xs max-lg:min-h-10"
           >
             <Route className="size-3.5" /> Lines
-          </Button>
-        </ButtonGroup>
+          </ToggleGroupItem>
+        </ToggleGroup>
       )}
       {inDrawer && profileDefaults}
       {hasItems && (
         <div className="grid shrink-0 gap-2 max-lg:landscape:sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
-          {catalog === "achievement" && lines.length > 0 && (
-            <InspectorSelect
-              aria-label="Filter by achievement line"
-              value={selectedLine?.id ?? ""}
+          {kind === "achievement" && lines.length > 0 && (
+            <Select
+              value={String(selectedLine?.id ?? "all")}
               disabled={busy}
-              onChange={({ currentTarget }) =>
+              onValueChange={(value) =>
                 onFocusLine(
-                  lines.find(({ id }) => String(id) === currentTarget.value) ??
-                    null,
+                  lines.find(({ id }) => String(id) === value) ?? null,
                 )
               }
-              className="truncate max-lg:min-h-10 max-lg:text-base"
             >
-              <option value="">All achievements</option>
-              {lines.map((line) => (
-                <option key={line.id} value={line.id}>
-                  {line.name}
-                </option>
-              ))}
-              {selectedLine?.id === "draft" && (
-                <option value="draft" disabled>
-                  {selectedLine.name}
-                </option>
-              )}
-            </InspectorSelect>
+              <SelectTrigger
+                aria-label="Filter by achievement line"
+                className="w-full min-w-0 cursor-pointer max-lg:min-h-10 [&_[data-slot=select-value]]:truncate"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent
+                align="start"
+                collisionPadding={8}
+                className="w-(--radix-select-trigger-width)"
+              >
+                <SelectItem
+                  value="all"
+                  className="cursor-pointer max-lg:min-h-10"
+                >
+                  All achievements
+                </SelectItem>
+                {lines.map((line) => (
+                  <SelectItem
+                    key={line.id}
+                    value={String(line.id)}
+                    className="cursor-pointer wrap-anywhere max-lg:min-h-10"
+                  >
+                    {line.name}
+                  </SelectItem>
+                ))}
+                {selectedLine?.id === "draft" && (
+                  <SelectItem value="draft" disabled>
+                    {selectedLine.name}
+                  </SelectItem>
+                )}
+              </SelectContent>
+            </Select>
           )}
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
               aria-label={
-                catalog === "achievement"
-                  ? "Search achievements"
-                  : "Search lines"
+                kind === "achievement" ? "Search achievements" : "Search lines"
               }
               className="pl-8 text-base max-lg:min-h-10 lg:text-sm"
               placeholder="Name or ID"
@@ -262,111 +282,47 @@ export const GraphCatalog = ({
           </div>
         </div>
       )}
-      {(hasItems || onCreate || picked) && (
+      {(hasItems || canCreate || Boolean(pick)) && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b pb-2">
           <span className="text-xs text-muted-foreground" role="status">
-            {catalogItems.length} {catalogCount}
-            {picked && ` · ${picked.size} picked`}
+            {items.length} {catalogCount}
+            {picked && ` (${picked.size} picked)`}
           </span>
           {picked && inDrawer && (
-            <Button size="sm" className="min-h-10" onClick={onFinishPicking}>
+            <Button
+              size="sm"
+              className="min-h-10"
+              onClick={workbench.finishPicking}
+            >
               Done picking
             </Button>
           )}
-          {!picked && onCreate && (
+          {canCreate && (
             <Button
               size="sm"
               variant="outline"
               className="max-lg:min-h-10"
               disabled={busy}
-              onClick={onCreate}
+              onClick={() => workbench.start(kind)}
             >
               <Plus aria-hidden />
-              {catalog === "achievement" ? "New achievement" : "New line"}
+              {kind === "achievement" ? "New achievement" : "New line"}
             </Button>
           )}
         </div>
       )}
-      <ul
-        ref={list}
-        className="min-h-22 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-1"
-        aria-label={
-          catalog === "achievement" ? "Achievements" : "Achievement lines"
-        }
-      >
-        {catalogItems.map((item) => {
-          const isSelected = picked?.has(item.id) ?? selectedId === item.id
-
-          return (
-            <li key={item.id}>
-              <Button
-                type="button"
-                variant="ghost"
-                className={cn(
-                  "h-auto w-full min-w-0 justify-start border border-transparent px-2 py-1.5 text-left font-normal focus-visible:ring-inset has-[>svg]:px-2 max-lg:min-h-11",
-                  isSelected && "border-primary/30 bg-primary/10",
-                )}
-                aria-pressed={isSelected}
-                disabled={busy || item.id === excludedId}
-                title={item.name}
-                onClick={() => onSelect(item.id)}
-              >
-                {item.color ? (
-                  <span
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: item.color }}
-                  />
-                ) : (
-                  <Route className="size-3.5 shrink-0 text-muted-foreground" />
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-medium">
-                    {item.name}
-                  </span>
-                  <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
-                    {item.detail}
-                  </span>
-                </span>
-                {picked && isSelected && (
-                  <Check
-                    className="size-4 shrink-0 text-primary"
-                    aria-hidden="true"
-                  />
-                )}
-                {item.hidden && (
-                  <span title="Hidden until earned">
-                    <EyeOff
-                      className="size-3.5 shrink-0 text-muted-foreground"
-                      aria-label="Hidden until earned"
-                    />
-                  </span>
-                )}
-                {item.excluded && (
-                  <span title="Hidden on ranked maps">
-                    <MapPinOff
-                      className="size-3.5 shrink-0 text-muted-foreground"
-                      aria-label="Hidden on ranked maps"
-                    />
-                  </span>
-                )}
-                {catalog === "line" && item.id === mainLineId && (
-                  <span title="Main line">
-                    <Flag
-                      className="size-3.5 shrink-0 text-primary"
-                      aria-label="Main line"
-                    />
-                  </span>
-                )}
-              </Button>
-            </li>
-          )
-        })}
-        {!catalogItems.length && (
-          <li className="p-3 text-center text-xs text-muted-foreground">
-            {hasItems && query ? "No matches" : emptyLabel}
-          </li>
-        )}
-      </ul>
+      <CatalogResults
+        items={items}
+        catalog={kind}
+        lineId={scopedLine?.id}
+        mainLineId={mainLineId}
+        picked={picked}
+        selectedId={selectedId}
+        excludedId={excludedId}
+        busy={busy}
+        onSelect={onSelect}
+        emptyLabel={hasItems && query ? "No matches" : emptyLabel}
+      />
       {!inDrawer && profileDefaults}
     </section>
   )

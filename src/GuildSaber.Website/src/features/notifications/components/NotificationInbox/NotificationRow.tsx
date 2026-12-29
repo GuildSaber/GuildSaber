@@ -56,7 +56,7 @@ const NotificationRow = ({ item, isPending, onToggle, onClose }: Props) => {
         className="-mt-2 text-muted-foreground max-lg:size-11"
         title={action}
         disabled={isPending}
-        aria-label={`${action} · ${item.guildName} · ${notificationTitle(item.kind)}`}
+        aria-label={`${action}, ${item.guildName}, ${notificationTitle(item.kind)}`}
         onClick={onToggle}
       >
         {item.read ? <Mail aria-hidden /> : <MailOpen aria-hidden />}

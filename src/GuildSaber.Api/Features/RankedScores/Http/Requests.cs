@@ -14,6 +14,12 @@ public static class RankedScoreRequests
     /// <param name="AccuracyStarTo">The maximum accuracy star rating to filter scores.</param>
     /// <param name="BpmFrom">The minimum BPM to filter scores.</param>
     /// <param name="BpmTo">The maximum BPM to filter scores.</param>
+    /// <param name="CategoryIds">
+    /// Restrict scores to ranked maps in the specified categories. Omit or leave empty to include all maps.
+    /// </param>
+    /// <param name="MatchAnyCategory">
+    /// By default, a map must match at least one selected category. Set to false to require every selected category.
+    /// </param>
     public record struct Filters(
         [property: FromQuery(Name = "rankedScoreTypes")] ERankedScoreType RankedScoreTypes = ERankedScoreType.None,
         [property: FromQuery(Name = "difficultyStarFrom")] float? DifficultyStarFrom = null,
@@ -21,7 +27,9 @@ public static class RankedScoreRequests
         [property: FromQuery(Name = "accuracyStarFrom")] float? AccuracyStarFrom = null,
         [property: FromQuery(Name = "accuracyStarTo")] float? AccuracyStarTo = null,
         [property: FromQuery(Name = "bpmFrom")] float? BpmFrom = null,
-        [property: FromQuery(Name = "bpmTo")] float? BpmTo = null
+        [property: FromQuery(Name = "bpmTo")] float? BpmTo = null,
+        [property: FromQuery(Name = "categoryIds")] int[]? CategoryIds = null,
+        [property: FromQuery(Name = "matchAnyCategory")] bool MatchAnyCategory = true
     );
 
     [Flags]

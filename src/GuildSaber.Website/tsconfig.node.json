@@ -23,6 +23,7 @@
     "types": ["node"]
   },
   "include": [
+    "lint/**/*.ts",
     "vite.config.ts",
     "openapi-ts.config.ts",
     "oxfmt.config.ts",

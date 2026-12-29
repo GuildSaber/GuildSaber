@@ -1,160 +1,108 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, type QueryClient } from "@tanstack/react-query"
 import { useRef } from "react"
-import type { GuildMapFilters } from "@/features/guilds/hooks/useGuildMapFilters"
-import { getRankedMapsWithScoresAtMe } from "@/client"
-import {
-  getPlayerExtendedAtMeQueryKey,
-  getRankedMapsOptions,
-  getRankedMapsWithScoresAtMeQueryKey,
-} from "@/client/@tanstack/react-query.gen"
+import { isDefined } from "remeda"
+import type {
+  ContextId,
+  GuildExtended,
+  GuildId,
+  PlayerId,
+  RankedMapSimple,
+  RankedScore,
+} from "@/client"
 import { useSession } from "@/features/auth/hooks/useSession"
-import { resetStaleSession } from "@/features/auth/utils/sessionCache"
-import { useGuildRoute } from "@/features/guilds/hooks/useGuildRoute"
+import { resetStaleSession } from "@/features/auth/queries/session"
 import {
-  requireScoreOwner,
-  selectGuildMapScore,
-} from "@/features/guilds/utils/guildMapScores"
-import { MAP_SCORE_STATUS } from "@/features/maps/utils/constants"
+  guildMapsOptions,
+  guildMapsWithScoresOptions,
+  type GuildMapParams,
+} from "@/features/guilds/queries/maps"
+import { selectGuildMapScore } from "@/features/guilds/utils/guildMapScores"
 import { leaderboardPoints } from "@/features/maps/utils/leaderboardPoints"
 
-interface Params extends GuildMapFilters {
-  pageSize: number
-}
+const useGuildMapSession = (guildId: GuildId) => {
+  const session = useSession()
+  const refreshedFor = useRef<PlayerId>(undefined)
 
-export const useGuildMaps = (filters: Params) => {
-  const sessionQuery = useSession()
-  const { data: session } = sessionQuery
-  const { guildId, guild, context, defaultId } = useGuildRoute()
-
-  const path = { contextId: context?.id ?? 0 }
-  const query = {
-    search: filters.search,
-    order: filters.order,
-    sortBy: filters.sort,
-    difficultyStarFrom: filters.stars[0],
-    difficultyStarTo: filters.stars[1],
-    bpmFrom: filters.bpm[0],
-    bpmTo: filters.bpm[1],
-    page: filters.page,
-    pageSize: filters.pageSize,
-    categoryIds: filters.categories,
-    matchAnyCategory: filters.matchAnyCategory,
-  }
-
-  const maps = useQuery({
-    ...getRankedMapsOptions({ path, query }),
-    enabled: Boolean(context) && session === null,
-    placeholderData: (data, previous) =>
-      previous?.queryKey[0].path?.contextId === path.contextId
-        ? data
-        : undefined,
-    select: (page) => ({
-      ...page,
-      data: page.data?.map((rankedMap) => ({ rankedMap, rankedScores: [] })),
-    }),
-  })
-
-  const playerId = session?.player.id
-  const refreshedFor = useRef<typeof playerId>(undefined)
-  const membership = session?.members.find(
+  const membership = session.data?.members.find(
     (member) => member.guildId === guildId,
   )
 
-  const { rankedScoreTypes, includeMapsWithoutScore } =
-    MAP_SCORE_STATUS[filters.scoreStatus]
-  const scoreParams = {
-    path,
-    query: { ...query, rankedScoreTypes, includeMapsWithoutScore },
+  const resetGuard = () => {
+    refreshedFor.current = undefined
   }
 
-  const mapsWithScores = useQuery({
-    queryKey: [
-      ...getRankedMapsWithScoresAtMeQueryKey(scoreParams),
-      playerId,
-      membership?.editedAt,
-    ] as const,
-    queryFn: async ({ client, signal }) => {
-      const result = await getRankedMapsWithScoresAtMe({
-        ...scoreParams,
-        signal,
-        cache: "no-store",
-        retry: 0,
-      })
-      signal.throwIfAborted()
-
-      const page = requireScoreOwner(result, playerId, () => {
-        // A session refresh can return the same player while the scores endpoint still rejects them.
-        if (refreshedFor.current !== playerId) {
-          refreshedFor.current = playerId
-          void resetStaleSession(
-            client,
-            getPlayerExtendedAtMeQueryKey(),
-            playerId,
-          )
-        }
-      })
-
-      refreshedFor.current = undefined
-
-      return page
-    },
-    enabled: Boolean(context) && Boolean(session),
-    // Keep the previous page only within the same context, membership and score filter.
-    placeholderData: (data, previous) => {
-      if (!previous) {
-        return
-      }
-
-      const [request, viewer, editedAt] = previous.queryKey
-
-      if (
-        request.path.contextId === path.contextId &&
-        viewer === playerId &&
-        editedAt === membership?.editedAt &&
-        request.query?.rankedScoreTypes === rankedScoreTypes
-      ) {
-        return data
-      }
-    },
-  })
-
-  const result = session ? mapsWithScores : maps
-  const page = result.data
-  const sessionFailed = session === undefined && sessionQuery.isError
+  const onSessionMismatch = (client: QueryClient, playerId?: PlayerId) => {
+    // A refresh can return the same player rejected by the scores endpoint.
+    if (refreshedFor.current !== playerId) {
+      refreshedFor.current = playerId
+      void resetStaleSession(client, playerId)
+    }
+  }
 
   return {
-    scores: page?.data?.map(({ rankedMap, rankedScores }) => {
-      const { contextPoints } = leaderboardPoints(
-        guild,
-        rankedMap.contextId,
-        "",
-      )
-      const selected = selectGuildMapScore(
-        rankedScores,
-        contextPoints,
-        filters.scoreStatus,
-      )
+    session,
+    resetGuard,
+    viewer: {
+      playerId: session.data?.player.id,
+      editedAt: membership?.editedAt,
+      onSessionMismatch,
+      onVerified: resetGuard,
+    },
+  }
+}
 
-      return {
-        rankedMap,
-        defaultId,
-        rankedScore: selected?.rankedScore,
-        point: contextPoints.length > 1 ? selected?.point : undefined,
-      }
-    }),
+interface GuildMapEntry {
+  rankedMap: RankedMapSimple
+  rankedScores: RankedScore[]
+}
+
+const guildMapRow = (
+  guild: GuildExtended,
+  { rankedMap, rankedScores }: GuildMapEntry,
+  status: GuildMapParams["scoreStatus"],
+) => {
+  const { contextPoints } = leaderboardPoints(guild, rankedMap.contextId, "")
+  const selected = selectGuildMapScore(rankedScores, contextPoints, status)
+
+  return {
+    rankedMap,
+    rankedScore: selected?.rankedScore,
+    point: contextPoints.length > 1 ? selected?.point : undefined,
+  }
+}
+
+export const useGuildMaps = (
+  guild: GuildExtended,
+  contextId: ContextId,
+  filters: GuildMapParams,
+) => {
+  const { session, viewer, resetGuard } = useGuildMapSession(guild.guild.id)
+  const maps = useQuery(
+    guildMapsOptions(session.data === null ? contextId : undefined, filters),
+  )
+  const mapsWithScores = useQuery(
+    guildMapsWithScoresOptions(contextId, filters, viewer),
+  )
+
+  const result = session.data ? mapsWithScores : maps
+  const page = result.data
+
+  const hasSessionError = !isDefined(session.data) && session.isError
+
+  const retry = () => {
+    resetGuard()
+    void (hasSessionError ? session : result).refetch()
+  }
+
+  return {
+    scores: page?.data?.map((row) =>
+      guildMapRow(guild, row, filters.scoreStatus),
+    ),
     totalCount: page?.totalCount,
     totalPages: Number(page?.totalPages ?? 1),
-    isLoading: !context || sessionQuery.isPending || result.isLoading,
+    isLoading: session.isPending || result.isLoading,
     isFetching: result.isFetching,
-    isError: sessionFailed || result.isError,
-    retry: () => {
-      refreshedFor.current = undefined
-
-      if (sessionFailed) {
-        void sessionQuery.refetch()
-      } else {
-        void result.refetch()
-      }
-    },
+    isError: hasSessionError || result.isError,
+    retry,
   }
 }

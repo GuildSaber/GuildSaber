@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router"
-import { LoaderCircle, RefreshCw } from "lucide-react"
+import { RefreshCw } from "lucide-react"
 import ErrorState from "@/components/ErrorState"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import AccountHeader from "@/features/auth/components/AccountHeader"
+import AccountPanelSkeleton from "@/features/auth/components/AccountPanelSkeleton"
 import AccountSetup from "@/features/auth/components/AccountSetup"
 import CubeCommunity from "@/features/auth/components/CubeCommunity"
 import { useSession } from "@/features/auth/hooks/useSession"
@@ -17,14 +18,7 @@ const AccountPanel = () => {
   } = useSession({ staleTime: 0 })
 
   if (!isFetchedAfterMount || isPending) {
-    return (
-      <main className="flex flex-1 items-center justify-center">
-        <p role="status" className="flex items-center gap-2 text-sm">
-          <LoaderCircle aria-hidden className="size-4 animate-spin" />
-          Checking your session…
-        </p>
-      </main>
-    )
+    return <AccountPanelSkeleton />
   }
 
   if (isError) {
@@ -42,6 +36,15 @@ const AccountPanel = () => {
       />
     )
   }
+
+  const privacyLink = (
+    <Link
+      className="whitespace-nowrap text-foreground underline decoration-primary underline-offset-4"
+      to="/privacy-policy"
+    >
+      privacy policy
+    </Link>
+  )
 
   return (
     <main className="flex flex-1 flex-col items-center justify-center max-lg:pb-16">
@@ -69,14 +72,7 @@ const AccountPanel = () => {
 
           <p className="mt-5 text-sm leading-5 text-muted-foreground">
             Your profile, scores and linked game and Discord IDs are public. See
-            the{" "}
-            <Link
-              className="whitespace-nowrap text-foreground underline decoration-primary underline-offset-4"
-              to="/privacy-policy"
-            >
-              privacy policy
-            </Link>
-            .
+            the {privacyLink}.
           </p>
         </CardContent>
       </Card>

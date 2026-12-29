@@ -27,7 +27,7 @@ export const useReplayStore = create<ReplayStore>()(
     }),
     {
       name: "replay",
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => window.localStorage),
       partialize: ({ viewer }) => ({ viewer }),
     },
   ),

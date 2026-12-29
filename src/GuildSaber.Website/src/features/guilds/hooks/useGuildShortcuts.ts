@@ -14,7 +14,7 @@ export const useGuildShortcuts = (members: Member[]) => {
     link:
       guildId === routeGuildId
         ? guildLink(guildId, contextId, defaultId)
-        : guildLink(guildId, lastContexts?.[guildId]),
+        : guildLink(guildId, lastContexts[guildId]),
   }))
 
   const activeGuildId = routeGuildId ?? savedGuildId

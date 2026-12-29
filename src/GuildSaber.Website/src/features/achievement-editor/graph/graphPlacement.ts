@@ -1,3 +1,4 @@
+import { isDefined } from "remeda"
 import type {
   GraphAchievement,
   GraphAchievementLine,
@@ -108,7 +109,7 @@ function dependencyRanks(
       for (const source of requirements.get(member) ?? []) {
         const sourceRank = ranks.get(source)
 
-        if (sourceRank === undefined) {
+        if (!isDefined(sourceRank)) {
           component.add(source)
         } else {
           sources.add(source)
@@ -188,7 +189,7 @@ function achievementTracks(
         continue
       }
 
-      if (last !== undefined) {
+      if (isDefined(last)) {
         link(last, id)
       }
 
@@ -224,7 +225,7 @@ function achievementTracks(
     if (!previous.has(start)) {
       const ids = [start]
 
-      for (let id = next.get(start); id !== undefined; id = next.get(id)) {
+      for (let id = next.get(start); isDefined(id); id = next.get(id)) {
         ids.push(id)
       }
 
@@ -241,9 +242,7 @@ function achievementTracks(
   const tracks: Path[][] = []
   const trackById = new Map<number, Path[]>()
   const neighborTracks = (ids: Iterable<number> | undefined) =>
-    Array.from(ids ?? [], (id) => trackById.get(id)).filter(
-      (track) => track !== undefined,
-    )
+    Array.from(ids ?? [], (id) => trackById.get(id)).filter(isDefined)
   const fits = (track: Path[], path: Path) =>
     track.every(
       (occupied) =>

@@ -4,6 +4,10 @@ import type {
   Requirement,
   SaveAchievement,
 } from "@/client"
+import {
+  RequirementType,
+  CategoryFilterType,
+} from "@/features/achievement-editor/utils/achievementTypes"
 
 const maxPassCount = 0xffff_ffff
 const maxDiscordRoleId = (1n << 64n) - 1n
@@ -41,7 +45,11 @@ export interface AchievementDraft {
 }
 
 export function hasPassRequirement(type: Requirement["type"]) {
-  return type === "RankedMapList" || type === "DiffStar" || type === "AccStar"
+  return (
+    type === RequirementType.RankedMapList ||
+    type === RequirementType.DiffStar ||
+    type === RequirementType.AccStar
+  )
 }
 
 export function changeRequirement(
@@ -82,20 +90,20 @@ export const achievementDraft = (
     reward: String(achievement?.completionReward?.amount ?? ""),
     rewardCategoryId: achievement?.completionReward?.categoryId ?? null,
     requirement: {
-      type: requirement?.type ?? "Milestone",
+      type: requirement?.type ?? RequirementType.Milestone,
       count: String(pass?.requiredPassCount ?? 1),
       minStar: String(stars?.minStar ?? 0),
       maxStar: String(stars?.maxStar ?? ""),
       requiredXp:
-        requirement?.type === "XpThreshold"
+        requirement?.type === RequirementType.XpThreshold
           ? String(requirement.requiredXp)
           : "",
       requiredXpCategoryId:
-        requirement?.type === "XpThreshold"
+        requirement?.type === RequirementType.XpThreshold
           ? (requirement.requiredXpCategoryId ?? null)
           : null,
       perPassXp: String(pass?.perPassXp ?? ""),
-      filter: filter?.type ?? "AllMaps",
+      filter: filter?.type ?? CategoryFilterType.AllMaps,
       categoryIds: filter && "categoryIds" in filter ? filter.categoryIds : [],
     },
     groups:
@@ -107,7 +115,6 @@ export const achievementDraft = (
   }
 }
 
-// Keep partially typed values in the draft until the form is submitted.
 const parseDecimal = (value: string) => {
   const normalized = value.trim().replace(",", ".")
 
@@ -180,9 +187,9 @@ export const buildAchievementRequest = (
   }
 
   const rule = draft.requirement
-  let requirement: Requirement = { type: "Milestone" }
+  let requirement: Requirement = { type: RequirementType.Milestone }
 
-  if (rule.type === "XpThreshold") {
+  if (rule.type === RequirementType.XpThreshold) {
     const requiredXp = parseDecimal(rule.requiredXp)
 
     if (!isNonNegativeFloat(requiredXp)) {
@@ -190,11 +197,11 @@ export const buildAchievementRequest = (
     }
 
     requirement = {
-      type: "XpThreshold",
+      type: RequirementType.XpThreshold,
       requiredXp,
       requiredXpCategoryId: rule.requiredXpCategoryId,
     }
-  } else if (rule.type !== "Milestone") {
+  } else if (rule.type !== RequirementType.Milestone) {
     if (!inIntegerRange(rule.count, 0, maxPassCount)) {
       return detailsError(
         "Pass count must be a whole number between 0 and 4,294,967,295.",
@@ -209,7 +216,8 @@ export const buildAchievementRequest = (
 
     const { filter } = rule
     const categoryFilter: CategoryFilter =
-      filter === "AnySelected" || filter === "AllSelected"
+      filter === CategoryFilterType.AnySelected ||
+      filter === CategoryFilterType.AllSelected
         ? { type: filter, categoryIds: rule.categoryIds }
         : { type: filter }
 
@@ -228,12 +236,13 @@ export const buildAchievementRequest = (
 
     const pass = {
       requiredPassCount: Number(rule.count),
-      categoryFilter: filter === "AllMaps" ? null : categoryFilter,
+      categoryFilter:
+        filter === CategoryFilterType.AllMaps ? null : categoryFilter,
       perPassXp,
     }
 
-    if (rule.type === "RankedMapList") {
-      requirement = { type: "RankedMapList", ...pass }
+    if (rule.type === RequirementType.RankedMapList) {
+      requirement = { type: RequirementType.RankedMapList, ...pass }
     } else {
       const minStar = parseDecimal(rule.minStar)
       const maxStar = optionalDecimal(rule.maxStar)
@@ -252,9 +261,9 @@ export const buildAchievementRequest = (
 
       const stars = { minStar, maxStar, ...pass }
       requirement =
-        rule.type === "AccStar"
-          ? { type: "AccStar", ...stars }
-          : { type: "DiffStar", ...stars }
+        rule.type === RequirementType.AccStar
+          ? { type: RequirementType.AccStar, ...stars }
+          : { type: RequirementType.DiffStar, ...stars }
     }
   }
 

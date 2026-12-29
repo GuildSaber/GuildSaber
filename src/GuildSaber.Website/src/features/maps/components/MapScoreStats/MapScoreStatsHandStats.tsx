@@ -19,7 +19,7 @@ interface Props {
 }
 
 export const MapScoreStatsHandStats = ({ accuracyTracker }: Props) => (
-  <div className="flex flex-wrap items-start justify-center gap-6">
+  <div className="grid w-full grid-cols-2 items-start justify-items-center gap-2 @sm:w-auto @sm:gap-4 @xl:gap-6">
     <AccuracyRing tracker={accuracyTracker} hand="left" />
     <AccuracyRing tracker={accuracyTracker} hand="right" />
   </div>
@@ -33,8 +33,11 @@ const AccuracyRing = ({
   hand: Hand
 }) => {
   const data = handStatistics(tracker, hand)
+
   const isLeft = hand === "left"
+
   const label = isLeft ? "Left hand" : "Right hand"
+
   const isMdUp = useMediaQuery("(min-width: 768px)")
 
   if (!data) {
@@ -53,15 +56,18 @@ const AccuracyRing = ({
   ]
 
   return (
-    <div className="flex flex-col items-center gap-1.5">
+    <div className="flex min-w-0 flex-col items-center gap-1.5">
       <span className="flex h-4 items-center text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
         {label}
       </span>
 
       <div
-        className={cn("flex items-center gap-3", !isLeft && "flex-row-reverse")}
+        className={cn(
+          "flex flex-col-reverse items-center gap-1.5 @min-[32rem]:flex-row @xl:gap-3",
+          !isLeft && "@min-[32rem]:flex-row-reverse",
+        )}
       >
-        <div className="hidden flex-col gap-1 sm:flex">
+        <div className="flex w-full flex-col gap-1 @min-[32rem]:w-auto">
           {pills.map((pill) => (
             <Badge
               key={pill.label}
@@ -78,13 +84,13 @@ const AccuracyRing = ({
 
         <div
           className={cn(
-            "flex items-center gap-2",
+            "flex items-center gap-1 @xs:gap-2",
             !isLeft && "flex-row-reverse",
           )}
         >
           <div
             className={cn(
-              "flex flex-col items-center gap-0.5 text-sm tabular-nums",
+              "flex flex-col items-center gap-0.5 text-xs tabular-nums @xs:text-sm",
               colorClass,
             )}
           >
@@ -106,25 +112,10 @@ const AccuracyRing = ({
               size={isMdUp ? GAUGE_SIZE_MD : GAUGE_SIZE}
               ringWidth={8}
               centerValue={data.value}
-              valueClassName="text-base font-semibold tabular-nums"
+              valueClassName="text-sm font-semibold tabular-nums md:text-base"
             />
           </div>
         </div>
-      </div>
-
-      <div className="flex w-full flex-col gap-1 sm:hidden">
-        {pills.map((pill) => (
-          <Badge
-            key={pill.label}
-            className={cn(
-              "w-full justify-between gap-1.5 border-current/30 bg-current/10 text-xs font-medium tabular-nums",
-              colorClass,
-            )}
-          >
-            <span className="opacity-70">{pill.label}</span>
-            {pill.value}
-          </Badge>
-        ))}
       </div>
     </div>
   )

@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react"
 import { type RefObject, useRef, useState } from "react"
+import { isDefined } from "remeda"
 import { useResizeObserver } from "usehooks-ts"
 import type { Member } from "@/client"
 import { Popover, PopoverTrigger } from "@/components/ui/popover"
@@ -9,7 +10,6 @@ import GuildShortcut from "@/features/guilds/components/GuildSelector/GuildShort
 import MenuGuildsSelector from "@/features/guilds/components/GuildSelector/MenuGuildsSelector"
 import { useGuildShortcuts } from "@/features/guilds/hooks/useGuildShortcuts"
 
-// Size-10 shortcuts with gap-2 between them, in pixels.
 const SLOT_SIZE = 40
 const SLOT_GAP = 8
 
@@ -19,6 +19,7 @@ interface Props {
 
 const GuildsSelector = ({ members }: Props) => {
   const { shortcuts, selected } = useGuildShortcuts(members)
+
   const [open, setOpen] = useState(false)
 
   const shortcutsRef = useRef<HTMLDivElement>(null)
@@ -27,10 +28,9 @@ const GuildsSelector = ({ members }: Props) => {
     box: "content-box",
   })
 
-  const maxSlots =
-    width === undefined
-      ? 2
-      : Math.max(0, Math.floor((width + SLOT_GAP) / (SLOT_SIZE + SLOT_GAP)))
+  const maxSlots = !isDefined(width)
+    ? 2
+    : Math.max(0, Math.floor((width + SLOT_GAP) / (SLOT_SIZE + SLOT_GAP)))
   const visibleShortcuts = shortcuts.slice(0, maxSlots)
   const emptySlots = maxSlots - visibleShortcuts.length
 

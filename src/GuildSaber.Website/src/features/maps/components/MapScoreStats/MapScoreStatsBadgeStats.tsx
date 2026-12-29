@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { isDefined } from "remeda"
 import type { HitTracker, Score, WinTracker } from "@/client"
 import { Badge } from "@/components/Badge"
 import { statNumber } from "@/features/maps/utils/scoreStatistics"
@@ -35,7 +36,7 @@ export const MapScoreStatsBadgeStats = ({
   }
 
   return (
-    <div className="flex flex-wrap justify-center gap-1.5">
+    <div className="grid w-full grid-cols-2 gap-1.5 @sm:flex @sm:flex-wrap @sm:justify-center">
       <StatPill
         stat={{
           label: "Total mistakes",
@@ -106,9 +107,11 @@ interface StatPillData {
 }
 
 const StatPill = ({ stat }: { stat: StatPillData }) => (
-  <Badge className="gap-1.5">
-    <span className="font-medium text-muted-foreground">{stat.label}</span>
-    {stat.value !== undefined && (
+  <Badge className="min-w-0 flex-wrap gap-1 first:col-span-full last:even:col-span-full @max-sm:text-xs @sm:gap-1.5">
+    <span className="font-medium text-muted-foreground @max-sm:mr-auto">
+      {stat.label}
+    </span>
+    {isDefined(stat.value) && (
       <span className="tabular-nums">{stat.value}</span>
     )}
 

@@ -1,12 +1,13 @@
 import { Link, useLocation } from "@tanstack/react-router"
 import { useContext } from "react"
+import { isDefined } from "remeda"
 import { useMediaQuery } from "usehooks-ts"
 import MobileMenu from "@/components/SideBar/MobileMenu"
 import {
   SidebarFooter,
   SidebarJoinLink,
   SidebarModLink,
-  SidebarUserLink,
+  SidebarUserLinks,
 } from "@/components/SideBar/SidebarLinks"
 import {
   SidebarPortalContext,
@@ -33,13 +34,16 @@ export {
 
 const SideBar = () => {
   const { data: session } = useSession()
+
   const { hasContent, meta, setContainer, closeRef } =
     useContext(SidebarPortalContext) ?? {}
+
   const pathname = useLocation({ select: (location) => location.pathname })
   const isDesktop = useMediaQuery("(min-width: 64rem)")
 
   const playerId = session?.player.id
   const members = session?.members.filter(isJoined) ?? []
+
   const { data: summary, refetch } = useNotificationSummary(playerId)
 
   if (!isDesktop) {
@@ -91,14 +95,14 @@ const SideBar = () => {
           {members.length ? (
             <GuildsSelector members={members} />
           ) : (
-            playerId !== undefined && <SidebarJoinLink />
+            isDefined(playerId) && <SidebarJoinLink />
           )}
         </div>
 
         <div className="flex shrink-0 flex-col gap-1">
           <SidebarModLink />
 
-          {playerId !== undefined && (
+          {isDefined(playerId) && (
             <DesktopNotifications
               key={playerId}
               playerId={playerId}
@@ -108,7 +112,7 @@ const SideBar = () => {
           )}
         </div>
 
-        <SidebarUserLink />
+        <SidebarUserLinks />
 
         <SidebarFooter />
       </div>

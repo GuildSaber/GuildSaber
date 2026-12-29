@@ -1,24 +1,18 @@
+import { parseAsString } from "nuqs"
+import { useListFilters } from "@/features/maps/hooks/useListFilters"
+import { LEADERBOARD_SORT_BY } from "@/features/maps/utils/constants"
 import {
-  parseAsInteger,
-  parseAsString,
-  parseAsStringLiteral,
-  useQueryStates,
-} from "nuqs"
-import type { EOrder, ERankedMapLeaderboardSorter } from "@/client"
-import { LEADERBOARD_SORT_BY, ORDER_BY } from "@/features/maps/utils/constants"
+  listFilterParsers,
+  parseFilterOption,
+} from "@/features/maps/utils/mapFilters"
 
-const sortKeys = Object.keys(
-  LEADERBOARD_SORT_BY,
-) as ERankedMapLeaderboardSorter[]
-const orderKeys = Object.keys(ORDER_BY) as EOrder[]
+const parsers = {
+  ...listFilterParsers("Desc"),
+  point: parseAsString.withDefault(""),
+  sortBy: parseFilterOption(LEADERBOARD_SORT_BY).withDefault("Points"),
+  search: parseAsString.withDefault(""),
+}
 
-export const useMapLeaderboardFilters = () =>
-  useQueryStates({
-    page: parseAsInteger.withDefault(1),
-    point: parseAsString.withDefault(""),
-    sortBy: parseAsStringLiteral(sortKeys).withDefault(sortKeys[0]),
-    order: parseAsStringLiteral(orderKeys).withDefault(orderKeys[1]),
-    search: parseAsString.withDefault(""),
-  })
+export const useMapLeaderboardFilters = () => useListFilters(parsers)
 
 export type LeaderboardFilters = ReturnType<typeof useMapLeaderboardFilters>[0]

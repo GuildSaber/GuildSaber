@@ -1,5 +1,12 @@
 import { ToggleGroup } from "radix-ui"
-import { useContext, useLayoutEffect, useRef, useState } from "react"
+import {
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
+import { isDefined } from "remeda"
 import type { GuildContext } from "@/client"
 import { SidebarPortalContext } from "@/components/SideBar/SidebarPortal"
 import ContextLabel from "@/features/guilds/components/ContextSelector/ContextLabel"
@@ -19,9 +26,37 @@ interface Props {
   onSelect: (id: number) => void
 }
 
-const ContextSelector = ({ contexts, selectedId, onSelect }: Props) => {
+export const ContextBar = ({
+  children,
+  isPending,
+}: {
+  children: ReactNode
+  isPending?: boolean
+}) => {
   const hasSidePanel = useContext(SidebarPortalContext)?.hasContent
-  const available = contexts.filter((context) => context.id !== undefined)
+
+  return (
+    <div
+      className={cn(
+        "relative flex items-center gap-1 border-b sm:gap-3",
+        // Leave room for the floating Filters or Achievements button while scrolling.
+        hasSidePanel && "max-lg:pr-10",
+      )}
+    >
+      {children}
+      {isPending && (
+        <span
+          role="status"
+          aria-label="Switching ranking"
+          className="absolute inset-x-0 bottom-0 h-0.5 bg-primary motion-safe:animate-pulse"
+        />
+      )}
+    </div>
+  )
+}
+
+const ContextSelector = ({ contexts, selectedId, onSelect }: Props) => {
+  const available = contexts.filter((context) => isDefined(context.id))
 
   if (
     available.length < 2 ||
@@ -31,19 +66,11 @@ const ContextSelector = ({ contexts, selectedId, onSelect }: Props) => {
   }
 
   return (
-    <div
-      className={cn(
-        "flex items-center",
-        // Leave room for the floating Filters or Achievements button while scrolling.
-        hasSidePanel && "max-lg:pr-10",
-      )}
-    >
-      <ContextTabs
-        contexts={available}
-        selectedId={selectedId}
-        onSelect={onSelect}
-      />
-    </div>
+    <ContextTabs
+      contexts={available}
+      selectedId={selectedId}
+      onSelect={onSelect}
+    />
   )
 }
 
@@ -51,9 +78,12 @@ const tabClass =
   "inline-flex h-11 min-w-0 items-center justify-center rounded-t-lg border-b-2 border-transparent px-1.5 text-[13px] font-medium xs:px-2.5 xs:text-sm md:px-4"
 
 const ContextTabs = ({ contexts, selectedId, onSelect }: Props) => {
-  const activeIndex = contexts.findIndex((context) => context.id === selectedId)
   const measureRef = useRef<HTMLDivElement>(null)
+
   const [count, setCount] = useState(contexts.length)
+
+  const activeIndex = contexts.findIndex((context) => context.id === selectedId)
+  const { visible, hidden } = splitContextTabs(contexts, activeIndex, count)
 
   useLayoutEffect(() => {
     const row = measureRef.current
@@ -64,6 +94,7 @@ const ContextTabs = ({ contexts, selectedId, onSelect }: Props) => {
 
     // Measure intrinsic widths independently of the visible tabs stretching on mobile.
     const [menu, ...tabs] = Array.from(row.children)
+
     const measure = () => {
       setCount(
         visibleContextCount({
@@ -77,6 +108,7 @@ const ContextTabs = ({ contexts, selectedId, onSelect }: Props) => {
     }
 
     measure()
+
     const observer = new ResizeObserver(measure)
     observer.observe(row)
     observer.observe(menu)
@@ -86,8 +118,6 @@ const ContextTabs = ({ contexts, selectedId, onSelect }: Props) => {
 
     return () => observer.disconnect()
   }, [contexts, activeIndex])
-
-  const { visible, hidden } = splitContextTabs(contexts, activeIndex, count)
 
   return (
     <div className="relative -mb-px flex min-w-0 flex-1 gap-1">

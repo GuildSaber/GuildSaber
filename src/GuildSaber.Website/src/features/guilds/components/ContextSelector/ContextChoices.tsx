@@ -1,5 +1,6 @@
 import { Check, Search } from "lucide-react"
 import { useState } from "react"
+import { isDefined } from "remeda"
 import type { GuildContext } from "@/client"
 import { Input } from "@/components/ui/input"
 import ContextIcon from "@/features/guilds/components/ContextSelector/ContextIcon"
@@ -20,6 +21,7 @@ const ContextChoices = ({
   onSelect,
 }: Props) => {
   const [search, setSearch] = useState("")
+
   const query = searchable ? search.trim().toLowerCase() : ""
   const results = contexts.filter((context) =>
     contextName(context).toLowerCase().includes(query),
@@ -47,7 +49,7 @@ const ContextChoices = ({
         {results.map((context) => {
           const { id } = context
 
-          if (id === undefined) {
+          if (!isDefined(id)) {
             return null
           }
 

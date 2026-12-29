@@ -1,35 +1,32 @@
 import { useQuery } from "@tanstack/react-query"
 import { Info, Trophy } from "lucide-react"
 import { useState, type ReactNode, type TouchEvent } from "react"
-import type { AchievementSummary, Visible } from "@/client"
-import {
-  getCategoriesOptions,
-  getMemberAchievementsProgressOptions,
-} from "@/client/@tanstack/react-query.gen"
+import type { AchievementSummary, RankedMap, Visible } from "@/client"
 import { SidebarPortal } from "@/components/SideBar"
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { RequirementType } from "@/features/achievement-editor/utils/achievementTypes"
 import { useSession } from "@/features/auth/hooks/useSession"
-import { isJoined } from "@/features/guilds/utils/membership"
+import { guildCategoriesOptions } from "@/features/guilds/queries/guild"
 import { MapAchievementsItem } from "@/features/maps/components/MapAchievements/MapAchievementsItem"
-import { useMapContext } from "@/features/maps/contexts/mapContext"
+import { mapAchievementProgressOptions } from "@/features/maps/queries/rankedMap"
 
 const TYPE_GROUPS = [
   {
-    type: "RankedMapList",
+    type: RequirementType.RankedMapList,
     title: "Map pool",
     hint: "Passes on ranked maps matching the category filter count.",
   },
   {
-    type: "DiffStar",
+    type: RequirementType.DiffStar,
     title: "Difficulty",
     hint: "Passes on maps within a difficulty star range count.",
   },
   {
-    type: "AccStar",
+    type: RequirementType.AccStar,
     title: "Accuracy",
     hint: "Passes on maps within an accuracy star range count.",
   },
@@ -59,34 +56,16 @@ const byType = (type: string) => (achievement: AchievementSummary) =>
 const byAchievementId = (id: number) => (item: Visible) =>
   item.achievement.id === id
 
-const MapAchievements = () => {
-  const map = useMapContext()
-  const hasAchievements = Boolean(map?.achievements?.length)
+const MapAchievements = ({ map }: { map: RankedMap }) => {
   const { data: session } = useSession()
-
-  const membership = session?.members.find(
-    (member) => member.guildId === map?.guildId,
+  const { data: categories } = useQuery(
+    guildCategoriesOptions(map.achievements.length ? map.guildId : undefined),
+  )
+  const { data: progress } = useQuery(
+    mapAchievementProgressOptions(map, session),
   )
 
-  const { data: categories } = useQuery({
-    ...getCategoriesOptions({ path: { guildId: String(map?.guildId) } }),
-    enabled: hasAchievements,
-    placeholderData: undefined,
-  })
-
-  const { data: progress } = useQuery({
-    ...getMemberAchievementsProgressOptions({
-      path: {
-        contextId: String(map?.contextId),
-        playerId: String(session?.player.id),
-      },
-    }),
-    enabled: hasAchievements && isJoined(membership),
-    placeholderData: undefined,
-    gcTime: 0,
-  })
-
-  if (!map || !hasAchievements) {
+  if (!map.achievements.length) {
     return null
   }
 

@@ -59,8 +59,11 @@ export const MapScoreStatsGraphScore = ({ data: statistics }: Props) => {
     winTracker,
     scoreGraphTracker: { graph },
   } = statistics
+
   const gradientId = useId()
+
   const durationSeconds = Number(winTracker.endTime)
+
   const data = useMemo(
     () => accuracyGraph(graph, durationSeconds),
     [graph, durationSeconds],
@@ -77,11 +80,12 @@ export const MapScoreStatsGraphScore = ({ data: statistics }: Props) => {
   return (
     <ChartContainer
       config={chartConfig}
-      className="aspect-auto h-48 w-full min-w-0"
+      className="aspect-auto h-40 w-full min-w-0 self-center sm:h-48"
     >
       <AreaChart
         data={data.points}
         margin={{ left: 0, right: 8, top: 8, bottom: 0 }}
+        aria-label="Accuracy over time"
       >
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">

@@ -28,7 +28,8 @@ const Pagination = ({
   className,
 }: Props) => {
   const isMobile = useMediaQuery("(max-width: 639px)")
-  const maxVisiblePages = isMobile ? 1 : 5
+  const compact = useMediaQuery("(max-width: 383px)")
+
   const [currentPage, setCurrentPage] = useQueryState(
     "page",
     parseAsInteger.withDefault(1),
@@ -38,13 +39,8 @@ const Pagination = ({
     return null
   }
 
-  const handlePageChange = (page: number) => {
-    if (page >= 1 && page <= totalPages) {
-      setCurrentPage(page)
-    }
-  }
-
   const getVisiblePages = () => {
+    const maxVisiblePages = isMobile ? 1 : 5
     const adjustedMax = showEllipsis ? maxVisiblePages + 2 : maxVisiblePages
 
     if (totalPages <= adjustedMax) {
@@ -52,6 +48,7 @@ const Pagination = ({
     }
 
     const halfVisible = Math.floor(maxVisiblePages / 2)
+
     let start = Math.max(currentPage - halfVisible, 1)
     let end = Math.min(start + maxVisiblePages - 1, totalPages)
 
@@ -67,9 +64,18 @@ const Pagination = ({
   }
 
   const visiblePages = getVisiblePages()
-  const showStartEllipsis = showEllipsis && visiblePages[0] > 1
+
+  const showStartEllipsis = !compact && showEllipsis && visiblePages[0] > 1
   const showEndEllipsis =
-    showEllipsis && visiblePages[visiblePages.length - 1] < totalPages
+    !compact &&
+    showEllipsis &&
+    visiblePages[visiblePages.length - 1] < totalPages
+
+  const handlePageChange = (page: number) => {
+    if (page >= 1 && page <= totalPages) {
+      setCurrentPage(page)
+    }
+  }
 
   return (
     <PaginationComponent
@@ -81,12 +87,8 @@ const Pagination = ({
       <PaginationContent className="rounded-lg border bg-background p-[0.2rem] backdrop-blur-sm select-none supports-backdrop-filter:bg-background/70">
         <PaginationItem>
           <PaginationPrevious
-            onClick={() => {
-              handlePageChange(currentPage - 1)
-            }}
-            className={cn({
-              "pointer-events-none opacity-50": currentPage === 1 || isLoading,
-            })}
+            disabled={currentPage === 1 || isLoading}
+            onClick={() => handlePageChange(currentPage - 1)}
           />
         </PaginationItem>
 
@@ -94,13 +96,8 @@ const Pagination = ({
           <>
             <PaginationItem>
               <PaginationLink
-                onClick={(e) => {
-                  e.preventDefault()
-                  handlePageChange(1)
-                }}
-                className={cn({
-                  "pointer-events-none": isLoading,
-                })}
+                disabled={isLoading}
+                onClick={() => handlePageChange(1)}
               >
                 1
               </PaginationLink>
@@ -114,13 +111,10 @@ const Pagination = ({
         {visiblePages.map((page) => (
           <PaginationItem key={page}>
             <PaginationLink
-              onClick={() => {
-                handlePageChange(page)
-              }}
+              onClick={() => handlePageChange(page)}
               isActive={currentPage === page}
-              className={cn({
-                "pointer-events-none": currentPage === page || isLoading,
-              })}
+              disabled={currentPage === page || isLoading}
+              className="disabled:opacity-100"
             >
               {isLoading && currentPage === page ? (
                 <Loader2 className="animate-spin" />
@@ -138,12 +132,8 @@ const Pagination = ({
             </PaginationItem>
             <PaginationItem>
               <PaginationLink
-                onClick={() => {
-                  handlePageChange(totalPages)
-                }}
-                className={cn({
-                  "pointer-events-none": isLoading,
-                })}
+                disabled={isLoading}
+                onClick={() => handlePageChange(totalPages)}
               >
                 {totalPages}
               </PaginationLink>
@@ -153,14 +143,8 @@ const Pagination = ({
 
         <PaginationItem>
           <PaginationNext
-            onClick={() => {
-              handlePageChange(currentPage + 1)
-            }}
-            aria-disabled={currentPage === totalPages}
-            className={cn({
-              "pointer-events-none opacity-50":
-                currentPage === totalPages || isLoading,
-            })}
+            disabled={currentPage === totalPages || isLoading}
+            onClick={() => handlePageChange(currentPage + 1)}
           />
         </PaginationItem>
       </PaginationContent>

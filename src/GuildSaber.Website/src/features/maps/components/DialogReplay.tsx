@@ -19,7 +19,11 @@ import {
   useReplayStore,
   type ReplayViewer,
 } from "@/features/maps/stores/replayStore"
-import { getReplayUrl, getReplayViewer } from "@/features/maps/utils/replay"
+import {
+  getReplayUrl,
+  getReplayViewer,
+  ScoreType,
+} from "@/features/maps/utils/replay"
 
 const DialogReplay = () => {
   const {
@@ -29,7 +33,9 @@ const DialogReplay = () => {
     setViewer,
     closeReplay,
   } = useReplayStore()
+
   const viewer = score ? getReplayViewer(score, preferred) : preferred
+
   const ref = useRef<HTMLDivElement>(null)
 
   useEventListener(
@@ -86,7 +92,7 @@ const DialogReplay = () => {
           </p>
         )}
 
-        {score?.type === "BeatLeader" && (
+        {score?.type === ScoreType.BeatLeader && (
           <Select
             value={viewer}
             onValueChange={(value) => setViewer(value as ReplayViewer)}

@@ -3,10 +3,7 @@ import { DoorOpen, LoaderCircle } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import type { DepartGuild, Guild } from "@/client"
-import {
-  departGuildAtMeMutation,
-  getPlayerExtendedAtMeQueryKey,
-} from "@/client/@tanstack/react-query.gen"
+import { departGuildAtMeMutation } from "@/client/@tanstack/react-query.gen"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -18,6 +15,9 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { sessionOptions } from "@/features/auth/queries/session"
+import { DepartureType } from "@/features/guilds/utils/membership"
+import { apiErrorMessage } from "@/lib/apiError"
 
 interface Props {
   guild: Guild
@@ -27,11 +27,11 @@ interface Props {
 
 const GuildDeparture = ({ guild, body, destructive }: Props) => {
   const queryClient = useQueryClient()
+
   const [open, setOpen] = useState(false)
 
   const guildName = guild.info.name
-  const withdraw = body.type === "Withdraw"
-  const action = withdraw ? "Withdraw" : "Leave"
+  const withdraw = body.type === DepartureType.Withdraw
   const label = withdraw
     ? `Withdraw application to ${guildName}`
     : `Leave ${guildName}`
@@ -53,7 +53,7 @@ const GuildDeparture = ({ guild, body, destructive }: Props) => {
       )
     },
     onError: (error) => {
-      const status = Number(error?.status)
+      const status = Number(error.status)
 
       if (status === 404 || status === 409) {
         toast.info("Your membership changed. Check the latest status.")
@@ -62,15 +62,17 @@ const GuildDeparture = ({ guild, body, destructive }: Props) => {
       }
 
       toast.error(
-        error?.detail ||
+        apiErrorMessage(
+          error,
           "Could not confirm the change. Check your membership before trying again.",
+        ),
       )
     },
     onSettled: () => {
       setOpen(false)
 
       return queryClient.invalidateQueries({
-        queryKey: getPlayerExtendedAtMeQueryKey(),
+        queryKey: sessionOptions().queryKey,
       })
     },
   })
@@ -100,7 +102,7 @@ const GuildDeparture = ({ guild, body, destructive }: Props) => {
           aria-label={label}
         >
           {destructive && <DoorOpen className="size-5" aria-hidden />}
-          {action}
+          {body.type}
         </Button>
       </AlertDialogTrigger>
 

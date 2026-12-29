@@ -1,36 +1,47 @@
+import { useQuery } from "@tanstack/react-query"
 import { AlertCircle, Logs } from "lucide-react"
-import type { GuildExtended } from "@/client"
-import ErrorState from "@/components/ErrorState"
-import Pagination from "@/components/Pagination"
+import { isDefined } from "remeda"
+import type { GuildExtended, RankedMap } from "@/client"
+import { defaultContextId } from "@/features/guilds/utils/navigation"
 import MapLeaderboardFilters from "@/features/maps/components/MapLeaderboard/MapLeaderboardFilters"
 import { MapLeaderboardRow } from "@/features/maps/components/MapLeaderboard/MapLeaderboardRow"
-import { MapLeaderboardSkeleton } from "@/features/maps/components/MapLeaderboard/MapLeaderboardSkeleton"
-import { useMapLeaderboard } from "@/features/maps/hooks/useMapLeaderboard"
+import RankedScoreList from "@/features/maps/components/RankedScoreList"
+import { useMapLeaderboardFilters } from "@/features/maps/hooks/useMapLeaderboardFilters"
+import { mapLeaderboardOptions } from "@/features/maps/queries/leaderboard"
+import { leaderboardPoints } from "@/features/maps/utils/leaderboardPoints"
 
 interface Props {
+  map: RankedMap
   guild?: GuildExtended
 }
 
-const MapLeaderboard = ({ guild }: Props) => {
+const MapLeaderboard = ({ map, guild }: Props) => {
+  const [filters] = useMapLeaderboardFilters()
+
+  const { contextPoints, activePoint } = leaderboardPoints(
+    guild,
+    map.contextId,
+    filters.point,
+  )
+
   const {
-    contextPoints,
-    activePoint,
-    leaderboard,
+    data: leaderboard,
     isLoading,
     isFetching,
     isError,
-  } = useMapLeaderboard(guild)
+  } = useQuery(mapLeaderboardOptions(map, activePoint, filters))
 
-  const hasScores = Boolean(leaderboard?.data?.length)
+  const defaultId = defaultContextId(guild?.contexts)
+  const totalCount = leaderboard?.totalCount
 
   return (
-    <div>
+    <div className="max-lg:pb-16">
       <div className="mb-3 flex flex-row flex-wrap justify-between gap-2">
         <div>
           <div className="leading-none font-semibold">Leaderboard</div>
-          {leaderboard?.totalCount !== undefined && (
+          {isDefined(totalCount) && (
             <div className="text-sm text-muted-foreground">
-              {String(leaderboard.totalCount)} scores
+              {String(totalCount)} scores
             </div>
           )}
         </div>
@@ -43,51 +54,41 @@ const MapLeaderboard = ({ guild }: Props) => {
         )}
       </div>
 
-      {isLoading && <MapLeaderboardSkeleton />}
+      <RankedScoreList
+        totalPages={leaderboard?.totalPages}
+        isLoading={!guild || isLoading}
+        isFetching={isFetching}
+        isError={isError}
+        empty={<EmptyLeaderboard hasPoint={Boolean(activePoint)} />}
+      >
+        {leaderboard?.data?.map((score) => (
+          <MapLeaderboardRow
+            rankedMap={map}
+            key={score.rankedScore.id}
+            score={score}
+            pointName={activePoint?.name ?? "pts"}
+            defaultId={defaultId}
+          />
+        ))}
+      </RankedScoreList>
+    </div>
+  )
+}
 
-      {isError && (
-        <ErrorState
-          title="Could not load scores"
-          description="Please try again in a moment."
-        />
-      )}
+const EmptyLeaderboard = ({ hasPoint }: { hasPoint: boolean }) => {
+  const Icon = hasPoint ? Logs : AlertCircle
 
-      {!isLoading && !activePoint && (
-        <div className="flex flex-col items-center gap-2 py-10 text-muted-foreground">
-          <AlertCircle className="size-8 opacity-40" />
-          <p className="text-sm font-medium">No ranking available</p>
-          <p className="text-xs opacity-60">
-            This context has no point categories yet.
-          </p>
-        </div>
-      )}
-
-      {leaderboard && !hasScores && (
-        <div className="flex flex-col items-center gap-2 py-10 text-muted-foreground">
-          <Logs className="size-8 opacity-40" />
-          <p className="text-sm font-medium">No scores recorded</p>
-          <p className="text-xs opacity-60">
-            Be the first to set a score on this map!
-          </p>
-        </div>
-      )}
-
-      {hasScores && (
-        <div className="flex flex-col gap-3 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto_auto] md:items-start md:gap-x-3 md:gap-y-3">
-          {leaderboard?.data?.map((score) => (
-            <MapLeaderboardRow
-              key={score.rankedScore.id}
-              score={score}
-              pointName={activePoint?.name ?? "pts"}
-            />
-          ))}
-        </div>
-      )}
-
-      <Pagination
-        totalPages={Number(leaderboard?.totalPages ?? 1)}
-        isLoading={isFetching}
-      />
+  return (
+    <div className="flex flex-col items-center gap-2 py-10 text-muted-foreground">
+      <Icon className="size-8 opacity-40" />
+      <p className="text-sm font-medium">
+        {hasPoint ? "No scores recorded" : "No ranking available"}
+      </p>
+      <p className="text-xs opacity-60">
+        {hasPoint
+          ? "Be the first to set a score on this map!"
+          : "This context has no point categories yet."}
+      </p>
     </div>
   )
 }

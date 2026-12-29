@@ -38,6 +38,7 @@ export const SidebarPortalProvider = ({
   const [menuSlot, setMenuSlot] = useState<HTMLDivElement | null>(null)
   const [contentCount, setContentCount] = useState(0)
   const [meta, setMeta] = useState<SidebarPortalMeta | null>(null)
+
   const closeRef = useRef<CloseSidebarPortal>(null)
 
   const registerContent = useCallback((newMeta: SidebarPortalMeta) => {
@@ -68,7 +69,6 @@ export const SidebarPortalProvider = ({
   )
 }
 
-/** Place the existing guild menu inside a page’s mobile navigation bar. */
 export function MobileMenuSlot() {
   const sidebar = useContext(SidebarPortalContext)
 
@@ -80,7 +80,6 @@ export function MobileMenuSlot() {
   )
 }
 
-/** Close the mobile drawer when open and optionally move focus after it dismisses. */
 export const useCloseSidebarPortal = () => {
   const closeRef = useContext(SidebarPortalContext)?.closeRef
 
@@ -96,6 +95,7 @@ export const SidebarPortal = ({
   icon = GripVertical,
 }: { children: ReactNode } & Partial<SidebarPortalMeta>) => {
   const ctx = useContext(SidebarPortalContext)
+
   const registerContent = ctx?.registerContent
 
   useEffect(

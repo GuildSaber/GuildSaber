@@ -52,21 +52,74 @@ const Entry = ({ label, children }: EntryProps) => (
   </div>
 )
 
-interface ExternalLinkProps {
-  href: string
-  children: ReactNode
-}
-
-const ExternalLink = ({ href, children }: ExternalLinkProps) => (
+const externalLink = (label: string, href: string) => (
   <a
     className="text-foreground underline decoration-primary underline-offset-4"
     href={href}
     rel="noreferrer"
     target="_blank"
   >
-    {children}
+    {label}
   </a>
 )
+
+const links = {
+  accountLinks: externalLink(
+    "verified account links",
+    "https://cube.community/developers/sign-in/scopes-and-claims",
+  ),
+  repository: externalLink(
+    "GuildSaber repository",
+    "https://github.com/GuildSaber/GuildSaber",
+  ),
+  cookieDocs: externalLink(
+    "Cloudflare’s cookie documentation",
+    "https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/",
+  ),
+  ovhcloud: externalLink(
+    "OVHcloud",
+    "https://www.ovhcloud.com/fr/terms-and-conditions/privacy-policy/",
+  ),
+  cloudflare: externalLink(
+    "Cloudflare",
+    "https://www.cloudflare.com/privacypolicy/",
+  ),
+  cubeCommunity: externalLink(
+    "Cube Community",
+    "https://cube.community/legal/privacy-policy",
+  ),
+  beatLeader: externalLink("BeatLeader", "https://beatleader.com/privacy"),
+  scoreSaber: externalLink(
+    "ScoreSaber",
+    "https://scoresaber.com/legal/privacy",
+  ),
+  beatSaver: externalLink("BeatSaver", "https://beatsaver.com/policy/privacy"),
+  discord: externalLink("Discord", "https://discord.com/privacy"),
+  jsDelivr: externalLink(
+    "jsDelivr",
+    "https://www.jsdelivr.com/terms/privacy-policy",
+  ),
+  github: externalLink(
+    "GitHub",
+    "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement",
+  ),
+  safeguards: externalLink(
+    "Cloudflare’s transfer safeguards",
+    "https://www.cloudflare.com/trust-hub/gdpr/",
+  ),
+  article6: externalLink(
+    "Article 6 of the General Data Protection Regulation (GDPR)",
+    "https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre2",
+  ),
+  gdprRights: externalLink(
+    "your GDPR rights",
+    "https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre3",
+  ),
+  cnil: externalLink(
+    "Commission nationale de l’informatique et des libertés (CNIL)",
+    "https://www.cnil.fr/fr/plaintes",
+  ),
+}
 
 const PrivacyEmail = () => (
   <a
@@ -102,8 +155,11 @@ const PrivacyPolicy = () => {
             keep your Cube Community sign-in ID off your public profile.
           </p>
           <p className="leading-7">
-            For a copy of your data, a correction or account deletion, email{" "}
-            <PrivacyEmail />. You can also{" "}
+            {
+              "For a copy of your data, a correction or account deletion, email "
+            }
+            <PrivacyEmail />
+            {". You can also "}
             <a
               className="underline decoration-primary underline-offset-4"
               href="#rights"
@@ -164,15 +220,15 @@ const PrivacyPolicy = () => {
           </p>
           <p>
             When you sign in or choose <strong>Refresh linked accounts</strong>,
-            Cube Community shares your account ID, profile name, avatar and{" "}
-            <ExternalLink href="https://cube.community/developers/sign-in/scopes-and-claims">
-              verified account links
-            </ExternalLink>
-            . These can include BeatLeader, ScoreSaber, Steam, Meta/Oculus and
-            Discord IDs. GuildSaber uses the Cube Community ID to find your
-            player, update your profile and add new links. When you link
-            BeatLeader, we also check its main scoring account, linked platforms
-            including Quest, country and headset information.
+            {
+              " Cube Community shares your account ID, profile name, avatar and "
+            }
+            {links.accountLinks}. These can include BeatLeader, ScoreSaber,
+            Steam, Meta/Oculus and Discord IDs. GuildSaber uses the Cube
+            Community ID to find your player, update your profile and add new
+            links. When you link BeatLeader, we also check its main scoring
+            account, linked platforms including Quest, country and headset
+            information.
           </p>
           <p>
             When a sign-in or refresh succeeds, the bot uses the Discord ID Cube
@@ -213,7 +269,7 @@ const PrivacyPolicy = () => {
             </Entry>
             <Entry label="Discord">
               The bot uses Discord user, server, channel and role IDs to handle
-              commands and manage achievement roles. When you use{" "}
+              commands and manage achievement roles.{" When you use "}
               <code>/flex</code>, it saves your points, ranks and earned
               achievements with the date, player, guild and context so it can
               show changes next time.
@@ -260,9 +316,10 @@ const PrivacyPolicy = () => {
               any reasons shared with you.
             </Entry>
             <Entry label="Discord commands">
-              You can choose a private or public response for <code>/me</code>{" "}
-              and <code>/progress</code>. <code>/flex</code> posts your progress
-              in the channel and can add or remove achievement roles.
+              You can choose a private or public response for <code>/me</code>
+              {" and "}
+              <code>/progress</code>. <code>/flex</code> posts your progress in
+              the channel and can add or remove achievement roles.
             </Entry>
             <Entry label="Map requests">
               Only the author can view a draft through the service. Once
@@ -272,13 +329,9 @@ const PrivacyPolicy = () => {
               metadata, including creator names, are public too.
             </Entry>
             <Entry label="Open source">
-              The{" "}
-              <ExternalLink href="https://github.com/GuildSaber/GuildSaber">
-                GuildSaber repository
-              </ExternalLink>{" "}
-              is public. Issues, pull requests, discussions, reviews and commits
-              can identify you. Git commits can include the name and email
-              address configured in your Git client.
+              The {links.repository} is public. Issues, pull requests,
+              discussions, reviews and commits can identify you. Git commits can
+              include the name and email address configured in your Git client.
             </Entry>
           </dl>
           <p>
@@ -342,7 +395,7 @@ const PrivacyPolicy = () => {
             <Entry label="Deleting your account">
               <p>
                 We keep your profile, linked accounts, scores and progression
-                while your account exists. To request deletion, email{" "}
+                while your account exists.{" To request deletion, email "}
                 <PrivacyEmail />. Account deletion removes these records,
                 sessions, memberships, your applications, inbox, moderation
                 entries involving you, votes and boosts from the main database.
@@ -398,18 +451,18 @@ const PrivacyPolicy = () => {
             <Entry label="Cloudflare">
               Security cookies can distinguish legitimate requests and remember
               completed challenges. Their lifetimes depend on the feature, as
-              listed in{" "}
-              <ExternalLink href="https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/">
-                Cloudflare’s cookie documentation
-              </ExternalLink>
-              .
+              listed in {links.cookieDocs}.
             </Entry>
             <Entry label="Local preferences">
-              <code>theme</code> saves the colour theme. <code>replay</code>{" "}
-              saves only your choice of replay viewer. <code>guilds</code>{" "}
-              remembers the selected guild and last context in each guild. These
-              choices persist until changed or cleared in your browser. Signing
-              out on the website also resets the guild and context choices.
+              <code>theme</code>
+              {" saves the colour theme. "}
+              <code>replay</code>
+              {" saves only your choice of replay viewer. "}
+              <code>guilds</code>
+              {" remembers the selected guild and last context in each guild. "}
+              These choices persist until changed or cleared in your browser.
+              Signing out on the website also resets the guild and context
+              choices.
             </Entry>
           </dl>
         </Section>
@@ -434,7 +487,7 @@ const PrivacyPolicy = () => {
             guild and last context per guild on your device. Downloaded
             playlists stay in your game installation. Daily play time and XP
             changes by player, context and category survive restarts until the
-            next local day the mod runs or you select{" "}
+            next local day the mod runs{" or you select "}
             <strong>Reset session</strong>. Resetting keeps the XP you earned on
             GuildSaber.
           </p>
@@ -443,56 +496,30 @@ const PrivacyPolicy = () => {
         <Section id="recipients">
           <dl className="divide-y">
             <Entry label="Hosting and security">
-              <ExternalLink href="https://www.ovhcloud.com/fr/terms-and-conditions/privacy-policy/">
-                OVHcloud
-              </ExternalLink>{" "}
-              hosts GuildSaber’s server and database in France.{" "}
-              <ExternalLink href="https://www.cloudflare.com/privacypolicy/">
-                Cloudflare
-              </ExternalLink>{" "}
-              provides DNS, proxies traffic and processes network data for
-              security and service metrics.
+              {links.ovhcloud}
+              {" hosts GuildSaber’s server and database in France. "}
+              {links.cloudflare} provides DNS, proxies traffic and processes
+              network data for security and service metrics.
             </Entry>
             <Entry label="Sign-in and game services">
-              Your browser visits{" "}
-              <ExternalLink href="https://cube.community/legal/privacy-policy">
-                Cube Community
-              </ExternalLink>{" "}
-              to sign in. GuildSaber sends player or map identifiers to{" "}
-              <ExternalLink href="https://beatleader.com/privacy">
-                BeatLeader
-              </ExternalLink>
-              ,{" "}
-              <ExternalLink href="https://scoresaber.com/legal/privacy">
-                ScoreSaber
-              </ExternalLink>{" "}
-              and{" "}
-              <ExternalLink href="https://beatsaver.com/policy/privacy">
-                BeatSaver
-              </ExternalLink>{" "}
-              to retrieve profiles, scores or maps.{" "}
-              <ExternalLink href="https://discord.com/privacy">
-                Discord
-              </ExternalLink>{" "}
-              processes bot interactions, responses and role updates.
+              Your browser visits {links.cubeCommunity} to sign in. GuildSaber
+              sends player or map identifiers to {links.beatLeader}
+              {", "}
+              {links.scoreSaber} and {links.beatSaver} to retrieve profiles,
+              scores or maps. {links.discord} processes bot interactions,
+              responses and role updates.
             </Entry>
             <Entry label="Viewers and images">
               Your browser sends the score ID to BeatLeader Replay or ChroViewer
               when you open a replay. ArcViewer on GitHub Pages receives the map
               ID, mode and difficulty when you open a map preview. Your browser
               or mod may load avatars, covers, guild artwork or flags directly
-              from image hosts, including{" "}
-              <ExternalLink href="https://www.jsdelivr.com/terms/privacy-policy">
-                jsDelivr
-              </ExternalLink>
-              . These hosts receive your IP address and the requested resource.
+              from image hosts, including {links.jsDelivr}. These hosts receive
+              your IP address and the requested resource.
             </Entry>
             <Entry label="Contributions">
-              <ExternalLink href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">
-                GitHub
-              </ExternalLink>{" "}
-              hosts the public repository and processes contributions, reviews
-              and discussions.
+              {links.github} hosts the public repository and processes
+              contributions, reviews and discussions.
             </Entry>
             <Entry label="Legal requests">
               We may disclose data to courts, regulators or public authorities
@@ -502,23 +529,13 @@ const PrivacyPolicy = () => {
           <p>
             Providers may process data outside the European Economic Area. Their
             linked policies describe how they handle data and international
-            transfers. See{" "}
-            <ExternalLink href="https://www.cloudflare.com/trust-hub/gdpr/">
-              Cloudflare’s transfer safeguards
-            </ExternalLink>{" "}
-            or email <PrivacyEmail /> for information about safeguards that
-            apply to your data.
+            transfers. See {links.safeguards} or email <PrivacyEmail /> for
+            information about safeguards that apply to your data.
           </p>
         </Section>
 
         <Section id="purposes">
-          <p>
-            We rely on the following legal bases under{" "}
-            <ExternalLink href="https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre2">
-              Article 6 of the General Data Protection Regulation (GDPR)
-            </ExternalLink>
-            .
-          </p>
+          <p>We rely on the following legal bases under {links.article6}.</p>
           <dl className="divide-y">
             <Entry label="Providing the service">
               To provide the service you request, we authenticate players,
@@ -544,10 +561,10 @@ const PrivacyPolicy = () => {
           <p>
             <strong>
               You can object to processing based on legitimate interests.
-            </strong>{" "}
-            We will consider your circumstances and stop that processing unless
-            we have overriding compelling grounds or need the data for legal
-            claims.
+            </strong>
+            {" We will consider your circumstances and stop that processing "}
+            unless we have overriding compelling grounds or need the data for
+            legal claims.
           </p>
         </Section>
 
@@ -579,16 +596,8 @@ const PrivacyPolicy = () => {
             will explain why within the first month.
           </p>
           <p>
-            Read more about{" "}
-            <ExternalLink href="https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre3">
-              your GDPR rights
-            </ExternalLink>
-            . You can lodge a complaint with a data protection authority,
-            including France’s{" "}
-            <ExternalLink href="https://www.cnil.fr/fr/plaintes">
-              Commission nationale de l’informatique et des libertés (CNIL)
-            </ExternalLink>
-            .
+            Read more about {links.gdprRights}. You can lodge a complaint with a
+            data protection authority, including France’s {links.cnil}.
           </p>
         </Section>
 

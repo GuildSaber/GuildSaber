@@ -52,6 +52,7 @@ export const useResponsivePageSize = ({
   )
 
   const [anchor, setAnchor] = useState(0)
+
   const index = pageAnchor(anchor, currentPage, urlPageSize ?? pageSize)
 
   if (anchor !== index) {

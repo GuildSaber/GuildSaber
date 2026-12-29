@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { ArrowUpRight, Ban, CircleCheck, CircleMinus } from "lucide-react"
 import type { NotificationKind, PlayerNotification } from "@/client"
 import { GuildAvatar } from "@/features/guilds/components/GuildAvatar"
@@ -5,33 +6,28 @@ import { notificationTitle } from "@/features/notifications/utils/display"
 import { cn } from "@/lib/utils"
 import { formatDate } from "@/utils/time"
 
-const NotificationIcon = ({ kind }: { kind: NotificationKind }) => {
-  const className = "bg-card absolute -right-1 -bottom-1 size-4 rounded-full"
-
-  if (kind === "GuildApplicationAccepted" || kind === "GuildMemberUnbanned") {
-    return (
-      <CircleCheck
-        className={cn(className, "text-emerald-700 dark:text-emerald-400")}
-        aria-hidden
-      />
-    )
-  }
-
-  if (kind === "GuildApplicationRefused" || kind === "GuildMemberKicked") {
-    return (
-      <CircleMinus
-        className={cn(className, "text-amber-700 dark:text-amber-400")}
-        aria-hidden
-      />
-    )
-  }
-
-  if (kind === "GuildMemberBanned") {
-    return <Ban className={cn(className, "text-destructive")} aria-hidden />
-  }
-
-  return null
-}
+const iconClass = "bg-card absolute -right-1 -bottom-1 size-4 rounded-full"
+const positive = (
+  <CircleCheck
+    className={cn(iconClass, "text-emerald-700 dark:text-emerald-400")}
+    aria-hidden
+  />
+)
+const negative = (
+  <CircleMinus
+    className={cn(iconClass, "text-amber-700 dark:text-amber-400")}
+    aria-hidden
+  />
+)
+const notificationIcons = {
+  GuildApplicationAccepted: positive,
+  GuildMemberUnbanned: positive,
+  GuildApplicationRefused: negative,
+  GuildMemberKicked: negative,
+  GuildMemberBanned: (
+    <Ban className={cn(iconClass, "text-destructive")} aria-hidden />
+  ),
+} satisfies Record<NotificationKind, ReactNode>
 
 interface Props {
   item: PlayerNotification
@@ -44,7 +40,7 @@ const NotificationContent = ({ item }: Props) => {
     <>
       <span className="relative mt-1 mr-2 shrink-0">
         <GuildAvatar guildId={item.guildId} name={item.guildName} />
-        <NotificationIcon kind={item.kind} />
+        {notificationIcons[item.kind]}
       </span>
 
       <span className="min-w-0 flex-1">

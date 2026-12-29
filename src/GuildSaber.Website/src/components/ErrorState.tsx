@@ -1,6 +1,14 @@
 import { useNavigate } from "@tanstack/react-router"
-import { Home, RefreshCw, ServerCrash, type LucideIcon } from "lucide-react"
+import {
+  Home,
+  RefreshCw,
+  SearchX,
+  ServerCrash,
+  type LucideIcon,
+} from "lucide-react"
+import { capitalize } from "remeda"
 import { Button } from "@/components/ui/button"
+import { ApiError } from "@/lib/apiError"
 import { cn } from "@/lib/utils"
 
 const variants = {
@@ -43,6 +51,7 @@ const ErrorState = ({
   className,
 }: Props) => {
   const navigate = useNavigate()
+
   const styles = variants[variant]
 
   const defaultActions: Action[] = [
@@ -99,6 +108,39 @@ const ErrorState = ({
         </div>
       )}
     </div>
+  )
+}
+
+interface ResourceErrorProps {
+  resource: "guild" | "map"
+  error: Error | null
+  retry: () => Promise<unknown>
+}
+
+export const ResourceError = ({
+  resource,
+  error,
+  retry,
+}: ResourceErrorProps) => {
+  if (error instanceof ApiError && error.status === 404) {
+    return (
+      <ErrorState
+        icon={SearchX}
+        title={`${capitalize(resource)} not found`}
+        variant="warning"
+        description={`The ${resource} you're looking for doesn't exist or has been removed.`}
+      />
+    )
+  }
+
+  return (
+    <ErrorState
+      title={`Could not load ${resource}`}
+      description="Check your connection or try again in a moment."
+      actions={[
+        { label: "Try again", icon: RefreshCw, onClick: () => void retry() },
+      ]}
+    />
   )
 }
 

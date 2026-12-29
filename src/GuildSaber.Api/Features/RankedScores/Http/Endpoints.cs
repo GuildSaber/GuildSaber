@@ -154,6 +154,11 @@ public static class RankedScoreEndpointExtensions
     {
         public IQueryable<ServerRankedScore> ApplyFilters(Filters filters)
         {
+            if (filters.CategoryIds is { Length: > 0 } categoryIds)
+                query = filters.MatchAnyCategory
+                    ? query.Where(x => x.RankedMap.Categories.Any(c => ((IEnumerable<int>)categoryIds).Contains(c.Id)))
+                    : query.Where(x => categoryIds.All(id => x.RankedMap.Categories.Any(c => c.Id == id)));
+
             if (filters.RankedScoreTypes is not ERankedScoreType.None)
             {
                 var validFilter = filters.RankedScoreTypes.HasFlag(ERankedScoreType.Valid);

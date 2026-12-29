@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react"
-import type { Category, EOrder, ERankedMapSorter } from "@/client"
-import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
+import { useState } from "react"
+import type { Category } from "@/client"
+import {
+  FilterSelect,
+  ResetFiltersButton,
+} from "@/components/SideBar/SidebarFilters"
 import {
   Field,
   FieldDescription,
@@ -10,17 +12,11 @@ import {
   FieldSeparator,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { useGuildMapFilters } from "@/features/guilds/hooks/useGuildMapFilters"
+import MapCategoryFilter from "@/features/maps/components/MapCategoryFilter"
+import { useFilterSearch } from "@/features/maps/hooks/useListFilters"
 import {
   MAP_SCORE_STATUS,
   MAP_SORT_BY,
@@ -30,7 +26,27 @@ import {
   MIN_STARS,
   ORDER_BY,
 } from "@/features/maps/utils/constants"
-import { cn } from "@/lib/utils"
+
+interface RangeDescriptionProps {
+  unit: string
+  range: number[]
+  className: string
+}
+
+const RangeDescription = ({
+  unit,
+  range,
+  className,
+}: RangeDescriptionProps) => {
+  const min = <span className={className}>{range[0]}</span>
+  const max = <span className={className}>{range[1]}</span>
+
+  return (
+    <FieldDescription>
+      Only show maps with {unit} between {min} and {max}
+    </FieldDescription>
+  )
+}
 
 interface Props {
   categories?: Category[]
@@ -38,71 +54,23 @@ interface Props {
 
 const GuildMapsFilters = ({ categories }: Props) => {
   const { data: session } = useSession()
-  const [filters, setFilters] = useGuildMapFilters()
+  const [filters, updateFilters] = useGuildMapFilters()
+  const [search, setSearchDraft] = useFilterSearch(
+    filters.search,
+    updateFilters,
+  )
 
-  const updateFilters = (newFilters: Partial<typeof filters>) => {
-    setFilters({ ...newFilters, page: 1 })
-  }
-
-  // Only keep edits locally while typing or dragging. Navigation restores the URL values.
-  const [searchDraft, setSearchDraft] = useState<string>()
   const [starsDraft, setStarsDraft] = useState<number[]>()
   const [bpmDraft, setBpmDraft] = useState<number[]>()
+
   const stars = starsDraft ?? filters.stars
   const bpm = bpmDraft ?? filters.bpm
-
-  useEffect(() => {
-    if (searchDraft === undefined) {
-      return
-    }
-
-    const timer = window.setTimeout(() => {
-      void setFilters({ search: searchDraft, page: 1 })
-      setSearchDraft(undefined)
-    }, 300)
-
-    return () => window.clearTimeout(timer)
-  }, [searchDraft, setFilters])
 
   const handleResetFilters = () => {
     setSearchDraft(undefined)
     setStarsDraft(undefined)
     setBpmDraft(undefined)
-    setFilters(null)
-  }
-
-  const handleOrderChange = (v: EOrder) => {
-    updateFilters({ order: v })
-  }
-
-  const handleSortChange = (v: ERankedMapSorter) => {
-    updateFilters({ sort: v })
-  }
-
-  const handleScoreStatusChange = (v: keyof typeof MAP_SCORE_STATUS) => {
-    updateFilters({ scoreStatus: v })
-  }
-
-  const handleCategoriesSelect = (categoryId: number | undefined) => () => {
-    if (!categoryId) {
-      return
-    }
-
-    const { categories: selectedCategories } = filters
-
-    if (selectedCategories.includes(categoryId)) {
-      updateFilters({
-        categories: selectedCategories.filter((id) => id !== categoryId),
-      })
-
-      return
-    }
-
-    updateFilters({ categories: [...selectedCategories, categoryId] })
-  }
-
-  const handleMatchAnyCategoryChange = (v: boolean) => {
-    updateFilters({ matchAnyCategory: v })
+    void updateFilters(null)
   }
 
   return (
@@ -111,75 +79,43 @@ const GuildMapsFilters = ({ categories }: Props) => {
         <FieldLabel>Search</FieldLabel>
         <Input
           placeholder="Search..."
-          value={searchDraft ?? filters.search}
+          value={search}
           onChange={(event) => setSearchDraft(event.target.value)}
         />
       </Field>
 
       <FieldSeparator />
 
-      <Field>
-        <FieldLabel>Order</FieldLabel>
-        <Select value={filters.order} onValueChange={handleOrderChange}>
-          <SelectTrigger id="checkout-exp-month-ts6">
-            <SelectValue placeholder="Order by" />
-          </SelectTrigger>
-          <SelectContent>
-            {Object.entries(ORDER_BY).map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-
-      <Field>
-        <FieldLabel>Sort</FieldLabel>
-        <Select value={filters.sort} onValueChange={handleSortChange}>
-          <SelectTrigger id="checkout-exp-month-ts6">
-            <SelectValue placeholder="Sort by" />
-          </SelectTrigger>
-          <SelectContent>
-            {Object.entries(MAP_SORT_BY).map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-
+      <FilterSelect
+        label="Order"
+        value={filters.order}
+        options={ORDER_BY}
+        onChange={(order) => updateFilters({ order })}
+      />
+      <FilterSelect
+        label="Sort"
+        value={filters.sort}
+        options={MAP_SORT_BY}
+        onChange={(sort) => updateFilters({ sort })}
+      />
       {session && (
-        <Field>
-          <FieldLabel>Score Status</FieldLabel>
-          <Select
-            value={filters.scoreStatus}
-            onValueChange={handleScoreStatusChange}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Score status" />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(MAP_SCORE_STATUS).map(([value, { label }]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+        <FilterSelect
+          label="Score Status"
+          value={filters.scoreStatus}
+          options={MAP_SCORE_STATUS}
+          onChange={(scoreStatus) => updateFilters({ scoreStatus })}
+        />
       )}
 
       <FieldSeparator />
 
       <Field>
         <FieldLabel>Stars</FieldLabel>
-        <FieldDescription>
-          Only show maps with Stars between{" "}
-          <span className="font-semibold text-amber-400">{stars[0]}</span> and{" "}
-          <span className="font-semibold text-amber-400">{stars[1]}</span>
-        </FieldDescription>
+        <RangeDescription
+          unit="Stars"
+          range={stars}
+          className="font-semibold text-amber-400"
+        />
         <Slider
           data-vaul-no-drag
           className="**:data-[slot=slider-range]:bg-amber-400 **:data-[slot=slider-thumb]:border-amber-400 **:data-[slot=slider-thumb]:ring-amber-400/50"
@@ -198,11 +134,11 @@ const GuildMapsFilters = ({ categories }: Props) => {
 
       <Field>
         <FieldLabel>BPM</FieldLabel>
-        <FieldDescription>
-          Only show maps with BPM between{" "}
-          <span className="font-semibold text-primary">{bpm[0]}</span> and{" "}
-          <span className="font-semibold text-primary">{bpm[1]}</span>
-        </FieldDescription>
+        <RangeDescription
+          unit="BPM"
+          range={bpm}
+          className="font-semibold text-primary"
+        />
         <Slider
           data-vaul-no-drag
           value={bpm}
@@ -220,49 +156,13 @@ const GuildMapsFilters = ({ categories }: Props) => {
 
       <FieldSeparator />
 
-      <Field>
-        <FieldLabel className="flex items-center justify-between">
-          Categories
-        </FieldLabel>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="matchAnyCategory"
-            checked={filters.matchAnyCategory}
-            onCheckedChange={handleMatchAnyCategoryChange}
-          />
-          <Label htmlFor="matchAnyCategory" className="text-foreground">
-            Match any
-          </Label>
-        </div>
+      <MapCategoryFilter
+        categories={categories}
+        filters={filters}
+        onChange={updateFilters}
+      />
 
-        <div className="flex flex-wrap gap-2">
-          {categories?.map((category) => {
-            const categoryId = category.id
-
-            if (!categoryId) {
-              return null
-            }
-
-            const isSelected = filters.categories.includes(categoryId)
-
-            return (
-              <Button
-                onClick={handleCategoriesSelect(category.id)}
-                key={category.id}
-                variant={isSelected ? "default" : "outline"}
-                size="sm"
-                className={cn("border", isSelected && "border-primary")}
-              >
-                {category.info?.name}
-              </Button>
-            )
-          })}
-        </div>
-      </Field>
-
-      <Button onClick={handleResetFilters} variant="destructive">
-        Reset Filters
-      </Button>
+      <ResetFiltersButton onReset={handleResetFilters} />
     </FieldGroup>
   )
 }

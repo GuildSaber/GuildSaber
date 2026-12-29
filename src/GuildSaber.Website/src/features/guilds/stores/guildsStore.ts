@@ -30,10 +30,7 @@ export const useGuildsStore = create<GuildsStore>()(
     }),
     {
       name: "guilds",
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => window.localStorage),
     },
   ),
 )
-
-export const selectLastContext = (guildId?: number) => (state: GuildsStore) =>
-  guildId === undefined ? undefined : state.lastContexts?.[guildId]

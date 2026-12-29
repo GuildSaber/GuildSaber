@@ -14,6 +14,7 @@ interface Props {
 
 export const MapHeaderActions = ({ map, className }: Props) => {
   const [{ song, difficulty: diffKey }] = map.versions
+
   const { openArcViewer } = useArcViewerStore()
   const [, copy] = useCopyToClipboard()
 

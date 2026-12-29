@@ -1,7 +1,8 @@
 import { useMemo } from "react"
+import { isDefined } from "remeda"
 import type { AchievementLineDefinition } from "@/client"
 import type { GraphAchievementLine } from "@/features/achievement-editor/graph/graphLayout"
-import type { AchievementGraphConfiguration } from "@/features/achievement-editor/hooks/useAchievementGraph"
+import type { AchievementGraphConfiguration } from "@/features/achievement-editor/queries/graph"
 import {
   getEditorCoverUrl,
   achievementNameQualifiers,
@@ -58,9 +59,11 @@ export const useAchievementGraphModel = (
       })),
     [graph.achievements, graph.categories, nameQualifiers, coverRevisions],
   )
+
   const editingLineName = graph.lines.find(
     ({ id }) => id === editingLineId,
   )?.name
+
   const achievementChoices = useMemo(
     () =>
       achievements
@@ -69,7 +72,7 @@ export const useAchievementGraphModel = (
           name:
             achievement.nameQualifier &&
             achievement.nameQualifier !== editingLineName
-              ? `${achievement.name} · ${achievement.nameQualifier}`
+              ? `${achievement.name} (${achievement.nameQualifier})`
               : achievement.name,
           color: colorHex(achievement.color),
           detail: achievement.requirementLabel,
@@ -82,7 +85,7 @@ export const useAchievementGraphModel = (
     () =>
       graph.categories
         .flatMap((category) =>
-          category.id === undefined
+          !isDefined(category.id)
             ? []
             : [
                 {

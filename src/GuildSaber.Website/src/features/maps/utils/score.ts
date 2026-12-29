@@ -1,7 +1,16 @@
+import { isDefined } from "remeda"
 import type { RankedMapSimple, RankedScore } from "@/client"
 
+export const RankedScoreType = {
+  Valid: "Valid",
+  Pending: "Pending",
+  Accepted: "Accepted",
+  Refused: "Refused",
+  Invalid: "Invalid",
+} as const satisfies { [Type in RankedScore["type"]]: Type }
+
 const scoreNumber = (value: number | string | undefined) => {
-  if (value === undefined || (typeof value === "string" && !value.trim())) {
+  if (!isDefined(value) || (typeof value === "string" && !value.trim())) {
     return undefined
   }
 
@@ -16,18 +25,24 @@ export const formatScore = (score: number | string) =>
 export const formatPoints = (points: number | string) =>
   scoreNumber(points)?.toFixed(2) ?? "–"
 
+export const scoreVersion = (
+  rankedMap: RankedMapSimple,
+  rankedScore: RankedScore,
+) =>
+  rankedMap.versions.find(
+    ({ difficulty }) =>
+      String(difficulty.id) === String(rankedScore.score.songDifficultyId),
+  )
+
 export const getAccuracy = (
   rankedMap: RankedMapSimple,
   rankedScore: RankedScore,
 ) => {
-  const { baseScore, songDifficultyId } = rankedScore.score
-  const version = rankedMap.versions.find(
-    (v) => String(v.difficulty.id) === String(songDifficultyId),
-  )
+  const version = scoreVersion(rankedMap, rankedScore)
   const maxScore = scoreNumber(version?.difficulty.stats.maxScore)
-  const raw = scoreNumber(baseScore)
+  const raw = scoreNumber(rankedScore.score.baseScore)
 
-  if (!maxScore || raw === undefined || raw > maxScore) {
+  if (!maxScore || !isDefined(raw) || raw > maxScore) {
     return undefined
   }
 
@@ -40,11 +55,12 @@ export const formatAccuracy = (
 ) => {
   const accuracy = getAccuracy(rankedMap, rankedScore)
 
-  return accuracy === undefined ? "–" : `${accuracy.toFixed(2)}%`
+  return !isDefined(accuracy) ? "–" : `${accuracy.toFixed(2)}%`
 }
 
 // Pending and refused scores also carry raw points, but those points have not been awarded.
 export const awardedPoints = (score: RankedScore) =>
-  score.type === "Valid" || score.type === "Accepted"
+  score.type === RankedScoreType.Valid ||
+  score.type === RankedScoreType.Accepted
     ? score.rawPoints
     : undefined

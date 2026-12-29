@@ -35,6 +35,12 @@ When changing the API contract, follow the [API standards](../../CODING_STANDARD
 
 Use `pnpm run format` to check formatting and `pnpm run format:fix` to apply [Oxfmt](oxfmt.config.ts). It sorts imports and Tailwind classes. [Oxlint](oxlint.config.ts) handles linting with `pnpm run lint` and `pnpm run lint:fix`.
 
+`pnpm run lint` runs the regular checks across the project, then `pnpm run lint:typed` checks the application, including the achievement editor, with TypeScript type information. Tests use the regular checks only.
+
+Keep short helpers private to the file that uses them. Move shared or substantial logic into a named feature module. Use typed constants for API variants and Remeda when it simplifies collection operations or type guards.
+
+The [local Oxlint rules](lint/index.ts) group consecutive `const` declarations in components and hooks by role. Keep state together and separate other hooks, derived values, conditions and handlers with blank lines. The fixer only changes whitespace. If state declarations are split, check their dependencies before moving them. Use inline text or template literals for spaces between words and CSS gaps between controls. Standalone JSX spaces and middle dots fail lint.
+
 ```sh
 pnpm exec tsc -p tsconfig.app.json --noEmit
 pnpm test

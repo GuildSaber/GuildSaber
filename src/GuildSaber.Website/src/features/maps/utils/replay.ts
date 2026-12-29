@@ -1,6 +1,11 @@
 import type { Score } from "@/client"
 import type { ReplayViewer } from "@/features/maps/stores/replayStore"
 
+export const ScoreType = {
+  BeatLeader: "BeatLeader",
+  ScoreSaber: "ScoreSaber",
+} as const satisfies { [Type in Score["type"]]: Type }
+
 export const shouldOpenReplayInApp = (
   event: Pick<
     MouseEvent,
@@ -20,17 +25,17 @@ export const shouldOpenReplayInApp = (
   !event.shiftKey
 
 export const getReplayViewer = (score: Score, preferred: ReplayViewer | null) =>
-  score.type === "ScoreSaber" ? "ChroViewer" : preferred
+  score.type === ScoreType.ScoreSaber ? "ChroViewer" : preferred
 
 export const getReplayUrl = (score: Score, viewer: ReplayViewer) => {
-  if (score.type === "BeatLeader" && score.beatLeaderScoreId) {
+  if (score.type === ScoreType.BeatLeader && score.beatLeaderScoreId) {
     return viewer === "ChroViewer"
       ? `https://chroviewer.com/?scoreIdBL=${score.beatLeaderScoreId}`
       : `https://replay.beatleader.com/?scoreId=${score.beatLeaderScoreId}`
   }
 
   if (
-    score.type === "ScoreSaber" &&
+    score.type === ScoreType.ScoreSaber &&
     score.hasReplay &&
     viewer === "ChroViewer" &&
     score.scoreSaberScoreId

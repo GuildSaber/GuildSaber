@@ -1,7 +1,9 @@
 import type { ReactNode } from "react"
 import { EyeOff, Star } from "lucide-react"
+import { isNonNullish, isDefined } from "remeda"
 import type { AchievementSummary, Category } from "@/client"
 import { Badge } from "@/components/Badge"
+import { RequirementType } from "@/features/achievement-editor/utils/achievementTypes"
 
 const FILTER_LABELS = {
   AllMaps: undefined,
@@ -12,7 +14,7 @@ const FILTER_LABELS = {
 } as const
 
 const starRange = (min: number, max?: number | null) => {
-  if (max !== null && max !== undefined) {
+  if (isNonNullish(max)) {
     return `${min}–${max}`
   }
 
@@ -20,7 +22,10 @@ const starRange = (min: number, max?: number | null) => {
 }
 
 export const describeRequirement = ({ requirement }: AchievementSummary) => {
-  if (requirement.type === "XpThreshold" || requirement.type === "Milestone") {
+  if (
+    requirement.type === RequirementType.XpThreshold ||
+    requirement.type === RequirementType.Milestone
+  ) {
     return undefined
   }
 
@@ -30,7 +35,7 @@ export const describeRequirement = ({ requirement }: AchievementSummary) => {
     passCount: Number(requirement.requiredPassCount),
     perPassXp: requirement.perPassXp,
     stars:
-      requirement.type === "RankedMapList"
+      requirement.type === RequirementType.RankedMapList
         ? undefined
         : starRange(requirement.minStar, requirement.maxStar),
     filterLabel: filter ? FILTER_LABELS[filter.type] : undefined,
@@ -94,14 +99,14 @@ export const MapAchievementsDetails = ({
         {details && details.passCount > 0 && (
           <DetailRow label="Passes">
             <span className="tabular-nums">
-              {passCount !== undefined &&
+              {isDefined(passCount) &&
                 `${Math.min(passCount, details.passCount).toLocaleString("en")} / `}
               {details.passCount.toLocaleString("en")}
             </span>
           </DetailRow>
         )}
 
-        {details?.passCount === 0 && passCount !== undefined && (
+        {details?.passCount === 0 && isDefined(passCount) && (
           <DetailRow label="Passes">{passCount.toLocaleString("en")}</DetailRow>
         )}
 

@@ -3,9 +3,9 @@ import { Skeleton } from "@/components/ui/skeleton"
 export const MapHeaderSkeleton = () => (
   <div className="flex flex-col gap-4">
     <div className="flex flex-col items-center gap-4 xs:flex-row xs:gap-6">
-      <Skeleton className="size-28 shrink-0 rounded-lg xs:size-36 lg:size-44" />
+      <Skeleton className="size-28 shrink-0 rounded-lg xs:size-36 md:size-44" />
 
-      <div className="flex flex-1 flex-col items-center gap-2 xs:items-start">
+      <div className="flex min-w-0 flex-1 flex-col items-center gap-2 xs:items-start">
         <Skeleton className="h-5 w-2/3 md:h-8" />
         <Skeleton className="h-3 w-1/2 md:h-4" />
 
@@ -15,7 +15,7 @@ export const MapHeaderSkeleton = () => (
           <Skeleton className="h-6 w-14 rounded md:h-7 md:w-20" />
         </div>
 
-        <div className="mt-1 hidden gap-2 xs:flex">
+        <div className="mt-1 hidden max-w-full gap-2 xs:flex">
           <Skeleton className="h-7 w-20 rounded" />
           <Skeleton className="h-7 w-20 rounded" />
           <Skeleton className="h-7 w-20 rounded" />

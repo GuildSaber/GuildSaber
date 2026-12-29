@@ -1,21 +1,14 @@
+import type { RankedMap } from "@/client"
 import HeaderBackdrop from "@/components/HeaderBackdrop"
 import Image from "@/components/Image"
 import { MapHeaderActions } from "@/features/maps/components/MapHeader/MapHeaderActions"
 import { MapHeaderInfo } from "@/features/maps/components/MapHeader/MapHeaderInfo"
 import { MapHeaderRequirements } from "@/features/maps/components/MapHeader/MapHeaderRequirements"
-import { MapHeaderSkeleton } from "@/features/maps/components/MapHeader/MapHeaderSkeleton"
 import { MapStats } from "@/features/maps/components/MapHeader/MapHeaderStats"
-import { useMapContext } from "@/features/maps/contexts/mapContext"
 import { getMapCover } from "@/features/maps/utils/beatsaver"
 import { formatTime } from "@/utils/time"
 
-const MapHeader = () => {
-  const map = useMapContext()
-
-  if (!map) {
-    return <MapHeaderSkeleton />
-  }
-
+const MapHeader = ({ map }: { map: RankedMap }) => {
   const version = map.versions.at(0)
 
   if (!version) {

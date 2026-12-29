@@ -1,5 +1,6 @@
 import { Info } from "lucide-react"
 import { useState } from "react"
+import { isNonNullish } from "remeda"
 import type { RankedMap, RankedMapRequirements } from "@/client"
 import {
   Tooltip,
@@ -82,9 +83,6 @@ const RequirementBadge = ({
   </div>
 )
 
-const isDefined = <T,>(v: T | null | undefined): v is T =>
-  v !== null && v !== undefined
-
 const formatModifiers = (modifiers: string): string[] =>
   modifiers.split(",").map((m) => m.trim())
 
@@ -93,12 +91,12 @@ const getBadges = (req: RankedMapRequirements) =>
     { show: req.needFullCombo, label: "Full Combo", value: "Required" },
     { show: req.needConfirmation, label: "Confirmation", value: "Required" },
     {
-      show: isDefined(req.minAccuracy),
+      show: isNonNullish(req.minAccuracy),
       label: "Min Accuracy",
       value: `${req.minAccuracy}%`,
     },
     {
-      show: isDefined(req.maxPauseDurationSec),
+      show: isNonNullish(req.maxPauseDurationSec),
       label: "Total Pause",
       value: `≤ ${req.maxPauseDurationSec}s`,
     },
@@ -116,7 +114,7 @@ const getBadges = (req: RankedMapRequirements) =>
           : formatModifiers(req.prohibitedModifiers ?? ""),
       tooltip:
         req.prohibitedModifiers === MODIFIER_PROHIBITED_DEFAULTS
-          ? PROHIBITED_DEFAULT_KEYS.join(" · ")
+          ? PROHIBITED_DEFAULT_KEYS.join(", ")
           : undefined,
     },
   ].filter(({ show }) => show)
