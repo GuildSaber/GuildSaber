@@ -38,18 +38,16 @@ export const ContextBar = ({
   return (
     <div
       className={cn(
-        "relative flex items-center gap-1 border-b sm:gap-3",
+        "flex items-center gap-1 border-b sm:gap-3",
         // Leave room for the floating Filters or Achievements button while scrolling.
         hasSidePanel && "max-lg:pr-10",
       )}
     >
       {children}
       {isPending && (
-        <span
-          role="status"
-          aria-label="Switching ranking"
-          className="absolute inset-x-0 bottom-0 h-0.5 bg-primary motion-safe:animate-pulse"
-        />
+        <span role="status" className="sr-only">
+          Switching ranking
+        </span>
       )}
     </div>
   )
