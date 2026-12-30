@@ -1,6 +1,9 @@
 import { createRootRoute, Outlet, useMatches } from "@tanstack/react-router"
-import { Link2Off } from "lucide-react"
+import { Link2Off, WifiOff } from "lucide-react"
 import { NuqsAdapter } from "nuqs/adapters/tanstack-router"
+import { useState } from "react"
+import { toast } from "sonner"
+import { useEventListener } from "usehooks-ts"
 import ErrorState from "@/components/ErrorState"
 import SideBar, { SidebarPortalProvider } from "@/components/SideBar"
 import { cn } from "@/lib/utils"
@@ -12,9 +15,38 @@ declare module "@tanstack/react-router" {
 }
 
 const Layout = () => {
+  const [startedOffline, setStartedOffline] = useState(() => !navigator.onLine)
+
   const fullWidth = useMatches({
     select: (matches) => matches.some((match) => match.staticData.fullWidth),
   })
+
+  useEventListener("offline", () => {
+    toast("You’re offline. Reconnect to load or save changes.", {
+      id: "offline",
+      duration: Infinity,
+    })
+  })
+  useEventListener("online", () => {
+    toast.dismiss("offline")
+    setStartedOffline(false)
+  })
+
+  if (startedOffline) {
+    return (
+      <main className="flex min-h-svh">
+        <ErrorState
+          icon={WifiOff}
+          variant="info"
+          title="You’re offline"
+          description="GuildSaber will open this page when you reconnect."
+          actions={[
+            { label: "Try again", onClick: () => window.location.reload() },
+          ]}
+        />
+      </main>
+    )
+  }
 
   return (
     <NuqsAdapter>

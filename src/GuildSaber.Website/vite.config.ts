@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react"
 import { isIPv4 } from "node:net"
 import path from "node:path"
 import { defineConfig, loadEnv } from "vite"
+import { VitePWA as vitePwa } from "vite-plugin-pwa"
 
 export default defineConfig(({ command, mode }) => {
   const apiUrl = loadEnv(mode, process.cwd(), "VITE_").VITE_API_URL
@@ -37,6 +38,43 @@ export default defineConfig(({ command, mode }) => {
       }),
       react(),
       tailwindcss(),
+      vitePwa({
+        manifest: {
+          id: "/",
+          name: "GuildSaber",
+          short_name: "GuildSaber",
+          description:
+            "Explore Beat Saber guilds, ranked maps, scores and achievements.",
+          start_url: "/",
+          scope: "/",
+          display: "standalone",
+          theme_color: "#121315",
+          background_color: "#121315",
+          icons: [
+            { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+            { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+            {
+              src: "/icons/maskable-512.png",
+              sizes: "512x512",
+              type: "image/png",
+              purpose: "maskable",
+            },
+          ],
+        },
+        includeAssets: [
+          "gsLogo.svg",
+          "icons/apple-touch-icon.png",
+          "images/*.svg",
+        ],
+        workbox: {
+          globPatterns: ["**/*.{html,js,css,woff2}"],
+          navigateFallbackAllowlist: [
+            /^\/(?:auth|privacy-policy)?\/?(?:\?|$)/,
+            /^\/(?:players|maps|guilds)\/[^/?]+\/?(?:\?|$)/,
+            /^\/guilds\/[^/?]+\/contexts\/[^/?]+\/achievement-graph\/?(?:\?|$)/,
+          ],
+        },
+      }),
     ],
     build: {
       rolldownOptions: {

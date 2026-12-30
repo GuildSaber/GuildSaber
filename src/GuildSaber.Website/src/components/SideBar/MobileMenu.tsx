@@ -5,6 +5,7 @@ import { isDefined } from "remeda"
 import type { Member, NotificationSummary, PlayerId } from "@/client"
 import {
   SidebarFooter,
+  SidebarInstallButton,
   SidebarJoinLink,
   SidebarModLink,
   SidebarUserLinks,
@@ -164,6 +165,7 @@ const MobileMenu = ({ playerId, members, summary, onRefresh }: Props) => {
 
                 <div className="flex flex-col gap-1">
                   <SidebarModLink onClick={closeMenu} />
+                  <SidebarInstallButton onClick={closeMenu} />
 
                   {isDefined(playerId) && (
                     <NotificationButton

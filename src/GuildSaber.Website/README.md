@@ -17,6 +17,16 @@ To test Cube Community sign-in, run the [local API](../GuildSaber.Api/README.md#
 
 For the achievement editor, run the [local API](../GuildSaber.Api/README.md) from the same branch as the website. The Aspire AppHost starts both services. If you start the API separately, use `pnpm run dev` and sign in locally. A pair of 404 responses for `/contexts/{contextId}/achievement-configuration` and `/contexts/{contextId}/categories` can mean the shared API predates the editor.
 
+## Test the PWA
+
+Start the local API, then run `pnpm run build` and `pnpm run preview`. Open [localhost:4173](http://localhost:4173) in a regular browser window. The development server on port 5044 does not register a service worker.
+
+- Choose **Install GuildSaber** in the sidebar or mobile menu when the browser offers installation. On an iPhone, open the deployed HTTPS site in Safari and follow [Apple’s Home Screen instructions](https://support.apple.com/guide/iphone/iph42ab2f3a7/ios).
+- After the first online visit, reload a player or map page offline. Reconnect to reopen the same page. The service worker caches only static files. Scores, profiles and sign-in require the network.
+- To test an update, keep the preview open, change the frontend and rebuild. Reload to check for updates. Choose **Update** when you are ready to switch versions.
+
+Keep the navigation allowlist in [vite.config.ts](vite.config.ts) in sync with new page routes. Leave API endpoints, sign-in callbacks and the Encore redirect outside it.
+
 ## Routing
 
 TanStack Router uses [src/pages](src/pages/) as its routes directory. Add a page there and export `Route` with `createFileRoute`. For example, [`maps/$mapId.tsx`](src/pages/maps/$mapId.tsx) matches `/maps/42`. The shared layout lives in [`__root.tsx`](src/pages/__root.tsx).

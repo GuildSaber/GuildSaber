@@ -5,6 +5,7 @@ import { useMediaQuery } from "usehooks-ts"
 import MobileMenu from "@/components/SideBar/MobileMenu"
 import {
   SidebarFooter,
+  SidebarInstallButton,
   SidebarJoinLink,
   SidebarModLink,
   SidebarUserLinks,
@@ -101,6 +102,7 @@ const SideBar = () => {
 
         <div className="flex shrink-0 flex-col gap-1">
           <SidebarModLink />
+          <SidebarInstallButton />
 
           {isDefined(playerId) && (
             <DesktopNotifications

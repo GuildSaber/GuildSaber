@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { Compass, LogIn, Package, Settings } from "lucide-react"
+import { Compass, Download, LogIn, Package, Settings } from "lucide-react"
 import SidebarButton from "@/components/SideBar/SidebarButton"
 import {
   Tooltip,
@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/tooltip"
 import { useSession } from "@/features/auth/hooks/useSession"
 import { playerLink } from "@/features/guilds/utils/navigation"
+import { useAppInstall } from "@/lib/pwa"
 import { displayName } from "@/utils/displayName"
 
 interface LinkProps {
@@ -36,6 +37,26 @@ export const SidebarModLink = ({ onClick }: LinkProps) => (
     </a>
   </SidebarButton>
 )
+
+export const SidebarInstallButton = ({ onClick }: LinkProps) => {
+  const { install } = useAppInstall()
+
+  if (!install) {
+    return null
+  }
+
+  const handleInstall = () => {
+    install()
+    onClick?.()
+  }
+
+  return (
+    <SidebarButton onClick={handleInstall}>
+      <Download aria-hidden className="size-6" />
+      Install GuildSaber
+    </SidebarButton>
+  )
+}
 
 export const SidebarUserLinks = ({ onClick }: LinkProps) => {
   const { data: session } = useSession()
